@@ -3,6 +3,7 @@
 #import <CoreAudioKit/CoreAudioKit.h>
 #import <XCTest/XCTest.h>
 #import "../plugin/AgarAudioUnit.h"
+#import "../plugin/AgarTheme.h"
 #import "../plugin/AgarViewController.h"
 
 static const AudioComponentDescription kAgar = {.componentType = 'aumi', .componentSubType = 'agar', .componentManufacturer = 'Scnc'};
@@ -134,7 +135,10 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     AgarAudioUnit *unit = [self unitPlayingSong];
     AgarViewController *controller = [AgarViewController new];
     [controller setValue:unit forKey:@"unit"];
+    AgarSetNight(NO);
     UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
+    XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
+    XCTAssertEqualObjects(AgarHand(20).familyName, @"Patrick Hand");
     NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 12) ];
     for (NSNumber *page in pages) {
         if (page.intValue) [self tap:page.intValue on:unit for:.5];
@@ -146,7 +150,18 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
             [self tap:112 on:unit for:.05];
         }
         [self render:unit seconds:.05];
-        [self picture:window named:[NSString stringWithFormat:@"window%lu", (unsigned long)[pages indexOfObject:page]]];
+        NSString *name = [NSString stringWithFormat:@"window%lu", (unsigned long)[pages indexOfObject:page]];
+        [self picture:window named:name];
+        [controller performSelector:NSSelectorFromString(@"light")];  // the lamp, while the window is open
+        [self picture:window named:[name stringByAppendingString:@"_night"]];
+        [controller performSelector:NSSelectorFromString(@"light")];
+        if (page.intValue) continue;
+        UIView *grid = [controller valueForKey:@"grid"];  // ornaments must not cost the grid its size or its place
+        CGRect place = [grid convertRect:grid.bounds toView:nil];
+        XCTAssertEqualWithAccuracy(place.origin.x, 14, 1);
+        XCTAssertEqualWithAccuracy(place.origin.y, 66.6, 1.5);
+        XCTAssertEqualWithAccuracy(place.size.width, 872, 1);
+        XCTAssertEqualWithAccuracy(place.size.height, 452.8, 1.5);
     }
     window.hidden = YES;
     [unit deallocateRenderResources];
@@ -154,7 +169,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
 
 // The same window, small and upright: first the steps, then the Keys page.
 - (void)testSizes {
-    NSDictionary<NSString *, NSValue *> *sizes = @{@"window_small": @(CGSizeMake(600, 420)), @"window_upright": @(CGSizeMake(620, 900))};
+    NSDictionary<NSString *, NSValue *> *sizes = @{@"window_small": @(CGSizeMake(600, 420)), @"window_upright": @(CGSizeMake(768, 1000))};
     for (NSString *name in sizes) {
         AgarAudioUnit *unit = [self unitPlayingSong];
         AgarViewController *controller = [AgarViewController new];
@@ -167,6 +182,22 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         window.hidden = YES;
         [unit deallocateRenderResources];
     }
+}
+
+// The app's own screen, by day and with the iPad set to dark.
+- (void)testAppScreen {
+    UIWindow *window = nil;
+    for (int i = 0; i < 40 && !window; i++) {
+        for (UIWindow *w in ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).windows)
+            if ([w.rootViewController isKindOfClass:NSClassFromString(@"HomeViewController")]) window = w;
+        if (!window) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.25]];
+    }
+    XCTAssertNotNil(window);
+    window.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    [self picture:window named:@"window_app"];
+    window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self picture:window named:@"window_app_night"];
+    window.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
 }
 
 // The installed plugin: found and opened from outside, the way a host does it.

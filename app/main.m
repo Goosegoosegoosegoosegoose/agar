@@ -1,34 +1,61 @@
 // The app only carries the plugin. iPadOS installs the plugin together with it.
 #import <UIKit/UIKit.h>
+#import "../plugin/AgarTheme.h"
+
+// Papyrus by day, black pottery when the iPad is set to dark. The ornaments take the room above and below the words.
+@interface HomeView : UIView
+@property (nonatomic) UIView *words;
+@end
+@implementation HomeView
+- (void)drawRect:(CGRect)rect {
+    CGRect room = UIEdgeInsetsInsetRect(self.bounds, self.safeAreaInsets), words = self.words.frame;
+    CGFloat left = room.origin.x + 16, wide = room.size.width - 32, top = room.origin.y + 10;
+    AgarDrawFrieze(CGRectMake(left, top, wide, 22));
+    AgarDrawMeander(CGRectMake(left, CGRectGetMaxY(room) - 30, wide, 22));
+    AgarDrawVignette(CGRectMake(left, top + 34, wide, CGRectGetMinY(words) - top - 44));
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self setNeedsDisplay];
+}
+@end
 
 @interface HomeViewController : UIViewController
 @end
 @implementation HomeViewController
+- (void)loadView { self.view = [HomeView new]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:.11 green:.13 blue:.13 alpha:1];
+    HomeView *home = (HomeView *)self.view;
+    home.backgroundColor = AgarPaper();
     UILabel *title = [UILabel new], *steps = [UILabel new];
     title.text = @"Petri is installed";
-    title.font = [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy];
+    title.font = AgarGreek(36);
+    title.textColor = AgarColor(AgarTitle);
     steps.text = [NSString stringWithFormat:
-        @"1.  Plug the grid into the iPad, running agar.lua.\n\n"
+        @"1.  Plug the grid into the iPad. It has to run agar.lua.\n\n"
         @"2.  Open AUM, add a MIDI track and pick Petri.\n\n"
         @"3.  In AUM's MIDI routing, connect \"Agar notes\" to a synth.\n\n"
         @"4.  Press play in AUM.\n\n"
-        @"The grid should light up by itself. If it doesn't, open Petri in AUM and see what the last line says.\n\n"
+        @"The grid lights up by itself. If it stays dark, open Petri in AUM and read its last line.\n\n"
         @"Version %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
-    steps.font = [UIFont systemFontOfSize:19];
+    steps.font = AgarHand(23);
+    steps.textColor = AgarColor(AgarInk);
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[ title, steps ]];
     stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 22;
+    stack.spacing = 16;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:stack];
-    for (UILabel *l in @[ title, steps ]) { l.numberOfLines = 0; l.textColor = UIColor.whiteColor; }
+    home.words = stack;
+    [home addSubview:stack];
+    for (UILabel *l in @[ title, steps ]) l.numberOfLines = 0;
+    NSLayoutConstraint *low = [stack.bottomAnchor constraintEqualToAnchor:home.safeAreaLayoutGuide.bottomAnchor constant:-62], *wide = [stack.widthAnchor constraintEqualToConstant:600];
+    low.priority = UILayoutPriorityDefaultHigh;
+    wide.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [stack.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [stack.widthAnchor constraintLessThanOrEqualToConstant:620],
-        [stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:28],
+        low, wide,
+        [stack.topAnchor constraintGreaterThanOrEqualToAnchor:home.safeAreaLayoutGuide.topAnchor constant:44],
+        [stack.centerXAnchor constraintEqualToAnchor:home.centerXAnchor],
+        [stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:home.safeAreaLayoutGuide.leadingAnchor constant:28],
     ]];
 }
 @end
