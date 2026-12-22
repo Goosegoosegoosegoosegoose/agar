@@ -45,6 +45,7 @@ What people see says Petri. What identifies it stays Agar: bundle ids, component
 - **The look** is in `plugin/AgarTheme` (colors, letters, ornaments: plain functions) and `plugin/AgarControls` (tabs, buttons, sliders, the frame around the grid). A new tab uses `AgarColor`, `AgarWrite`, `AgarTabs` and `AgarButton`, and follows Papyrus and Night by itself.
 - **The keys are not themed.** Size, place, labels, colors and letters are those of before. A test checks size and place at 900 x 620.
 - **Cinzel has no small letters.** Never use it for notes, intervals or chords: Bb, m3 and ii would read BB, M3 and II.
+- **The user's own heading font is Herolith,** for personal use only. It must never be in the repository, a build, a release or a log. They load it by holding the word Petri in the window. `AgarGreek` is the only place that knows which font it is.
 - Left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep their names until the user agrees to connect them again.
 - Left: some words on the keys are under 13 points at 900 x 620 (Velocity, Channel, Repeats).
 
