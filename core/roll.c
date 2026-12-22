@@ -101,6 +101,15 @@ static bool any_drawn(const agar_track *t) {
     return false;
 }
 
+bool agar_roll_all_drawn(const agar_track *t) {
+    bool any = false;
+    for (int step = 0; step < t->v[AP_STEPS]; step++) {
+        if (agar_hit(t, step) && !agar_own(t, step)) return false;
+        any |= agar_hit(t, step);
+    }
+    return any;
+}
+
 // ---------------------------------------------------------------- changing it
 
 static void stay(agar_track *t, int j) {  // a hit by hand, whatever Pulses does

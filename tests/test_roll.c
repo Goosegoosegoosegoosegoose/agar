@@ -245,6 +245,8 @@ static void meanings(void) {
     // Harmony: one of the different notes at a time, everywhere it is drawn; down again the same way back
     melody(); say(AGAR_ROLL_TAP, 0, 4, 60, 0); agar_pattern *was = malloc(sizeof *was); memcpy(was, &c->song.p, sizeof *was); hold(PAR + 12); key(PAR + 12, 0); tap(15); CHECK(has(0, 0, 62, 4) && has(0, 4, 62, 1) && has(0, 0, 64, 2) && !strcmp(c->song.title, "Harmony up: C4 is now D4")); tap(15); CHECK(has(0, 0, 64, 2) && has(0, 0, 69, 1) && has(0, 8, 65, 1));  // no room beside E4, so G4 moves
     T(0) = was->t[0]; say(AGAR_ROLL_TAP, 0, 8, 65, 0); was->t[0] = T(0); for (int i = 0; i < 9; i++) tap(15); CHECK(memcmp(was->t[0].lock_notes, T(0).lock_notes, sizeof T(0).lock_notes)); for (int i = 0; i < 9; i++) tap(32 + 15); CHECK(!memcmp(was->t[0].lock_notes, T(0).lock_notes, sizeof T(0).lock_notes) && T(0).notes[0] == was->t[0].notes[0]); free(was);
+    // the track's own notes don't change a drawing, and it says so
+    { agar_track before = T(0); tap(48 + 1); CHECK(strstr(c->song.detail, "all drawn") && !memcmp(before.lock_notes, T(0).lock_notes, sizeof before.lock_notes)); tap(14); CHECK(!strstr(c->song.detail, "all drawn")); tap(16 + 14); T(0).v[AP_PULSES] = 3; tap(48 + 1); CHECK(!strstr(c->song.detail, "all drawn")); T(0) = before; }
     // by octaves
     tap(CTRL); tap(7); CHECK(has(0, 0, 72, 4) && has(0, 12, 84, 8)); tap(23); tap(CTRL); CHECK(has(0, 0, 60, 4)); tap(PAR + 12);
 
@@ -341,6 +343,14 @@ static void screen(void) {
         push("3"); CHECK(c->song.cur == 2); push("1"); CHECK(c->song.cur == 0); push("Undo"); CHECK(T(0).lock_notes[3][0].louder == 0); T(0).v[AP_PULSES] = 4; frame(); push("Freeze"); CHECK(!T(0).v[AP_PULSES] && hits(0) == 5); push("Clear"); CHECK(!hits(0)); push("Undo"); push("Undo"); CHECK(T(0).v[AP_PULSES] == 4 && hits(0) == 5);
         // notes that Pulses made: tapped away, dragged into drawn ones
         reset(); agar_biblion_init(&big); frame(); frame(); { AT(3, 60); pull(x, y, big.step, 0, 14); CHECK(has(0, 4, 60, 1) && !agar_hit(&T(0), 3)); CHECK(agar_biblion_place(&big, 0, 57, &x, &y)); touch(x, y); CHECK(!agar_hit(&T(0), 0)); }
+    }
+    // the picture: every note at its place, as long as it is drawn, orange if it is drawn and hollow if Pulses made it
+    uint8_t rgb[3]; uint32_t color[2] = {0, 0}; for (int k = 0; k < 2; k++) { agar_color_rgb(AGAR_COLOR(k ? 9 : 2, 7), rgb); for (int i = 0; i < 3; i++) color[k] = color[k] << 8 | (uint32_t)lround((.12 + pow(rgb[i] / 210., .6) * .88) * 255); color[k] = color[k] << 8 | 255; }
+    srand(12); for (int round = 0; round < 40; round++) {
+        open_big(400 + rand() % 700, 250 + rand() % 500); T(0).v[AP_STEPS] = (int16_t)(1 + rand() % 64); T(0).v[AP_PULSES] = (int16_t)(rand() % 5); doodle(20); if (round % 2) start(), run(3 + rand() % 9); frame(); frame(); int seen_ = 0;
+        for (int i = 0; i < big.count; i++) { const agar_rolled *q = &big.notes[i]; double x, y; if (!agar_biblion_place(&big, q->step, q->pitch, &x, &y)) continue; bool there = false; double end = fmin(q->steps, T(0).v[AP_STEPS] - q->step) * big.step; for (int k = 0; k < n_shapes; k++) there |= shapes[k].edge == color[q->made] && fabs(shapes[k].x - (x - big.step / 2 + 1)) < .01 && fabs(shapes[k].w - (end - 2)) < .02 && shapes[k].y < y && shapes[k].y + shapes[k].h > y; CHECK(there); seen_++; }
+        CHECK(seen_ || !big.count || big.count < 21); double top, bottom, head = agar_biblion_playhead(&big, c, &top, &bottom); if (round % 2 == 0) CHECK(head < 0); else { double at = atomic_load(&c->place); at -= floor(at / T(0).v[AP_STEPS]) * T(0).v[AP_STEPS]; double want_x = 54 + at * big.step - big.x; CHECK(want_x > wide ? head < 0 : fabs(head - want_x) < .01 && bottom > top); }
+        if (round % 2) quiet();
     }
     // a long track: it scrolls sideways, a dragged note takes the roll along, and one drawn over the end of the track shows at both ends
     open_big(572, 300); T(0).v[AP_STEPS] = 64; frame(); { AT(1, 60); touch(x, y); finger(AGAR_FINGER_DOWN, 0, x, y); for (int i = 0; i < 14; i++) frame(); finger(AGAR_FINGER_MOVE, 0, 568, y); for (int i = 0; i < 90; i++) frame(); CHECK(big.x > 300); finger(AGAR_FINGER_UP, 0, 568, y); CHECK(!has(0, 1, 60, 1) && hits(0) == 1); }

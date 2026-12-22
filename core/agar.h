@@ -326,6 +326,7 @@ void agar_roll_tick(agar_core *c);
 void agar_roll_rows(agar_core *c, int by);
 void agar_roll_freeze(agar_core *c, int track);
 void agar_roll_wipe(agar_core *c, int track);
+bool agar_roll_all_drawn(const agar_track *t);  // it has hits, and none of them plays the track's own notes
 bool agar_roll_harmony(agar_core *c, int up);  // false if the track has no drawn notes
 bool agar_roll_octave(agar_core *c, int up);
 void agar_roll_do(agar_core *c, uint32_t v);
