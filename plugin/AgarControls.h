@@ -10,6 +10,8 @@ NS_ASSUME_NONNULL_BEGIN
 // A button in a hand-drawn box. Selected, it is filled.
 @interface AgarButton : UIButton
 + (instancetype)with:(NSString *)title;
+@property (nonatomic, copy) NSString *words;
+@property (nonatomic) CGFloat size;  // of its letters, 14 if nothing is said
 @end
 
 // A row of buttons of which one is on. Used like UISegmentedControl.
@@ -32,6 +34,16 @@ NS_ASSUME_NONNULL_BEGIN
 // What was last done, and a hint under it if the view is high enough for two lines.
 @interface AgarWords : UIView
 - (void)say:(NSString *)title hint:(NSString *)hint;
+@property (nonatomic, readonly) BOOL hintFits;  // NO: it isn't shown, because it would be too small to read
+@end
+
+// Four lines drawn around a view, a little outside it. Add it to the view it goes around.
+@interface AgarEdge : UIView
+- (void)around:(CGRect)box;
+@end
+
+// Text in AgarHand, thickened: it has no bold of its own.
+@interface AgarBold : UILabel
 @end
 
 // Holds the grid: as big as fits, with lines around it, and meanders where there is room to spare.

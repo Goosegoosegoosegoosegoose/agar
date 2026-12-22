@@ -1,34 +1,47 @@
 #import "AgarLearnView.h"
+#import "AgarControls.h"
+#import "AgarTheme.h"
 #import "AgarViews.h"
 
 static UIColor *Hue(int hue, int level) { return ScreenColor(AGAR_COLOR(hue, level), NULL); }
 static UIColor *Gray(CGFloat white) { return [UIColor colorWithWhite:white alpha:1]; }
 
-static UILabel *Words(CGFloat size, UIFontWeight weight, UIColor *color) {
-    UILabel *l = [UILabel new];
-    l.font = [UIFont systemFontOfSize:size weight:weight];
+static UILabel *Words(CGFloat size, BOOL bold, UIColor *color) {
+    UILabel *l = bold ? [AgarBold new] : [UILabel new];
+    l.font = AgarHand(size);
     l.textColor = color;
     l.numberOfLines = 0;
     return l;
 }
 static CGFloat HeightOf(UILabel *l, CGFloat width) { return l.text.length ? ceil([l sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height) : 0; }
 
-// A key one can press: a filled box with a word.
-static UIButton *Key(NSString *title, id target, SEL action) {
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-    [b setTitle:title forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    b.titleLabel.adjustsFontSizeToFitWidth = YES;
-    b.titleLabel.minimumScaleFactor = .75;
-    b.layer.cornerRadius = 10;
+static AgarButton *Key(NSString *title, id target, SEL action) {
+    AgarButton *b = [AgarButton with:title];
+    b.size = 17;
     [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
     return b;
 }
-static void Paint(UIButton *b, int hue, int level) {
-    BOOL bright;
-    b.backgroundColor = ScreenColor(AGAR_COLOR(hue, level), &bright);
-    [b setTitleColor:bright ? UIColor.blackColor : UIColor.whiteColor forState:UIControlStateNormal];
+
+// The color of a chapter or a game: a thick bar with an outline, so that yellow shows on papyrus too.
+@interface AgarBar : UIView
+@property (nonatomic) UIColor *hue;
+@end
+@implementation AgarBar
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.backgroundColor = UIColor.clearColor;
+        self.contentMode = UIViewContentModeRedraw;
+        self.userInteractionEnabled = NO;
+    }
+    return self;
 }
+- (void)setHue:(UIColor *)hue {
+    if ([hue isEqual:_hue]) return;
+    _hue = hue;
+    [self setNeedsDisplay];
+}
+- (void)drawRect:(CGRect)rect { AgarDrawBox(self.bounds, (NSUInteger)self.bounds.size.height, _hue ?: UIColor.clearColor, AgarColor(AgarInk)); }
+@end
 
 #pragma mark The part of the grid that an example uses, big enough to read
 
@@ -37,7 +50,10 @@ static void Paint(UIButton *b, int hue, int level) {
 - (void)show:(const agar_cell *)cells;
 @end
 
-@implementation AgarShape { agar_cell _cells[LEARN_KEYS]; }
+@implementation AgarShape {
+    agar_cell _cells[LEARN_KEYS];
+    AgarEdge *_edge;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
@@ -46,8 +62,14 @@ static void Paint(UIButton *b, int hue, int level) {
         self.contentMode = UIViewContentModeRedraw;
         self.isAccessibilityElement = YES;
         self.accessibilityLabel = @"The example on the grid";
+        _edge = [AgarEdge new];
+        [self addSubview:_edge];
     }
     return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [_edge around:self.bounds];
 }
 
 - (void)show:(const agar_cell *)cells {
@@ -115,6 +137,14 @@ static void Paint(UIButton *b, int hue, int level) {
 }
 
 - (void)tiles:(const agar_chord *)c at:(CGPoint)at size:(CGFloat)s {
+    CGRect plate = CGRectMake(at.x - 9, at.y - 9, c->count * (s + 6) + 12, s + 18);
+    [Gray(.07) setFill];
+    [[UIBezierPath bezierPathWithRoundedRect:plate cornerRadius:10] fill];
+    CGRect edge = CGRectInset(plate, -5, -5);
+    for (int i = 0; i < 4; i++) {  // the same four lines as around the grid
+        CGPoint a = CGPointMake(i == 3 ? CGRectGetMaxX(edge) : CGRectGetMinX(edge), i == 1 ? CGRectGetMaxY(edge) : CGRectGetMinY(edge));
+        AgarDrawLine(CGPointMake(a.x - (i < 2 ? 5 : 0), a.y - (i < 2 ? 0 : 5)), i < 2 ? CGPointMake(CGRectGetMaxX(edge) + 5, a.y) : CGPointMake(a.x, CGRectGetMaxY(edge) + 5), 2.4, AgarColor(AgarInk));
+    }
     static NSString *const JOBS[4] = {@"root", @"3rd", @"5th", @"7th"};
     for (int i = 0; i < c->count; i++) {
         BOOL bright;
@@ -125,7 +155,7 @@ static void Paint(UIButton *b, int hue, int level) {
         [ScreenColor((uint8_t)(pc ? agar_job_color(c->job[i]) : AGAR_COLOR(1, 6)), &bright) setFill];
         [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:8] fill];
         UIColor *ink = bright ? UIColor.blackColor : UIColor.whiteColor;
-        DrawText(@(name), CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box) - s * .14), s - 6, s * .38, UIFontWeightBold, ink);
+        DrawText(@(name), CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box) - s * .17), s - 6, MAX(s * .38, 15), UIFontWeightBold, ink);
         DrawText(JOBS[c->job[i] & 3], CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box) + s * .26), s - 6, MAX(s * .26, 14), UIFontWeightMedium, ink);
     }
 }
@@ -134,26 +164,27 @@ static void Paint(UIButton *b, int hue, int level) {
     if (!_count) return;
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height, row = MIN(h * .2, 44), top = h - row * (_count > 8 ? 3 : 1) - (_count > 8 ? 16 : 8);
     const agar_chord *now = &_all[MAX(_now, 0) % _count], *next = &_all[(_now + 1) % _count];
-    CGFloat side = w * .66, tile = MIN(MIN(side * .56 / MAX(now->count, 3) - 6, top * .42), 76), big = MIN(top * .46, 70);
-    DrawText(@(now->name), CGPointMake(side * .21, top * .3), side * .4, big, UIFontWeightBold, UIColor.whiteColor);
-    DrawText(@(now->numeral), CGPointMake(side * .21, top * .74), side * .4, MAX(big * .42, 18), UIFontWeightMedium, Gray(.8));
-    [self tiles:now at:CGPointMake(side * .43, (top - tile) / 2) size:tile];
+    CGFloat side = w * .66, tile = MIN(MIN(side * .53 / MAX(now->count, 3) - 6, top * .42), 76), big = MIN(top * .46, 70);
+    AgarWrite(@(now->name), CGPointMake(side * .18, top * .32), side * .33, big * 1.12, YES, AgarColor(AgarTitle));
+    AgarWrite(@(now->numeral), CGPointMake(side * .18, top * .74), side * .33, MAX(big * .48, 21), NO, AgarColor(AgarInk));
+    [self tiles:now at:CGPointMake(side * .47, (top - tile) / 2) size:tile];
     if (_count > 1) {
-        DrawText(@"Next", CGPointMake(side + (w - side) * .5, top * .14), w - side, 18, UIFontWeightMedium, Gray(.8));
-        DrawText(@(next->name), CGPointMake(side + (w - side) * .5, top * .45), w - side - 8, big * .74, UIFontWeightBold, UIColor.whiteColor);
+        AgarWriteIn(CGRectMake(side, top * .14, w - side, 0), @"Next", .5, AgarGreek(18), AgarOwnFont() != nil, AgarColor(AgarInk));
+        AgarWrite(@(next->name), CGPointMake(side + (w - side) * .5, top * .45), w - side - 8, big * .83, YES, AgarColor(AgarInk));
         for (int i = 0; i < 8; i++) {  // the beats that are left
             CGFloat gap = MIN((w - side) / 9, 20);
-            [(i < _left ? (_left == 1 ? UIColor.whiteColor : Hue(14, 6)) : Gray(.2)) setFill];
-            [[UIBezierPath bezierPathWithArcCenter:CGPointMake(side + (w - side) * .5 + (i - 3.5) * gap, top * .84) radius:gap * .34 startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
+            CGPoint at = CGPointMake(side + (w - side) * .5 + (i - 3.5) * gap, top * .84);
+            [(i < _left ? (_left == 1 ? Hue(3, 7) : Hue(14, 6)) : AgarColor(AgarPlate)) setFill];
+            [[UIBezierPath bezierPathWithArcCenter:at radius:gap * .36 startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
+            AgarDrawRing(at, gap * .36, 1.4, AgarColor(AgarInk));
         }
     }
     int across = _count > 8 ? 4 : _count;
     CGFloat wide = MIN(w / across, 150);
     for (int i = 0; i < _count; i++) {
         CGRect box = CGRectInset(CGRectMake(i % across * wide, top + 8 + i / across * (row + 4), wide, row), 2, 0);
-        [(i == _now ? Hue(14, 6) : Gray(.2)) setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:7] fill];
-        DrawText(@(_all[i].name), CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box)), wide - 10, 18, UIFontWeightSemibold, UIColor.whiteColor);
+        AgarDrawBox(box, (NSUInteger)i, AgarColor(i == _now ? AgarChosen : AgarPlate), AgarColor(AgarInk));
+        AgarWrite(@(_all[i].name), CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box)), wide - 14, 21, YES, AgarColor(i == _now ? AgarOnChosen : AgarInk));
     }
 }
 @end
@@ -161,50 +192,53 @@ static void Paint(UIButton *b, int hue, int level) {
 #pragma mark One example: its words and a Show me key
 
 @interface AgarExample : UIControl
-@property (nonatomic, readonly) UILabel *name, *words, *button;
+@property (nonatomic, readonly) UILabel *name, *words;
 - (CGFloat)heightFor:(CGFloat)width;
 - (void)open:(BOOL)open playing:(BOOL)playing hue:(int)hue;
 @end
 
-@implementation AgarExample
+@implementation AgarExample { BOOL _open, _playing; int _hue; }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
-        _name = Words(20, UIFontWeightBold, UIColor.whiteColor);
-        _words = Words(18, UIFontWeightRegular, Gray(.92));
-        _button = Words(17, UIFontWeightSemibold, UIColor.whiteColor);
-        _button.text = @"Show me";
-        _button.textAlignment = NSTextAlignmentCenter;
-        _button.layer.cornerRadius = 10;
-        _button.layer.masksToBounds = YES;
-        for (UILabel *l in @[ _name, _words, _button ]) [self addSubview:l];
-        self.backgroundColor = Gray(.17);
-        self.layer.cornerRadius = 12;
+        _name = Words(23, YES, AgarColor(AgarInk));
+        _words = Words(21, NO, AgarColor(AgarInk));
+        for (UILabel *l in @[ _name, _words ]) [self addSubview:l];
+        self.backgroundColor = UIColor.clearColor;
+        self.contentMode = UIViewContentModeRedraw;
         self.isAccessibilityElement = YES;
         self.accessibilityTraits = UIAccessibilityTraitButton;
     }
     return self;
 }
 
-- (CGFloat)heightFor:(CGFloat)width {
-    CGFloat words = width - 24 - 116;
-    return MAX(HeightOf(_name, words) + 4 + HeightOf(_words, words), 48) + 20;
-}
+static const CGFloat kBeside = 32 + 124;  // the bar on the left and the button on the right
+- (CGFloat)heightFor:(CGFloat)width { return MAX(HeightOf(_name, width - kBeside) + HeightOf(_words, width - kBeside), 48) + 20; }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat w = self.bounds.size.width, words = w - 24 - 116, y = HeightOf(_name, words);
-    _name.frame = CGRectMake(12, 10, words, y);
-    _words.frame = CGRectMake(12, 14 + y, words, HeightOf(_words, words));
-    _button.frame = CGRectMake(w - 112, (self.bounds.size.height - 48) / 2, 100, 48);
+    CGFloat words = self.bounds.size.width - kBeside, y = HeightOf(_name, words);
+    _name.frame = CGRectMake(32, 9, words, y);
+    _words.frame = CGRectMake(32, 9 + y, words, HeightOf(_words, words));
 }
 
 - (void)open:(BOOL)open playing:(BOOL)playing hue:(int)hue {
+    if (open == _open && playing == _playing && hue == _hue) return;
+    _open = open;
+    _playing = playing;
+    _hue = hue;
+    [self setNeedsDisplay];
+}
+
+// The open one has a thick bar in the color of its chapter.
+- (void)drawRect:(CGRect)rect {
+    CGRect all = self.bounds, button = CGRectMake(all.size.width - 118, (all.size.height - 48) / 2, 106, 48);
     BOOL bright;
-    self.layer.borderWidth = open ? 3 : 0;
-    self.layer.borderColor = Hue(hue, 7).CGColor;
-    _button.backgroundColor = ScreenColor(AGAR_COLOR(hue, playing ? 7 : 4), &bright);
-    _button.textColor = bright ? UIColor.blackColor : UIColor.whiteColor;
+    UIColor *hue = ScreenColor(AGAR_COLOR(_hue, _playing ? 7 : 4), &bright);
+    AgarDrawBox(all, (NSUInteger)self.tag, AgarColor(AgarPlate), AgarColor(AgarInk));
+    if (_open) AgarDrawBox(CGRectMake(5, 6, 20, all.size.height - 12), (NSUInteger)self.tag + 9, Hue(_hue, 7), AgarColor(AgarInk));
+    AgarDrawBox(button, (NSUInteger)self.tag + 20, hue, AgarColor(AgarInk));
+    AgarWriteIn(CGRectInset(button, 8, 0), @"Show me", .5, AgarGreek(17), AgarOwnFont() != nil, bright ? UIColor.blackColor : UIColor.whiteColor);
 }
 @end
 
@@ -212,7 +246,7 @@ static void Paint(UIButton *b, int hue, int level) {
 
 @interface AgarRow : UITableViewCell
 @property (nonatomic, readonly) UILabel *words;
-@property (nonatomic, readonly) UIView *bar;
+@property (nonatomic, readonly) AgarBar *bar;
 @property (nonatomic) CGFloat indent;
 @end
 
@@ -220,12 +254,11 @@ static void Paint(UIButton *b, int hue, int level) {
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)name {
     if ((self = [super initWithStyle:style reuseIdentifier:name])) {
-        _words = Words(18, UIFontWeightRegular, UIColor.whiteColor);
+        _words = Words(21, NO, AgarColor(AgarInk));
         _words.numberOfLines = 1;
         _words.adjustsFontSizeToFitWidth = YES;
-        _words.minimumScaleFactor = .8;
-        _bar = [UIView new];
-        _bar.layer.cornerRadius = 3;
+        _words.minimumScaleFactor = .73;
+        _bar = [AgarBar new];
         [self.contentView addSubview:_bar];
         [self.contentView addSubview:_words];
         self.backgroundColor = UIColor.clearColor;
@@ -237,8 +270,8 @@ static void Paint(UIButton *b, int hue, int level) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w = self.contentView.bounds.size.width, h = self.contentView.bounds.size.height;
-    _bar.frame = CGRectMake(0, 4, 7, h - 8);
-    _words.frame = CGRectMake(16 + self.indent, 0, w - 22 - self.indent, h);
+    _bar.frame = CGRectMake(0, 2, 18, h - 4);
+    _words.frame = CGRectMake(25 + self.indent, 0, w - 31 - self.indent, h);
 }
 @end
 
@@ -257,10 +290,11 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     BOOL _brought;           // our tab came to the front by itself
     uint8_t _wasOpen;
 
+    NSString *_font;
     UITableView *_list;
     NSMutableArray<NSNumber *> *_rows;
     int _chapter;            // the one that is unfolded, -1 for none
-    UIButton *_all;          // back to the list, where it has no room of its own
+    AgarButton *_all;          // back to the list, where it has no room of its own
     UIScrollView *_right;
     UIView *_head;           // title and picture. They stay in sight while the examples scroll, if there is room
     UILabel *_title, *_key, *_text;
@@ -269,8 +303,9 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     AgarCircle *_circle;
     AgarChords *_chords;
     NSMutableArray<AgarExample *> *_examples;
-    NSMutableArray<UIButton *> *_kinds;
-    UIButton *_onward, *_show, *_next, *_close;
+    NSMutableArray<AgarButton *> *_kinds;
+    AgarButton *_onward, *_show, *_next, *_close;
+    AgarBar *_mark;          // the color of what is open
     UILabel *_ask, *_tell, *_facts, *_weak;
 }
 
@@ -292,25 +327,24 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _list.backgroundColor = UIColor.clearColor;
         _right = [UIScrollView new];
         _head = [UIView new];
-        _title = Words(27, UIFontWeightBold, UIColor.whiteColor);
-        _key = Words(18, UIFontWeightSemibold, Gray(.85));
-        _text = Words(20, UIFontWeightRegular, UIColor.whiteColor);
+        _title = Words(27, NO, AgarColor(AgarTitle));
+        _mark = [AgarBar new];
+        _key = Words(21, YES, AgarColor(AgarSoft));
+        _text = Words(23, NO, AgarColor(AgarInk));
         _shape = [AgarShape new];
         _steps = [AgarSteps new];
         _circle = [AgarCircle new];
         _chords = [AgarChords new];
-        _ask = Words(44, UIFontWeightBold, UIColor.whiteColor);
-        _tell = Words(23, UIFontWeightMedium, UIColor.whiteColor);
-        _facts = Words(19, UIFontWeightRegular, Gray(.88));
-        _weak = Words(18, UIFontWeightRegular, Gray(.88));
+        _ask = Words(48, YES, AgarColor(AgarInk));
+        _tell = Words(26, NO, AgarColor(AgarInk));
+        _facts = Words(22, NO, AgarColor(AgarSoft));
+        _weak = Words(21, NO, AgarColor(AgarSoft));
         _all = Key(@"All pages and games", self, @selector(back));
         _onward = Key(@"", self, @selector(onward));
         _show = Key(@"Show me", self, @selector(showMe));
         _next = Key(@"Next", self, @selector(goOn));
         _close = Key(@"Close", self, @selector(back));
-        for (UIButton *b in @[ _all, _close ]) Paint(b, 0, 2);
-        for (UIButton *b in @[ _onward, _show, _next ]) Paint(b, 9, 4);
-        for (UIView *v in @[ _title, _key, _shape, _steps ]) [_head addSubview:v];
+        for (UIView *v in @[ _mark, _title, _key, _shape, _steps ]) [_head addSubview:v];
         for (UIView *v in @[ _head, _text, _circle, _chords, _ask, _tell, _facts, _weak, _onward, _show, _next, _close ]) [_right addSubview:v];
         for (UIView *v in @[ _list, _right, _all ]) [self addSubview:v];
         [self listRows];
@@ -335,7 +369,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 - (void)goOn { [self send:AGAR_DO_NEXT value:0]; }
 - (void)onward { [self open:LEARN_PAGE item:(int)_onward.tag]; }
 - (void)example:(AgarExample *)e { [self send:AGAR_DO_SHOW value:(int)e.tag]; }
-- (void)kind:(UIButton *)b { [self open:_song.learn.mode item:(int)b.tag]; }
+- (void)kind:(AgarButton *)b { [self open:_song.learn.mode item:(int)b.tag]; }
 
 #pragma mark The list
 
@@ -361,10 +395,11 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     int hue = game ? agar_game_hue(LEARN_FADE + row - ROW_GAME) : agar_chapter_at(chapter ? row - ROW_CHAPTER : agar_page_chapter(row))->hue;
     NSString *text = game ? @(agar_game_name(LEARN_FADE + row - ROW_GAME)) : chapter ? @(agar_chapter_at(row - ROW_CHAPTER)->name) : @(agar_page_title(row));
     cell.words.text = chapter ? [text stringByAppendingString:row - ROW_CHAPTER == _chapter ? @"  \u25BE" : @"  \u25B8"] : text;
-    cell.words.font = [UIFont systemFontOfSize:18 weight:game || chapter ? UIFontWeightSemibold : UIFontWeightRegular];
-    cell.indent = game || chapter ? 0 : 14;
-    cell.bar.backgroundColor = Hue(hue, game ? 7 : 5);
-    cell.contentView.backgroundColor = here ? Gray(.34) : game ? Gray(.2) : UIColor.clearColor;
+    cell.words.font = game || chapter ? AgarGreek(18) : AgarHand(21);
+    cell.words.textColor = AgarColor(here ? AgarOnChosen : AgarInk);
+    cell.indent = game || chapter ? 0 : 8;
+    cell.bar.hue = Hue(hue, game ? 7 : 5);
+    cell.contentView.backgroundColor = here ? AgarColor(AgarChosen) : game ? AgarColor(AgarPlate) : UIColor.clearColor;
     cell.contentView.layer.cornerRadius = 8;
     [cell setNeedsLayout];
     return cell;
@@ -440,16 +475,16 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         }
         int next = (l->item + 1) % agar_pages();
         _onward.tag = next;
-        [_onward setTitle:[NSString stringWithFormat:@"Next page: %s", agar_page_title(next)] forState:UIControlStateNormal];
+        _onward.words = [NSString stringWithFormat:@"Next page: %s", agar_page_title(next)];
         if (_chapter != agar_page_chapter(l->item)) _chapter = agar_page_chapter(l->item);
         [self crop];
     } else if (self.opened) {
         _title.text = @(agar_game_name(l->mode));
         _text.text = @(agar_game_about(l->mode));
         for (int i = 0; i < (l->mode == LEARN_FIND ? 5 : l->mode == LEARN_FOLLOW ? AGAR_KINDS : 0); i++) {
-            UIButton *b = Key(@(agar_kind_name(&_song, l->mode, i, kind)), self, @selector(kind:));
+            AgarButton *b = Key(@(agar_kind_name(&_song, l->mode, i, kind)), self, @selector(kind:));
             b.tag = i;
-            Paint(b, i == l->kind ? agar_game_hue(l->mode) : 0, i == l->kind ? 6 : 2);
+            b.selected = i == l->kind;
             [_kinds addObject:b];
             [_right addSubview:b];
         }
@@ -474,7 +509,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     const agar_learn *l = &_song.learn;
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height, y = 0;
     BOOL wide = w >= 560, open = self.opened, page = l->mode == LEARN_PAGE, game = open && !page;
-    CGFloat list = wide ? MAX(190, MIN(w * .3, 265)) : w;
+    CGFloat list = wide ? MAX(206, MIN(w * .3, 265)) : w;
     if (w < 60 || h < 60) return;
     _list.hidden = !wide && open;
     _all.hidden = wide || !open;
@@ -491,19 +526,22 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     _chords.hidden = l->mode != LEARN_FOLLOW;
     _circle.hidden = page ? agar_page_chapter(l->item) != 2 : open && l->mode != LEARN_FADE;
     _steps.hidden = YES;
-    _title.font = [UIFont systemFontOfSize:game ? 20 : 27 weight:UIFontWeightBold];
-    _title.textColor = game ? Hue(agar_game_hue(l->mode), 7) : UIColor.whiteColor;
+    _title.font = AgarHeading(_title.text ?: @"", game ? 21 : 27);
+    _mark.hidden = !open;
+    if (open) _mark.hue = Hue(game ? agar_game_hue(l->mode) : agar_chapter_at(agar_page_chapter(l->item))->hue, 7);
+    CGFloat beside = open ? 26 : 0;
 
-    CGFloat key = MIN(ceil([_key sizeThatFits:CGSizeMake(w, 40)].width) + 2, w * .4), high = HeightOf(_title, w - key - 10);
-    _title.frame = CGRectMake(0, 0, w - key - 10, high);
+    CGFloat key = MIN(ceil([_key sizeThatFits:CGSizeMake(w, 40)].width) + 2, w * .4), high = HeightOf(_title, w - key - 10 - beside);
+    _title.frame = CGRectMake(beside, 0, w - key - 10 - beside, high);
+    _mark.frame = CGRectMake(0, 1, 18, high - 2);
     _key.frame = CGRectMake(w - key, 0, key, MIN(high, 34));
     y = high + 8;
 
     if (page) {
         agar_example x;
-        CGFloat most = MIN(h * (h < 400 ? .5 : .38), 60. * _shape.rows + 10), side = MIN((w - 10) / _shape.columns, (most - 10) / _shape.rows);
-        _shape.frame = CGRectMake(0, y, w, MAX(side, 26) * _shape.rows + 10);
-        y += _shape.frame.size.height + 8;
+        CGFloat most = MIN(h * (h < 400 ? .5 : .38), 60. * _shape.rows + 10), side = MIN((w - 30) / _shape.columns, (most - 10) / _shape.rows);
+        _shape.frame = CGRectMake(10, y + 8, w - 20, MAX(side, 26) * _shape.rows + 10);  // with room for its edge
+        y += _shape.frame.size.height + 24;
         if (agar_page_example(&_song, l->item, l->example, &x) && x.scale >= 0) {
             agar_lesson t;
             memset(&t, 0, sizeof t);
@@ -539,8 +577,8 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         y += 62;
         if (!_circle.hidden) { _circle.frame = CGRectMake((w - MIN(w, 300)) / 2, y + 4, MIN(w, 300), MIN(w, 300)); y += MIN(w, 300) + 12; }
     } else if (game) {
-        CGFloat ask = MIN(MAX(w * .075, 28), 46);
-        _ask.font = [UIFont systemFontOfSize:ask weight:UIFontWeightBold];
+        CGFloat ask = MIN(MAX(w * .083, 31), 50);
+        _ask.font = AgarHand(ask);
         if (l->mode == LEARN_FOLLOW) {
             _ask.hidden = YES;
             high = MIN(MAX(h * .5, 180), 330);
@@ -564,7 +602,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         y += 62;
         int across = l->mode == LEARN_FOLLOW ? (w > 520 ? 4 : 2) : w > 480 ? 5 : 3, i = 0;
         CGFloat each = (w + 8) / across;
-        for (UIButton *b in _kinds) {
+        for (AgarButton *b in _kinds) {
             b.frame = CGRectMake(i % across * each, y + i / across * 52, each - 8, 44);
             i++;
         }
@@ -591,6 +629,10 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (_font != AgarOwnFont()) {  // another heading font
+        _font = AgarOwnFont();
+        [_list reloadData];
+    }
     [self place];
 }
 

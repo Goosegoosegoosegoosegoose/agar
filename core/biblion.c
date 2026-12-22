@@ -462,7 +462,6 @@ static void draw_piano(const agar_biblion *b, const agar_core *c, picture *p, co
 static void draw_buttons(const agar_biblion *b, picture *p) {
     static const char *const NAMES[BUTTONS] = {"1", "2", "3", "4", "5", "6", "7", "Velocity", "Freeze", "Clear", "Undo", "-", "+"};
     static const int HUES[BUTTONS] = {9, 9, 9, 9, 9, 9, 9, 1, 13, 2, 10, 5, 5};
-    box(p, 0, 0, b->width, bar(b), 0x1C2121FF);
     for (int i = 0; i < BUTTONS; i++) {
         double x, w;
         if (!button(b, i, &x, &w)) break;
@@ -473,8 +472,9 @@ static void draw_buttons(const agar_biblion *b, picture *p) {
         if (i < AGAR_TRACKS && t->mute) hue = 0;
         if (on) level = t->mute && i < AGAR_TRACKS ? 5 : 7;
         if (i == B_UNDO && !b->song.undos) level = 1;
-        agar_mark *s = box(p, x, 3, w, bar(b) - 7, grid_color(hue, level));
+        agar_mark *s = box(p, x, 1, w, bar(b) - 10, grid_color(hue, level));
         s->round = 7;
+        s->button = i < AGAR_TRACKS ? 0 : on ? 2 : 1;
         words(s, NAMES[i], i >= B_SMALLER ? 22 : 15, on && (hue || t->mute) && i != B_VELOCITY ? 0x000000FF : 0xFFFFFFFF);
     }
 }
@@ -487,7 +487,7 @@ int agar_biblion_shapes(const agar_biblion *b, const agar_core *c, agar_mark out
     agar_teach(&b->song, &lesson);
     double len = AGAR_DIVISIONS[t->v[AP_DIVISION]], cut = AGAR_LENGTHS[t->v[AP_LENGTH]] / len;
     int now = atomic_load(&c->at_step[b->song.cur]);
-    box(&p, 0, 0, b->width, b->height, 0x141818FF);
+    box(&p, 0, bar(b), b->width, b->height - bar(b), 0x141818FF);  // the first shape: the dark plate. The buttons stand above it, on the page
     draw_rows(b, &p);
     draw_others(b, c, &p);
     draw_heard(b, c, &p, false);

@@ -15,15 +15,20 @@
 
 #pragma mark Buttons and tabs
 
-@implementation AgarButton { NSString *_words; }
+@implementation AgarButton
 + (instancetype)with:(NSString *)title {
     AgarButton *b = [self new];
-    b->_words = title;
     b.contentMode = UIViewContentModeRedraw;
-    b.accessibilityLabel = title;
+    b.size = 14;
+    b.words = title;
     return b;
 }
-- (CGSize)intrinsicContentSize { return CGSizeMake(ceil([_words sizeWithAttributes:@{NSFontAttributeName: AgarGreek(14)}].width) + 26, 34); }
+- (void)setWords:(NSString *)words {
+    _words = [words copy];
+    self.accessibilityLabel = words;
+    [self setNeedsDisplay];
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(ceil([_words sizeWithAttributes:@{NSFontAttributeName: AgarHeading(_words, _size)}].width) + 26, 34); }
 - (void)setSelected:(BOOL)selected {
     if (selected == self.selected) return;
     [super setSelected:selected];
@@ -35,7 +40,8 @@
 }
 - (void)drawRect:(CGRect)rect {
     AgarDrawBox(self.bounds, _words.hash, AgarColor(self.selected ? AgarChosen : AgarPlate), AgarColor(self.highlighted ? AgarBorder : AgarInk));
-    AgarWriteIn(CGRectInset(self.bounds, 8, 0), _words, .5, AgarGreek(14), AgarOwnFont() != nil, AgarColor(self.selected ? AgarOnChosen : AgarInk));
+    UIFont *font = AgarHeading(_words, _size);
+    AgarWriteIn(CGRectInset(self.bounds, 8, 0), _words, .5, font, AgarOwnFont() || [font.familyName isEqualToString:AgarHand(10).familyName], AgarColor(self.selected ? AgarOnChosen : AgarInk));
 }
 @end
 
@@ -113,11 +119,12 @@
     self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", title, hint];
     [self setNeedsDisplay];
 }
+- (BOOL)hintFits { return !self.bounds.size.height || (self.bounds.size.height >= 38 && [_hint sizeWithAttributes:@{NSFontAttributeName: AgarHand(15.5)}].width <= self.bounds.size.width - 2); }
 - (void)drawRect:(CGRect)rect {
     CGRect r = CGRectInset(self.bounds, 1, 0);
     BOOL two = r.size.height >= 38;
     AgarWriteIn(CGRectMake(1, 0, r.size.width, two ? r.size.height * .46 : r.size.height), _title, 0, AgarHand(24), YES, AgarColor(AgarTitle));
-    if (two) AgarWriteIn(CGRectMake(1, r.size.height * .5, r.size.width, r.size.height * .46), _hint, 0, AgarHand(17), NO, AgarColor(AgarInk));
+    if (two && self.hintFits) AgarWriteIn(CGRectMake(1, r.size.height * .5, r.size.width, r.size.height * .46), _hint, 0, AgarHand(17), NO, AgarColor(AgarInk));
 }
 @end
 
@@ -192,24 +199,59 @@ static const CGFloat kThumb = 17;  // room for half a thumb at both ends
 
 #pragma mark Around the grid
 
+@implementation AgarEdge { NSArray<AgarOrnament *> *_lines; }  // above, below, left, right
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        NSMutableArray *lines = [NSMutableArray array];
+        for (int i = 0; i < 4; i++) {
+            [lines addObject:[AgarOrnament with:^(CGRect r) {
+                CGPoint a = CGPointMake(CGRectGetMinX(r) + 2, CGRectGetMinY(r) + 2), b = i < 2 ? CGPointMake(CGRectGetMaxX(r) - 2, a.y) : CGPointMake(a.x, CGRectGetMaxY(r) - 2);
+                AgarDrawLine(a, b, 2.4, AgarColor(AgarInk));
+            }]];
+            [self addSubview:lines[(NSUInteger)i]];
+        }
+        _lines = lines;
+        self.userInteractionEnabled = NO;
+    }
+    return self;
+}
+- (void)around:(CGRect)box {
+    const CGFloat off = 5, past = 5;  // they run a little past the corners
+    CGFloat x = box.origin.x - off, y = box.origin.y - off, wide = box.size.width + 2 * off, high = box.size.height + 2 * off;
+    _lines[0].frame = CGRectMake(x - past, y, wide + 2 * past, 4);
+    _lines[1].frame = CGRectMake(x - past, y + high - 4, wide + 2 * past, 4);
+    _lines[2].frame = CGRectMake(x, y - past, 4, high + 2 * past);
+    _lines[3].frame = CGRectMake(x + wide - 4, y - past, 4, high + 2 * past);
+}
+@end
+
+@implementation AgarBold
+- (void)drawTextInRect:(CGRect)rect {
+    CGContextRef c = UIGraphicsGetCurrentContext();
+    CGContextSetLineWidth(c, self.font.pointSize * .035);
+    CGContextSetLineJoin(c, kCGLineJoinRound);
+    CGContextSetTextDrawingMode(c, kCGTextFillStroke);
+    [self.textColor setStroke];
+    [super drawTextInRect:rect];
+}
+@end
+
 @implementation AgarTablet {
     UIView *_grid;
-    NSArray<AgarOrnament *> *_lines, *_bands;  // above, below, left, right
+    AgarEdge *_edge;
+    NSArray<AgarOrnament *> *_bands;  // above, below, left, right
 }
 - (instancetype)initWithGrid:(UIView *)grid {
     if ((self = [super initWithFrame:CGRectZero])) {
         _grid = grid;
-        NSMutableArray *lines = [NSMutableArray array], *bands = [NSMutableArray array];
+        NSMutableArray *bands = [NSMutableArray array];
         for (int i = 0; i < 4; i++) {
-            [lines addObject:[AgarOrnament with:^(CGRect r) {  // two strokes that run a little past the corners
-                CGPoint a = CGPointMake(CGRectGetMinX(r) + 2, CGRectGetMinY(r) + 2), b = i < 2 ? CGPointMake(CGRectGetMaxX(r) - 2, a.y) : CGPointMake(a.x, CGRectGetMaxY(r) - 2);
-                AgarDrawLine(a, b, 2.4, AgarColor(AgarInk));
-            }]];
             [bands addObject:[AgarOrnament with:^(CGRect r) { AgarDrawMeander(r); }]];
+            [self addSubview:bands[(NSUInteger)i]];
         }
-        _lines = lines;
         _bands = bands;
-        for (UIView *v in [_lines arrayByAddingObjectsFromArray:_bands]) [self addSubview:v];
+        _edge = [AgarEdge new];
+        [self addSubview:_edge];
         [self addSubview:grid];
     }
     return self;
@@ -219,11 +261,8 @@ static const CGFloat kThumb = 17;  // room for half a thumb at both ends
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height, side = MIN((w - 12) / 16, (h - 12) / 8.2);
     CGFloat wide = side * 16 + 12, high = side * 8.2 + 12, x = (w - wide) / 2, y = (h - high) / 2;  // the keys stay where they would be without a frame
     _grid.frame = CGRectMake(x, y, wide, high);
-    const CGFloat off = 5, past = 5;
-    _lines[0].frame = CGRectMake(x - off - past, y - off, wide + 2 * (off + past), 4);
-    _lines[1].frame = CGRectMake(x - off - past, y + high + off - 4, wide + 2 * (off + past), 4);
-    _lines[2].frame = CGRectMake(x - off, y - off - past, 4, high + 2 * (off + past));
-    _lines[3].frame = CGRectMake(x + wide + off - 4, y - off - past, 4, high + 2 * (off + past));
+    const CGFloat off = 5;  // of the edge
+    [_edge around:_grid.frame];
     CGFloat lying = MIN(y - off - 6, 15), standing = MIN(x - off - 6, 15);
     _bands[0].hidden = _bands[1].hidden = lying < 10;
     _bands[2].hidden = _bands[3].hidden = standing < 10;

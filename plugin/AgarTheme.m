@@ -106,6 +106,10 @@ UIFont *AgarGreek(CGFloat size) {
     NSString *name = AgarOwnFont();
     return name ? Letters(name, @{UIFontDescriptorCascadeListAttribute: @[ Cinzel(size).fontDescriptor ]}, size * ownScale) : Cinzel(size);  // Cinzel steps in for letters it lacks
 }
+UIFont *AgarHeading(NSString *text, CGFloat size) {
+    NSString *const small = @"(^|[ :])([iv]+[^ ,a-z]*|[A-G][b#][a-z0-9]*|[mM][2-7])([ ,:]|$)";  // ii, v7, Bb, m3
+    return [text rangeOfString:small options:NSRegularExpressionSearch].location == NSNotFound ? AgarGreek(size) : AgarHand(size * 1.12);
+}
 UIFont *AgarHand(CGFloat size) { return Letters(@"PatrickHand-Regular", @{}, size); }
 
 static NSDictionary *Look(UIFont *font, BOOL strong, UIColor *ink) {

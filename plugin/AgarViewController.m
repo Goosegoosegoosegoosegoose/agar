@@ -21,6 +21,12 @@ static void Hide(UIView *view, BOOL hidden) {
     if (view.hidden != hidden) view.hidden = hidden;
 }
 
+static void Repaint(UIView *view) {
+    [view setNeedsDisplay];
+    [view setNeedsLayout];
+    for (UIView *v in view.subviews) Repaint(v);
+}
+
 @interface AgarViewController () <UIPickerViewDataSource, UIPickerViewDelegate, UIDocumentPickerDelegate>
 @end
 
@@ -206,7 +212,7 @@ static void Hide(UIView *view, BOOL hidden) {
     if (_tabletHeight.active != _tall) _tabletHeight.active = _tall;
     Hide(_frieze, _small);
     Hide(_name, _small);
-    Hide(_mascot, room.width < 480);
+    Hide(_mascot, room.width < (_panes.count ? 700 : 480));  // the tabs need its room
     Hide(_steps, _small);
     Hide(_chords, _small);
     Hide(_move, _small);  // the grid has a Move key as well
@@ -251,6 +257,7 @@ static void Hide(UIView *view, BOOL hidden) {
     for (AgarTabs *tabs in @[ _tabs, _layouts ]) [tabs refont];
     [_move invalidateIntrinsicContentSize];
     [_move setNeedsDisplay];
+    for (UIView *pane in _panes) Repaint(pane);
 }
 
 - (void)connect {
@@ -322,7 +329,8 @@ static void Hide(UIView *view, BOOL hidden) {
     agar_read(&st->core, &_song);
     agar_view(&st->core, &_song, cells);
     [_words say:@(_song.title) hint:@(_song.detail)];
-    if (_small && !_alarm && _song.detail[0]) SetText(_status, @(_song.detail));  // the hint has no room under the title
+    BOOL below = _song.detail[0] && !_words.hintFits;  // the hint has no room under the title: it takes the last line
+    if (below && !_alarm) SetText(_status, @(_song.detail));
     for (NSInteger i = 0; i < (NSInteger)_panes.count; i++) {
         UIView<AgarPane> *pane = _panes[(NSUInteger)i];
         int wants = [pane respondsToSelector:@selector(wants:inFront:)] ? [pane wants:&_song inFront:_tabs.selectedSegmentIndex == i + 1] : 0;
@@ -354,7 +362,7 @@ static void Hide(UIView *view, BOOL hidden) {
                                           link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs, atomic_load(&st->core.tempo_x100) / 100.,
                                           atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.];
     }
-    if (!_small || route == AgarRouteNone || !_song.detail[0]) SetText(_status, text);
+    if (!below || route == AgarRouteNone) SetText(_status, text);
     if (_alarm != (route == AgarRouteNone)) _status.textColor = AgarColor((_alarm = route == AgarRouteNone) ? AgarAlarm : AgarSoft);
 }
 

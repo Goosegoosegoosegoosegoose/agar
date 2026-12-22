@@ -37,6 +37,8 @@ void AgarSetNight(BOOL night);
 UIFont *AgarGreek(CGFloat size);
 UIFont *AgarHand(CGFloat size);
 
+UIFont *AgarHeading(NSString *text, CGFloat size);  // AgarGreek, or AgarHand if the text has notes or chord numbers in it
+
 // The user's own heading font. It stays on their iPad, in this plugin's own folder; none comes with Petri.
 NSString *_Nullable AgarUseFont(NSURL *_Nullable file);  // copies it and uses it from now on, NULL goes back to Cinzel. Returns what went wrong, in plain words
 NSString *_Nullable AgarOwnFont(void);                   // its name. Cinzel is bold and it may not be: write it strong

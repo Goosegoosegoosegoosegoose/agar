@@ -118,7 +118,9 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     NSData *image = [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
     XCTAssertGreaterThan(image.length, 40000u, @"the picture %@ is empty", name);
     NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
-    if (folder) XCTAssertTrue([image writeToFile:[folder stringByAppendingFormat:@"/%@.png", name] atomically:YES]);
+    if (!folder) return;
+    NSString *file = [folder stringByAppendingFormat:@"/%@.png", name];
+    XCTAssertTrue([image writeToFile:file atomically:YES]);
 }
 
 - (AgarAudioUnit *)unitPlayingSong {
@@ -271,7 +273,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         if (SHOTS[i].mode == LEARN_PAGE) agar_do(&unit.state->core.from_screen, AGAR_DO_SHOW, 0);
         [self render:unit seconds:SHOTS[i].wait];
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
-        XCTAssertEqual(tabs.selectedSegmentIndex, 1, @"opened on the grid, its tab comes to the front");
+        XCTAssertEqual(tabs.selectedSegmentIndex, 2, @"opened on the grid, its tab comes to the front");
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
         format.scale = 1.5;
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];

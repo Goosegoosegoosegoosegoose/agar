@@ -9,6 +9,7 @@ typedef struct {
     uint32_t fill, edge, ink;       // 0xRRGGBBAA
     float size;                     // of the text, in points, in the middle of the shape
     char text[12];
+    uint8_t button;                 // a button that is no key of the grid: 1, or 2 when it is on. The view gives it its look
 } agar_mark;
 #define AGAR_SHAPES 2600
 
