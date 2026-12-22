@@ -1023,7 +1023,7 @@ static void fade_words(const agar_song *s, agar_words *w) {
     else if (l->turn == TURN_WRONG) TELL("The blinking key is next.%s", l->back_on ? " Some lights are back" : "");
     else if (l->turn == TURN_RIGHT && dark && l->in_dark) TELL("In the dark: %d in a row, %s seconds", l->in_dark, now);
     else if (l->turn == TURN_RIGHT && dark) TELL("Clean, %s seconds. All lights are out. Go on", now);
-    else if (l->turn == TURN_RIGHT) TELL("Clean, %s seconds. %d light%s left. Go on", now, l->lights, l->lights > 1 ? "s" : "");
+    else if (l->turn == TURN_RIGHT) TELL("Clean, %s seconds. %d note%s still lit. Go on", now, l->lights, l->lights > 1 ? "s" : "");
     else if (l->turn == TURN_YOURS) TELL("%s", l->slips ? "Go on to the end" : "Up and back down");
     else TELL("Start on any %s, up to %s and back down", root, n < t.count ? t.note[4].name : "the next one");
     if (l->tenths && l->before && l->tenths < l->before) FACTS("%d.%d seconds faster than before. Clean in a row: %d", (l->before - l->tenths) / 10, (l->before - l->tenths) % 10, l->streak);
@@ -1046,12 +1046,12 @@ static void find_words(const agar_song *s, agar_words *w) {
             what = clamp(what, 0, COUNT(ASKED) - 1);
             ASK("Find the %s of %s", ASKED[what].name, from);
             agar_shape(ASKED[what].up, shape);
-            snprintf(about, sizeof about, "%s: %d half step%s, %s", ASKED[what].full, ASKED[what].up, ASKED[what].up > 1 ? "s" : "", shape);
+            snprintf(about, sizeof about, "%s, %d half step%s, %s", ASKED[what].full, ASKED[what].up, ASKED[what].up > 1 ? "s" : "", shape);
             break;
         case ASK_CHORD:
             if (l->minor == 2) ASK("Find the %s of %s7", JOBS[what & 3], from); else ASK("Find the %s of %s%s", JOBS[what & 3], key, (what & 3) == 3 ? " 7" : "");
             agar_shape(CHORD_UP[l->minor % 3][what & 3], shape);
-            snprintf(about, sizeof about, "%d half steps above %s: %s", CHORD_UP[l->minor % 3][what & 3], from, shape);
+            snprintf(about, sizeof about, "%d half steps above %s, %s", CHORD_UP[l->minor % 3][what & 3], from, shape);
             break;
         case ASK_NUMERAL: ASK("Find the root of %s in %s", NUMERALS[l->minor & 1][what % 7], key); snprintf(about, sizeof about, "note %d of the scale", what % 7 + 1); break;
         case ASK_NAME: ASK("Find the %s of %s", NAMES[what % 7], key); snprintf(about, sizeof about, "note %d of the scale", what % 7 + 1); break;
@@ -1062,8 +1062,8 @@ static void find_words(const agar_song *s, agar_words *w) {
             ASK("Which %s key has %s?", l->minor ? "minor" : "major", signs);
             break;
     }
-    if (l->turn == TURN_RIGHT) TELL("%s%s%s", wanted, about[0] ? ". " : "", l->ask == ASK_EVERY ? "All of them" : about);
-    else if (l->turn == TURN_WRONG) TELL("The blinking key is %s%s%s", wanted, about[0] ? ". " : "", about);
+    if (l->turn == TURN_RIGHT) TELL("%s%s%s", wanted, about[0] ? ": " : "", l->ask == ASK_EVERY ? "all of them" : about);
+    else if (l->turn == TURN_WRONG) TELL("The blinking key is %s%s%s", wanted, about[0] ? ": " : "", about);
     else if (l->ask == ASK_INTERVAL) TELL("The white key is %s", from);
     else TELL("%s", l->ask == ASK_EVERY ? about : "Any octave");
     if (l->turn == TURN_RIGHT && l->misses && l->runs > 1) FACTS("Right %d times in a row now. You missed it %d time%s before", l->runs, l->misses, l->misses > 1 ? "s" : "");
