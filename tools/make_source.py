@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "The Keys page keeps the track row, so you can switch synths while you play. The window shows which version is running.",
+        "localizedDescription": "Scale learning on the Keys page: five layouts, intervals, finger numbers and a circle of fifths. Every key checked against the T-1's manual. Steps above 16 now play, Style moves with every note, Range and Accent go both ways, Delay goes up to a quarter note. New: change several tracks or steps together, copy (Ctrl and Clear), endless repeats.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},

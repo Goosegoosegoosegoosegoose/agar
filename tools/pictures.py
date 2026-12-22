@@ -1,0 +1,106 @@
+"""Draws the pages of the grid as pictures for the manual, straight from the core. Usage: pictures.py FOLDER"""
+import ctypes as C, glob, os, subprocess, sys, tempfile
+from PIL import Image, ImageDraw, ImageFont
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+library = os.path.join(tempfile.mkdtemp(), "agar.so")
+subprocess.check_call(["cc", "-std=gnu11", "-O1", "-w", "-fPIC", "-shared", *glob.glob(f"{root}/core/*.c"), f"{root}/tests/shim.c", "-lm", "-o", library])
+L = C.CDLL(library)
+L.shim_new.restype = C.c_void_p
+L.shim_title.restype = L.shim_detail.restype = C.c_char_p
+class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("label", C.c_char * 11), ("under", C.c_char * 5), ("finger", C.c_int8)]
+VAL, PAR, TRK, CTL = 64, 80, 96, 112
+STEPS, PULSES, DIVISION, CYCLES, REPEATS, TIME, VOICING, RANGE, VELOCITY, SUSTAIN, ACCENT, TIMING, PITCH, SCALE, CHANNEL = range(15)
+S, LEFT, TOP, GAP = 64, 172, 70, 12  # a key, the space for row names, the space for the two lines of text
+BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+def font(size, path=BOLD): return ImageFont.truetype(path, size)
+
+class Agar:
+    def __init__(self, song=f"{root}/tests/song.txt", play=1.1):
+        self.core, self.beat, self.playing = C.c_void_p(L.shim_new()), C.c_double(0), play > 0
+        text = open(song, "rb").read()
+        assert L.shim_load(self.core, text, len(text))
+        self.run(play or .1)
+    def run(self, seconds): L.shim_render(self.core, C.c_double(seconds), C.byref(self.beat), int(self.playing)); return self
+    def key(self, key, down): L.shim_key(self.core, key, down); return self.run(.02)
+    def tap(self, *keys):
+        for k in keys: self.key(k, 1).key(k, 0)
+        return self
+    def hold(self, key): return self.key(key, 1).run(.4).key(key, 0)
+    def do(self, command, value): L.shim_do(self.core, command, value); return self.run(.02)
+    def say(self, title, detail): self.words = title, detail; return self
+    def picture(self, rows=(), words=True):
+        cells = (Cell * 128)()
+        upper = L.shim_cells(self.core, cells)
+        left, top = LEFT if any(rows) else 14, TOP if words else 14
+        image = Image.new("RGB", (left + 16 * S + 14, top + 8 * S + GAP + 14), (28, 33, 33))
+        d = ImageDraw.Draw(image)
+        if words:
+            title, detail = getattr(self, "words", (L.shim_title().decode(), L.shim_detail().decode()))
+            d.text((left + 4, 10), title, font=font(24), fill="white")
+            d.text((left + 4, 42), detail, font=font(16, BOLD.replace("-Bold", "")), fill=(200, 200, 200))
+        def middle(text, x, y, width, size, ink):
+            f = font(size)
+            while d.textlength(text, font=f) > width and size > 8: size -= 1; f = font(size)
+            d.text((x, y), text, font=f, fill=ink, anchor="mm")
+        for k, cell in enumerate(cells):
+            rgb = (C.c_uint8 * 3)()
+            L.agar_color_rgb(C.c_uint8(cell.color), rgb)
+            c = [.12 + (v / 210) ** .6 * .88 for v in rgb]
+            ink = (0, 0, 0) if c[0] * .3 + c[1] * .59 + c[2] * .11 > .47 else (242, 242, 242) if cell.color else (140, 146, 146)
+            x, y = left + k % 16 * S, top + k // 16 * S + (GAP if k // 16 >= upper else 0)
+            d.rounded_rectangle((x + 2, y + 2, x + S - 3, y + S - 3), 8, fill=tuple(int(255 * min(v, 1)) for v in c))
+            label, under, aside = cell.label.decode(), cell.under.decode(), S * .09 if cell.finger else 0
+            if label: middle(label, x + S / 2 + aside, y + S / 2 - (6 if under else 0), S - (S * .3 if aside else 10), 18, ink)
+            if under: middle(under, x + S / 2 + aside, y + S / 2 + 15, S - 10, 14, ink)
+            if cell.finger:
+                d.ellipse((x + 4, y + 4, x + 25, y + 25), fill="white")
+                middle(str(cell.finger), x + 14.5, y + 14.5, 20, 15, (0, 0, 0))
+        for r, name in enumerate(rows):
+            if not name: continue
+            y = top + r * S + S / 2 + (GAP if r >= upper else 0)
+            for i, line in enumerate(name.split("\n")): d.text((left - 12, y + (i - (name.count("\n")) / 2) * 20), line, font=font(16), fill=(235, 235, 235), anchor="rm")
+        return image
+
+BELOW = ["Values", "Parameters", "Tracks, mutes", "Controls"]
+def page(par, *rows, before=()):
+    a = Agar()
+    for k in before: a.tap(k)
+    return a.hold(PAR + par).picture([*rows, *[""] * (4 - len(rows)), *BELOW])
+
+def scale_page(layout, *extra):
+    a = Agar(play=0).tap(TRK, CTL + 11)
+    a.do(3, 1).do(2, 2).do(0, layout)  # D major
+    for k in extra: a.tap(k)
+    return a
+
+PICTURES = {
+    "overview": lambda: Agar().picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", *BELOW]),
+    "steps": lambda: page(STEPS, "Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64"),
+    "pulses": lambda: page(PULSES, "Pulses 1 to 16", "17 to 32", "Rotate", "The rhythm"),
+    "division": lambda: page(DIVISION, "Straight", "Triplets", "", "Pace"),
+    "repeats": lambda: page(REPEATS, "Repeats", "Ramp", "Time,\nChoke or Tail", "Pace"),
+    "voicing": lambda: page(VOICING, "Voicing", "Chords", "Single notes"),
+    "range": lambda: page(RANGE, "Range", "Phrase, length", "Above", "Below"),
+    "velocity": lambda: page(VELOCITY, "Loud", "Medium", "Soft", "Probability"),
+    "sustain": lambda: page(SUSTAIN, "Long", "Medium", "Short", "Whole track"),
+    "accent": lambda: page(ACCENT, "Accent", "Groove, length", "The groove", ""),
+    "timing": lambda: page(TIMING, "Timing", "Delay", "", "Which steps"),
+    "pitch": lambda: page(PITCH, "Higher octave,\nblack keys", "white keys", "Lower octave,\nblack keys", "white keys"),
+    "scale": lambda: page(SCALE, "Scale", "Root", "More scales", "Your own"),
+    "channel": lambda: page(CHANNEL, "MIDI channel", "Extra channels"),
+    "length": lambda: Agar().tap(CTL + 7).picture(["Length", "", "", "", *BELOW]),
+    "compare": lambda: Agar().tap(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
+    "tracks": lambda: Agar().tap(CTL + 10).picture([*[f"Track {i}" for i in range(1, 8)], "Controls"]),
+    "picked": lambda: Agar().tap(CTL + 6, 3, 9, 13, CTL + 6, PAR + SUSTAIN).picture(["Steps", "", "", "", *BELOW]),
+    "keys_five": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_position": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_scale": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_roots": lambda: scale_page(3).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_usual": lambda: scale_page(4).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_steps": lambda: scale_page(2, CTL + 6).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+}
+if __name__ == "__main__":
+    os.makedirs(sys.argv[1], exist_ok=True)
+    for name, draw in PICTURES.items(): draw().save(f"{sys.argv[1]}/{name}.png")
+    print(len(PICTURES), "pictures")

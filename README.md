@@ -44,16 +44,19 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 
 | Row | What it does |
 | --- | --- |
-| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone |
+| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone, or hold several |
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
-| 7 | The 7 tracks on the left, a mute key for each on the right |
+| 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
 | 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Tracks, Keys, two free keys, Prev, Next |
 
 Two keys in the bottom row open something bigger. Tap them again to go back.
 
 - **Tracks** shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
-- **Keys** is for playing, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a semitone per key, a fourth per row, C red and the other naturals blue. It plays the chosen track's channel, and row 7 still chooses the track. The notes the track plays light up too. Ctrl shows the track's scale instead: root yellow, third and fifth green, the rest white. The window names the notes, intervals and chords you hold.
+- **Keys** is for playing and for learning scales, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
+  - C is always red and the root always yellow. Other naturals are blue, sharps and flats green.
+  - **Layout** steps through five pictures: the first five notes, one hand position with finger numbers, the full scale, only C and the root, and what a LinnStrument shows by itself. **Move** puts the hand position somewhere else.
+  - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 
 Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else.
 
@@ -62,8 +65,9 @@ Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold
 | Play | Stops and restarts Agar while AUM plays. Runs Agar on its own when AUM is stopped |
 | Temp | Change anything. Letting go, or tapping it again, brings everything back |
 | Mute | Pick several tracks. They drop out or come back together when you let go or tap it again |
-| Clear | Resets the next parameter, track or step you tap |
-| Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity |
+| Clear | Resets what you tap next: a value, a parameter, a step or a track. With a note on the Pitch page it keeps only that note. With Play it ends every note, for a synth that got stuck |
+| Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity. Steps: tap several to change them together. Pitch page: the Oct keys move the notes |
+| Ctrl and Clear | Copy. Tap a track, a step or a parameter, then tap where it goes |
 | Length | When the track starts over |
 | Undo | Takes back the last 50 changes, one at a time |
 | Prev, Next | Which 16 steps to show, for longer tracks. An octave down or up on the Keys page |
@@ -74,7 +78,7 @@ The song is saved with the AUM session.
 
 Cycles, Random, Bank and Pattern stay dark for now. FX tracks, track-to-track Output and CC tracks come later too. Tempo is set in AUM.
 
-The manual gives no numbers for how far Range, Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
+The T-1's manual gives no numbers for how far Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
 
 ### If something is off
 
@@ -88,11 +92,12 @@ The last line of the window shows which version of Agar is running and the conne
 
 | Folder | What |
 | --- | --- |
-| `core/` | The sequencer in plain C, without anything that needs an iPad: `song.c` tracks and parameters, `engine.c` notes and timing, `pages.c` keys and lights, `agar.c` the link to the grid |
+| `core/` | The sequencer in plain C, without anything that needs an iPad: `song.c` tracks and parameters, `engine.c` notes and timing, `pages.c` keys and lights, `theory.c` scales and intervals, `agar.c` the link to the grid |
 | `grid/` | `agar.lua`, the script for the grid |
 | `plugin/` | The AUv3 plugin around the core: link to the grid, link to the host, the window |
 | `app/` | The small app that carries the plugin |
 | `tests/` | Core and grid script tested together without hardware, and the plugin in the iPad simulator |
+| `tools/` | `make_source.py` writes the list AltStore reads, `pictures.py` draws every page for the manual |
 | `.github/workflows/` | Tests, builds and publishes on GitHub's computers |
 
 The messages between the plugin and the grid are listed at the top of `core/agar.h`.

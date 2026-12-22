@@ -113,7 +113,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     window.frame = CGRectMake(0, 0, 900, 620);
     window.rootViewController = controller;
     window.hidden = NO;
-    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 12) ];
+    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 13) ];
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
     format.scale = 1.5;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];
@@ -124,6 +124,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
             for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, false);
             agar_do(&unit.state->core.from_screen, AGAR_DO_ROOT, 2);
             agar_do(&unit.state->core.from_screen, AGAR_DO_SCALE, 1);
+            agar_do(&unit.state->core.from_screen, AGAR_DO_LIGHTS, LIGHTS_SCALE);
             [self tap:112 on:unit for:.05];
         }
         [self render:unit seconds:.05];

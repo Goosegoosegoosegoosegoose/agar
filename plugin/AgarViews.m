@@ -83,9 +83,9 @@ void SetText(UILabel *label, NSString *text) {
         [ScreenColor(cell->color, &bright) setFill];
         [[UIBezierPath bezierPathWithRoundedRect:key cornerRadius:s * .13] fill];
         UIColor *ink = bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:cell->color ? .95 : .55];
-        CGPoint middle = CGPointMake(CGRectGetMidX(key), CGRectGetMidY(key));
+        CGPoint middle = CGPointMake(CGRectGetMidX(key) + (cell->finger ? s * .09 : 0), CGRectGetMidY(key));  // next to the finger number
         BOOL two = cell->under[0] != 0;
-        if (cell->label[0]) DrawText(@(cell->label), CGPointMake(middle.x, middle.y - (two ? s * .1 : 0)), key.size.width - 4, MIN(s * .3, 20), UIFontWeightSemibold, ink);
+        if (cell->label[0]) DrawText(@(cell->label), CGPointMake(middle.x, middle.y - (two ? s * .1 : 0)), key.size.width - (cell->finger ? s * .3 : 4), MIN(s * .3, 20), UIFontWeightSemibold, ink);
         if (two) DrawText(@(cell->under), CGPointMake(middle.x, middle.y + s * .22), key.size.width - 4, MIN(s * .23, 16), UIFontWeightRegular, ink);
         if (cell->finger) {
             CGFloat r = MIN(s * .17, 13);

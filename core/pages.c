@@ -1051,7 +1051,10 @@ static void switch_latch(agar_core *c, int x) {
     end_latch(s);
     s->latch = copy ? LATCH_COPY : latch;
     c->opened[112 + x] = 1;
-    SAY(s, HINTS[s->latch], "%s on", copy ? "Copy" : CONTROLS[x]);
+    const char *hint = HINTS[s->latch];
+    if (s->latch == LATCH_CTRL && s->view == AV_KEYS) hint = "The steps: root yellow, 3rd and 5th green, the rest white";
+    if (s->latch == LATCH_CTRL && s->view == AV_PAGE && s->par == P_PITCH) hint = "Harmony on the Values row. The Oct keys move the notes";
+    SAY(s, hint, "%s on", copy ? "Copy" : CONTROLS[x]);
     if (latch != LATCH_CLEAR || copy || s->par != P_REPEATS || (s->view != AV_PAGE && s->view != AV_MIX)) return;
     for (int i = 0; i < AGAR_ECHOES; i++) if (s->view == AV_MIX || chosen(s, c->echoes[i].track)) c->echoes[i].active = false;
     DETAIL(s, "Repeats that were running have stopped. %s", HINTS[LATCH_CLEAR]);

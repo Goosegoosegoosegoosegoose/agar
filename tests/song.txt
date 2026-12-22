@@ -1,13 +1,13 @@
-agar 2
+agar 3
 current 4
 track 0 pulses 4 velocity 119 scale 0 notes 1 36
 track 1 pulses 2 rotate 4 scale 0 notes 1 38
 track 2 pulses 11 velocity 71 accent 9 scale 0 notes 1 42
-track 3 steps 32 length 1 pulses 3 rotate 5 velocity 63 repeats 3 ramp -4 notes 1 39
+track 3 steps 32 pulses 3 rotate 5 velocity 63 repeats 3 ramp -4 notes 1 39
 track 4 pulses 7 range 5 phrase 0 sustain 60 velocity 87 accent 6 groove 0 timing 3 voicing 2 style 7 repeats 2 ramp -3 notes 3 57 60 64
 step 5 hand 1
 step 2 velocity 127
 step 7 velocity 42 sustain 200
-track 5 steps 32 length 1 pulses 3 sustain 300 velocity 71 mute 1 notes 3 57 60 64
-track 6 steps 24 length 8 pulses 9 style 8 notes 3 69 72 76
+track 5 steps 32 pulses 3 sustain 300 velocity 71 mute 1 notes 3 57 60 64
+track 6 steps 24 pulses 9 style 8 notes 3 69 72 76
 end
