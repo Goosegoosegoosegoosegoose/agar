@@ -20,4 +20,5 @@ typedef struct {
     float *scratch;
     uint32_t scratchFrames;
     uint64_t lastBlockAt;
+    double usPerTick;             // mach time to microseconds
 } AgarState;

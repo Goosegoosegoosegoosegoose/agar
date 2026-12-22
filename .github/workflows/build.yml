@@ -30,9 +30,10 @@ jobs:
           xcodegen generate
       - name: Build for the iPad
         run: |
-          set -o pipefail
           xcodebuild -project Agar.xcodeproj -scheme Agar -configuration Release -sdk iphoneos -derivedDataPath build/device \
-            MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build | tee build-device.log | grep -E "error|warning: |BUILD" || { tail -40 build-device.log; exit 1; }
+            MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build > build-device.log 2>&1 && OK=1
+          grep -E "^/.*(error|warning): |^(error|warning): |^ld: |BUILD" build-device.log | sort -u | cut -c1-400 || true
+          test "$OK" = 1
       - name: Pack Agar.ipa
         run: |
           mkdir -p dist/Payload
@@ -46,9 +47,13 @@ jobs:
         with: { name: Agar, path: dist }
       - name: Try the plugin in the iPad simulator
         run: |
-          set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad' in x['name']][-1])")
-          xcodebuild -project Agar.xcodeproj -scheme Agar -destination "id=$ID" -derivedDataPath build/sim test | tee build-sim.log | grep -E "error|Test Case|TEST|BUILD" || { tail -60 build-sim.log; exit 1; }
+          xcodebuild -project Agar.xcodeproj -scheme Agar -destination "id=$ID" -derivedDataPath build/sim test > build-sim.log 2>&1 && OK=1
+          grep -E "^/.*(error|warning): |^(error|warning): |^ld: |Test Case|TEST|BUILD" build-sim.log | sort -u | cut -c1-500 || true
+          test "$OK" = 1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: logs, path: "*.log" }
       - name: Publish for AltStore
         if: github.ref == 'refs/heads/main'
         run: gh release create "v$VERSION" dist/Agar.ipa dist/apps.json dist/agar.lua app/icon.png --latest --title "Agar $VERSION" --notes "Install or update it from AltStore. See the README."

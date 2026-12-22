@@ -42,6 +42,9 @@ static void FromHost(AgarState *st, const uint8_t *b, int length, uint32_t frame
     if (!self) return nil;
     _state = calloc(1, sizeof *_state);
     agar_init(&_state->core);
+    mach_timebase_info_data_t tb;
+    mach_timebase_info(&tb);
+    _state->usPerTick = (double)tb.numer / tb.denom / 1000;
     AVAudioFormat *format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000 channels:2];
     _output = [[AUAudioUnitBus alloc] initWithFormat:format error:outError];
     if (!_output) return nil;
@@ -111,7 +114,7 @@ static void FromHost(AgarState *st, const uint8_t *b, int length, uint32_t frame
 
         uint64_t at = mach_absolute_time();
         if (st->lastBlockAt) {
-            uint32_t us = (uint32_t)(AudioConvertHostTimeToNanos(at - st->lastBlockAt) / 1000);
+            uint32_t us = (uint32_t)((double)(at - st->lastBlockAt) * st->usPerTick);
             if (us > atomic_load(&st->longestGapUs)) atomic_store(&st->longestGapUs, us);
         }
         st->lastBlockAt = at;
