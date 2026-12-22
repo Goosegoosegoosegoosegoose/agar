@@ -36,15 +36,18 @@ void AgarSetNight(BOOL night);
 
 UIFont *AgarGreek(CGFloat size);
 UIFont *AgarHand(CGFloat size);
+// One line of text, made smaller if it has to be. strong thickens AgarHand, which has no bold of its own.
 void AgarWrite(NSString *text, CGPoint middle, CGFloat width, CGFloat size, BOOL strong, UIColor *ink);  // like DrawText, in AgarHand
-NSAttributedString *AgarStrong(NSString *text, CGFloat size, UIColor *ink);  // AgarHand has no bold: this thickens it
+void AgarWriteIn(CGRect room, NSString *text, CGFloat align, UIFont *font, BOOL strong, UIColor *ink);   // align: 0 left, .5 middle, 1 right
 
 // Ornaments fill the room they get. They go around things, never behind text or keys. Call them from drawRect.
 void AgarDrawMeander(CGRect room);               // a band of Greek keys, lying or standing
+void AgarDrawFrieze(CGRect room);                // the name and laurels in the middle of one
 void AgarDrawLaurel(CGRect room, BOOL toLeft);   // a sprig that rises away from its stem's end
 void AgarDrawMascot(CGRect room);                // the pterodactyl in its Petri dish
+void AgarDrawVignette(CGRect room);              // the mascot between laurels, for empty room
 void AgarDrawLamp(CGRect room, BOOL sun);        // the sun or the moon
-void AgarDrawBox(CGRect room, UIColor *fill, UIColor *line);
+void AgarDrawBox(CGRect room, NSUInteger hand, UIColor *fill, UIColor *line);  // hand: any number, so that no two boxes are alike
 void AgarDrawLine(CGPoint from, CGPoint to, CGFloat width, UIColor *line);
 void AgarDrawRing(CGPoint middle, CGFloat radius, CGFloat width, UIColor *line);
 void AgarDrawBlob(CGPoint middle, CGFloat radius, UIColor *fill, UIColor *line);  // a slider's thumb: something that grows in a dish

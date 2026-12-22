@@ -43,19 +43,22 @@ UIFont *AgarGreek(CGFloat size) {
 }
 UIFont *AgarHand(CGFloat size) { return Letters(@"PatrickHand-Regular", @{}, size); }
 
-void AgarWrite(NSString *text, CGPoint middle, CGFloat width, CGFloat size, BOOL strong, UIColor *ink) {
-    NSDictionary *(^look)(CGFloat) = ^(CGFloat z) { return @{NSFontAttributeName: AgarHand(z), NSForegroundColorAttributeName: ink, NSStrokeWidthAttributeName: strong ? @(-3.5) : @0}; };
-    CGSize box = [text sizeWithAttributes:look(size)];
-    if (box.width > width) {
-        size *= width / box.width;
-        box = [text sizeWithAttributes:look(size)];
-    }
-    // The letters reach from .72 above their line to .22 below it, so this is the middle of what one sees.
-    [text drawAtPoint:CGPointMake(middle.x - box.width / 2, middle.y + size * .31 - AgarHand(size).ascender) withAttributes:look(size)];
+static NSDictionary *Look(UIFont *font, BOOL strong, UIColor *ink) {
+    return @{NSFontAttributeName: font, NSForegroundColorAttributeName: ink, NSStrokeWidthAttributeName: strong ? @(-3.5) : @0};
 }
 
-NSAttributedString *AgarStrong(NSString *text, CGFloat size, UIColor *ink) {
-    return [[NSAttributedString alloc] initWithString:text attributes:@{NSFontAttributeName: AgarHand(size), NSForegroundColorAttributeName: ink, NSStrokeWidthAttributeName: @(-3.5)}];
+void AgarWriteIn(CGRect room, NSString *text, CGFloat align, UIFont *font, BOOL strong, UIColor *ink) {
+    CGFloat wide = [text sizeWithAttributes:Look(font, strong, ink)].width;
+    if (wide > room.size.width) {
+        font = [font fontWithSize:font.pointSize * room.size.width / wide];
+        wide = [text sizeWithAttributes:Look(font, strong, ink)].width;
+    }
+    CGFloat line = CGRectGetMidY(room) + font.capHeight * .48;  // the letters are in the middle, not their font's box
+    [text drawAtPoint:CGPointMake(room.origin.x + (room.size.width - wide) * align, line - font.ascender) withAttributes:Look(font, strong, ink)];
+}
+
+void AgarWrite(NSString *text, CGPoint middle, CGFloat width, CGFloat size, BOOL strong, UIColor *ink) {
+    AgarWriteIn(CGRectMake(middle.x - width / 2, middle.y, width, 0), text, .5, AgarHand(size), strong, ink);
 }
 
 #pragma mark A pen with a hand behind it
@@ -126,25 +129,26 @@ void AgarDrawRing(CGPoint middle, CGFloat radius, CGFloat width, UIColor *line) 
     Ink(p, 52, width, MIN(radius * .03, 1), (uint32_t)(radius * 5));
 }
 
-// A box with four corners that are not quite alike, gone over twice.
-void AgarDrawBox(CGRect room, UIColor *fill, UIColor *line) {
-    CGRect b = CGRectInset(room, 2.2, 2.2);
-    uint32_t seed = (uint32_t)(room.size.width * 3 + room.size.height * 5);
+// A box with four corners that are not quite alike, gone over twice, each time from another corner.
+void AgarDrawBox(CGRect room, NSUInteger hand, UIColor *fill, UIColor *line) {
+    CGRect b = CGRectInset(room, 2.4, 2.4);
+    uint32_t seed = (uint32_t)(hand % 9973) * 11 + (uint32_t)room.size.width;
     CGFloat most = MIN(b.size.width, b.size.height) / 2;
-    CGPoint p[26];
+    CGPoint p[24], around[27];
     for (int i = 0; i < 24; i++) {
         int corner = i / 6;
-        CGFloat r = MIN(most, 8 + 5 * Chance(seed + (uint32_t)corner)), a = (corner - 1) * M_PI / 2 + (i % 6) * M_PI / 10;
+        CGFloat r = MIN(most, 7 + 7 * Chance(seed + (uint32_t)corner)), a = (corner - 1) * M_PI / 2 + (i % 6) * M_PI / 10;
         CGPoint m = CGPointMake(corner < 2 ? CGRectGetMaxX(b) - r : CGRectGetMinX(b) + r, corner % 3 ? CGRectGetMaxY(b) - r : CGRectGetMinY(b) + r);
         p[i] = CGPointMake(m.x + r * cos(a), m.y + r * sin(a));
     }
-    p[24] = p[0];
-    p[25] = p[1];
     [fill setFill];
     Fill(p, 24);
     [line setStroke];
-    Ink(p, 26, 2, .7, seed);
-    Ink(p + 3, 20, 1, 1.1, seed + 9);
+    for (int pass = 0; pass < 2; pass++) {
+        int from = (int)(Chance(seed + 20 + (uint32_t)pass) * 24);
+        for (int i = 0; i < 27; i++) around[i] = p[(from + i) % 24];
+        Ink(around, pass ? 19 : 25, pass ? 1 : 2, pass ? 1.2 : .8, seed + 9 + (uint32_t)pass);
+    }
 }
 
 void AgarDrawBlob(CGPoint middle, CGFloat radius, UIColor *fill, UIColor *line) {
@@ -229,6 +233,17 @@ void AgarDrawLaurel(CGRect room, BOOL toLeft) {
     CGContextRestoreGState(c);
 }
 
+// The name between two laurels, in the middle of a meander.
+void AgarDrawFrieze(CGRect room) {
+    CGFloat h = room.size.height, name = h * 4.1, leaf = h * 2.3, gap = h * .35, middle = CGRectGetMidX(room), side = middle - room.origin.x - name / 2 - leaf - 2 * gap;
+    AgarWriteIn(CGRectMake(middle - name / 2, room.origin.y, name, h), @"Petri", .5, AgarGreek(h * 1.18), NO, AgarColor(AgarTitle));
+    AgarDrawLaurel(CGRectMake(middle - name / 2 - leaf, room.origin.y, leaf, h), YES);
+    AgarDrawLaurel(CGRectMake(middle + name / 2, room.origin.y, leaf, h), NO);
+    if (side < 40) return;
+    AgarDrawMeander(CGRectMake(room.origin.x, room.origin.y, side, h));
+    AgarDrawMeander(CGRectMake(CGRectGetMaxX(room) - side, room.origin.y, side, h));
+}
+
 void AgarDrawLamp(CGRect room, BOOL sun) {
     CGPoint m = CGPointMake(CGRectGetMidX(room), CGRectGetMidY(room));
     CGFloat r = MIN(room.size.width, room.size.height) / 2 - 1;
@@ -310,9 +325,9 @@ static int Outline(const char *s, CGPoint p[96]) {  // the points along a path
         int want = what == 'C' ? 6 : what == 'E' ? 4 : what == 'Z' ? 0 : 2;
         for (int i = 0; i < want; i++) v[i] = strtod(s, (char **)&s);
         while (*s == ' ') s++;
-        if (what == 'E') for (int i = 0; i < 26; i++) p[n++] = CGPointMake(v[0] + v[2] * cos(i * M_PI / 12 - 2), v[1] + v[3] * sin(i * M_PI / 12 - 2));
-        else if (what == 'C') for (int i = 1; i <= 8; i++) {
-            CGFloat t = i / 8., q = 1 - t;
+        if (what == 'E') for (int i = 0; i < 50; i++) p[n++] = CGPointMake(v[0] + v[2] * cos(i * M_PI / 24 - 2), v[1] + v[3] * sin(i * M_PI / 24 - 2));
+        else if (what == 'C') for (int i = 1; i <= 12; i++) {
+            CGFloat t = i / 12., q = 1 - t;
             CGPoint a = p[n - i];
             p[n] = CGPointMake(q * q * q * a.x + 3 * q * q * t * v[0] + 3 * q * t * t * v[2] + t * t * t * v[4], q * q * q * a.y + 3 * q * q * t * v[1] + 3 * q * t * t * v[3] + t * t * t * v[5]);
             n++;
@@ -336,4 +351,15 @@ void AgarDrawMascot(CGRect room) {
             [Hex(pass ? 0x2A2620 : 0xF5EAD4, 1) setStroke];
             Ink(p, n, pass ? line : line + MAX(5 * k, 1.8), MIN(2.4 * k, 1.2), (uint32_t)i * 6);
         }
+}
+
+// For empty room: the mascot, not too large, between two laurels.
+void AgarDrawVignette(CGRect room) {
+    CGFloat h = MIN(MIN(room.size.height - 16, 280), room.size.width / 2.2), wide = h * 1.26, leaf = MIN(h * .62, (room.size.width - wide) / 2);
+    CGPoint m = CGPointMake(CGRectGetMidX(room), CGRectGetMidY(room));
+    if (h < 40) return;
+    AgarDrawMascot(CGRectMake(m.x - wide / 2, m.y - h / 2, wide, h));
+    CGFloat y = m.y + h * .5 - leaf * .42;
+    AgarDrawLaurel(CGRectMake(m.x - wide * .4 - leaf, y, leaf, leaf * .38), YES);
+    AgarDrawLaurel(CGRectMake(m.x + wide * .36, y, leaf, leaf * .38), NO);
 }

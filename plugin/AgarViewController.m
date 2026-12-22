@@ -1,5 +1,7 @@
 #import "AgarViewController.h"
+#import "AgarControls.h"
 #import "AgarPane.h"
+#import "AgarTheme.h"
 #import "AgarViews.h"
 
 #pragma mark The plugin's window
@@ -12,20 +14,28 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
     return @[];
 }
 
+static void Hide(UIView *view, BOOL hidden) {
+    if (view.hidden != hidden) view.hidden = hidden;
+}
+
 @interface AgarViewController () <UIPickerViewDataSource, UIPickerViewDelegate>
 @end
 
 @implementation AgarViewController {
     AgarAudioUnit *_unit;
     AgarGridView *_grid;
+    AgarTablet *_tablet;
     AgarKnob *_first, *_second;
-    UILabel *_title, *_detail, *_status, *_chords;
+    AgarWords *_words;
+    AgarOrnament *_frieze, *_mascot, *_picture;
+    UILabel *_status, *_chords;
     AgarCircle *_circle;
     AgarSteps *_steps;
     UIPickerView *_scales;
-    UISegmentedControl *_layouts;
-    UIStackView *_side, *_learn, *_knobs, *_middle;
-    UISegmentedControl *_tabs;
+    AgarTabs *_layouts;
+    AgarButton *_move;
+    UIStackView *_side, *_learn, *_knobs, *_middle, *_all;
+    AgarTabs *_tabs;
     NSArray<UIView<AgarPane> *> *_panes;
     agar_lesson _lesson;
     int _shownScale;
@@ -33,6 +43,9 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
     NSTimer *_timer;
     agar_song _song;
     int _tick;
+    BOOL _small, _tall;  // the window's shape
+    BOOL _alarm;
+    NSLayoutConstraint *_top, *_left, *_right, *_bottom, *_header, *_knobHeight, *_sideWidth, *_tabletHeight;
 }
 
 - (AUAudioUnit *)createAudioUnitWithComponentDescription:(AudioComponentDescription)description error:(NSError **)error {
@@ -46,9 +59,9 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
     if (self.isViewLoaded) [self connect];
 }
 
-- (UILabel *)label:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
+- (UILabel *)label:(CGFloat)size color:(UIColor *)color {
     UILabel *l = [UILabel new];
-    l.font = [UIFont monospacedDigitSystemFontOfSize:size weight:weight];
+    l.font = AgarHand(size);
     l.textColor = color;
     l.adjustsFontSizeToFitWidth = YES;
     l.minimumScaleFactor = .6;
@@ -58,20 +71,19 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.preferredContentSize = CGSizeMake(900, 620);
-    self.view.backgroundColor = [UIColor colorWithRed:.11 green:.13 blue:.13 alpha:1];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIColor *quiet = [UIColor colorWithWhite:.78 alpha:1];
-    _title = [self label:22 weight:UIFontWeightBold color:UIColor.whiteColor];
-    _detail = [self label:15 weight:UIFontWeightRegular color:quiet];
-    _status = [self label:13 weight:UIFontWeightRegular color:quiet];
-    _status.numberOfLines = 2;
+    self.view.backgroundColor = AgarPaper();
+    [self dress];
+    _frieze = [AgarOrnament with:^(CGRect r) { AgarDrawFrieze(r); }];
+    _mascot = [AgarOrnament with:^(CGRect r) { AgarDrawMascot(r); }];
+    _picture = [AgarOrnament with:^(CGRect r) { AgarDrawVignette(r); }];
+    _words = [AgarWords new];
+    _status = [self label:15 color:AgarColor(AgarSoft)];
     _grid = [AgarGridView new];
+    _tablet = [[AgarTablet alloc] initWithGrid:_grid];
     _first = [AgarKnob new];
     _second = [AgarKnob new];
+    _first.which = 0;
     _second.which = 1;
-    UIStackView *words = [[UIStackView alloc] initWithArrangedSubviews:@[ _title, _detail ]];
-    words.axis = UILayoutConstraintAxisVertical;
-    words.spacing = 1;
     _knobs = [[UIStackView alloc] initWithArrangedSubviews:@[ _first, _second ]];
     _knobs.distribution = UIStackViewDistributionFillEqually;
     _knobs.spacing = 28;
@@ -84,65 +96,115 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
     _scales.accessibilityLabel = @"Scale";
     _shownScale = -1;
     _side = [[UIStackView alloc] initWithArrangedSubviews:@[ _circle, _scales ]];
-    _side.axis = UILayoutConstraintAxisVertical;
     _side.spacing = 4;
     _steps = [AgarSteps new];
-    _layouts = [[UISegmentedControl alloc] initWithItems:@[ @"Five notes", @"One position", @"Full scale", @"C and root", @"Usual layout" ]];
+    _layouts = [[AgarTabs alloc] initWithItems:@[ @"Five notes", @"One position", @"Full scale", @"C and root", @"Usual layout" ]];
     [_layouts addTarget:self action:@selector(pickLayout) forControlEvents:UIControlEventValueChanged];
-    UIButton *move = [UIButton buttonWithType:UIButtonTypeSystem];
-    [move setTitle:@"Move the hand" forState:UIControlStateNormal];
-    move.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    [move addTarget:self action:@selector(moveHand) forControlEvents:UIControlEventTouchUpInside];
-    [move setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *choose = [[UIStackView alloc] initWithArrangedSubviews:@[ _layouts, move ]];
-    choose.spacing = 16;
-    _chords = [self label:15 weight:UIFontWeightRegular color:UIColor.whiteColor];
+    _move = [AgarButton with:@"Move the hand"];
+    [_move addTarget:self action:@selector(moveHand) forControlEvents:UIControlEventTouchUpInside];
+    [_move setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_move setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *choose = [[UIStackView alloc] initWithArrangedSubviews:@[ _layouts, _move ]];
+    choose.spacing = 12;
+    _chords = [self label:17 color:AgarColor(AgarInk)];
     _chords.textAlignment = NSTextAlignmentCenter;
     _learn = [[UIStackView alloc] initWithArrangedSubviews:@[ _steps, _chords, choose ]];
     _learn.axis = UILayoutConstraintAxisVertical;
-    _learn.spacing = 8;
+    _learn.spacing = 4;
     _side.hidden = _learn.hidden = YES;
 
-    _middle = [[UIStackView alloc] initWithArrangedSubviews:@[ _grid, _side ]];
+    _middle = [[UIStackView alloc] initWithArrangedSubviews:@[ _tablet, _side ]];
     _middle.spacing = 12;
     _panes = Panes();
-    _tabs = [[UISegmentedControl alloc] initWithItems:[@[ @"Grid" ] arrayByAddingObjectsFromArray:[_panes valueForKey:@"tabTitle"]]];
+    _tabs = [[AgarTabs alloc] initWithItems:[@[ @"Grid" ] arrayByAddingObjectsFromArray:[_panes valueForKey:@"tabTitle"]]];
     _tabs.selectedSegmentIndex = 0;
     _tabs.hidden = !_panes.count;
     [_tabs addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
-    [_tabs setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ words, _tabs ]];
-    top.alignment = UIStackViewAlignmentCenter;
-    top.spacing = 12;
-    UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[ top, _middle, _knobs, _learn, _status ]];
+    AgarLamp *lamp = [AgarLamp new];
+    [lamp addTarget:self action:@selector(light) forControlEvents:UIControlEventTouchUpInside];
+    for (UIView *v in @[ _tabs, lamp ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_words setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ _mascot, _words, _tabs, lamp ]];
+    top.spacing = 8;
+    _all = [[UIStackView alloc] initWithArrangedSubviews:@[ top, _middle, _knobs, _picture, _learn, _status ]];
     for (UIView<AgarPane> *pane in _panes) {
         pane.hidden = YES;
         [pane setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
         [pane setContentCompressionResistancePriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
-        [all insertArrangedSubview:pane atIndex:all.arrangedSubviews.count - 1];
+        [_all insertArrangedSubview:pane atIndex:_all.arrangedSubviews.count - 1];
     }
-    all.axis = UILayoutConstraintAxisVertical;
-    all.spacing = 10;
-    all.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:all];
-    [_grid setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
-    [_grid setContentCompressionResistancePriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
-    for (UIView *v in @[ words, top, _knobs, _learn, _steps, _chords, _status ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    _all.axis = UILayoutConstraintAxisVertical;
+    for (UIView *v in @[ _frieze, _all ]) {
+        v.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.view addSubview:v];
+    }
+    for (UIView *v in @[ _steps, _chords, _status ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    for (UIView *v in @[ _tablet, _picture, _scales ]) {
+        [v setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
+        [v setContentCompressionResistancePriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
+    }
     [_steps setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
-    [_scales setContentCompressionResistancePriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
-    [_scales setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
-    NSLayoutConstraint *width = [_side.widthAnchor constraintEqualToAnchor:_middle.widthAnchor multiplier:.25], *round = [_circle.heightAnchor constraintEqualToAnchor:_circle.widthAnchor];
-    width.priority = 990;
+    _sideWidth = [_side.widthAnchor constraintEqualToAnchor:_middle.widthAnchor multiplier:.25];
+    NSLayoutConstraint *round = [_circle.heightAnchor constraintEqualToAnchor:_circle.widthAnchor];
+    _sideWidth.priority = 990;
     round.priority = 700;
-    [NSLayoutConstraint activateConstraints:@[ width, round, [_circle.heightAnchor constraintLessThanOrEqualToAnchor:_circle.widthAnchor] ]];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    _top = [_all.topAnchor constraintEqualToAnchor:safe.topAnchor];
+    _bottom = [_all.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor];
+    _left = [_all.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor];
+    _right = [_all.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor];
+    _header = [top.heightAnchor constraintEqualToConstant:43.5];
+    _knobHeight = [_knobs.heightAnchor constraintEqualToConstant:54];
+    _tabletHeight = [_tablet.heightAnchor constraintEqualToAnchor:_tablet.widthAnchor multiplier:8.2 / 16 constant:56];
+    _tabletHeight.priority = 900;
     [NSLayoutConstraint activateConstraints:@[
-        [all.topAnchor constraintEqualToAnchor:safe.topAnchor constant:10],
-        [all.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-10],
-        [all.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:14],
-        [all.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
+        _top, _bottom, _left, _right, _header, _knobHeight, _sideWidth, round, [_circle.heightAnchor constraintLessThanOrEqualToAnchor:_circle.widthAnchor],
+        [_mascot.widthAnchor constraintEqualToConstant:52],
+        [_frieze.topAnchor constraintEqualToAnchor:safe.topAnchor constant:2], [_frieze.heightAnchor constraintEqualToConstant:13],
+        [_frieze.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8], [_frieze.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
     ]];
+    [self arrange];
     if (_unit) [self connect];
+}
+
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    [self arrange];
+}
+
+// Three shapes of window. In the usual one the grid has the size and place it had before there were ornaments.
+// A small one gives the grid all the width it can: everything else moves into single rows, ornaments go.
+// An upright one puts what stood beside the grid below it.
+- (void)arrange {
+    CGSize room = UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets).size;
+    _small = room.width > 0 && room.width < 700 && room.height < 700;
+    _tall = !_small && room.height > room.width;
+    _top.constant = _small ? 5 : 18;
+    _header.constant = _small ? 32 : 43.5;
+    _left.constant = _small ? 9 : 14;
+    _right.constant = -_left.constant;
+    _bottom.constant = _small ? -3 : -9;
+    _knobHeight.constant = _small ? 34 : 54;
+    _all.spacing = _small ? 7 : 9;
+    [_all setCustomSpacing:_small ? 8 : 4 afterView:_all.arrangedSubviews.firstObject];
+    [_all setCustomSpacing:_small ? 1 : 7 afterView:_knobs];
+    [_all setCustomSpacing:_small ? 3 : 8 afterView:_learn];
+    _middle.axis = _tall ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+    _side.axis = _tall ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+    _side.distribution = _tall ? UIStackViewDistributionFillEqually : UIStackViewDistributionFill;
+    if (_sideWidth.active == _tall) _sideWidth.active = !_tall;
+    if (_tabletHeight.active != _tall) _tabletHeight.active = _tall;
+    Hide(_frieze, _small);
+    Hide(_mascot, room.width < 480);
+    Hide(_steps, _small);
+    Hide(_chords, _small);
+    Hide(_move, _small);  // the grid has a Move key as well
+}
+
+- (void)dress { self.overrideUserInterfaceStyle = AgarNight() ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight; }
+- (void)light {
+    AgarSetNight(!AgarNight());
+    [self dress];
 }
 
 - (void)connect {
@@ -175,7 +237,7 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
 - (NSInteger)pickerView:(UIPickerView *)picker numberOfRowsInComponent:(NSInteger)component { return AGAR_SCALES; }
 - (CGFloat)pickerView:(UIPickerView *)picker rowHeightForComponent:(NSInteger)component { return 28; }
 - (UIView *)pickerView:(UIPickerView *)picker viewForRow:(NSInteger)row forComponent:(NSInteger)component reusingView:(UIView *)view {
-    UILabel *l = [view isKindOfClass:UILabel.class] ? (UILabel *)view : [self label:17 weight:UIFontWeightMedium color:UIColor.whiteColor];
+    UILabel *l = [view isKindOfClass:UILabel.class] ? (UILabel *)view : [self label:20 color:AgarColor(AgarInk)];
     NSString *name = @(agar_scale_name(kScales[row]));
     l.text = [[name substringToIndex:1].uppercaseString stringByAppendingString:[name substringFromIndex:1]];
     l.textAlignment = NSTextAlignmentCenter;
@@ -187,15 +249,12 @@ static NSArray<UIView<AgarPane> *> *Panes(void) {
     if (_unit) agar_do(&_unit.state->core.from_screen, AGAR_DO_SCALE, _shownScale);
 }
 
-static void Hide(UIView *view, BOOL hidden) {
-    if (view.hidden != hidden) view.hidden = hidden;
-}
-
 - (void)showLesson {
     BOOL keys = _song.view == AV_KEYS;
-    Hide(_side, !keys);
+    Hide(_side, !keys || _small);
     Hide(_learn, !keys);
     Hide(_knobs, keys);
+    Hide(_picture, keys || !_tall);
     if (!keys) return;
     memset(&_lesson, 0, sizeof _lesson);
     agar_teach(&_song, &_lesson);
@@ -210,20 +269,19 @@ static void Hide(UIView *view, BOOL hidden) {
 }
 
 - (void)refresh {
-    if (!_unit) { _title.text = @"Starting"; return; }
+    if (!_unit) { [_words say:@"Starting" hint:@""]; return; }
     AgarState *st = _unit.state;
     agar_cell cells[AGAR_KEYS];
     memset(cells, 0, sizeof cells);
     agar_read(&st->core, &_song);
     agar_view(&st->core, &_song, cells);
-    SetText(_title, @(_song.title));
-    SetText(_detail, _song.detail[0] ? @(_song.detail) : @" ");
+    [_words say:@(_song.title) hint:@(_song.detail)];
+    if (_small && !_alarm && _song.detail[0]) SetText(_status, @(_song.detail));  // the hint has no room under the title
     NSInteger open = _tabs.selectedSegmentIndex - 1;
     for (NSInteger i = 0; i < (NSInteger)_panes.count; i++) Hide(_panes[(NSUInteger)i], i != open);
     Hide(_middle, open >= 0);
     if (open >= 0) {
-        Hide(_knobs, YES);
-        Hide(_learn, YES);
+        for (UIView *v in @[ _knobs, _learn, _picture ]) Hide(v, YES);
         [_panes[(NSUInteger)open] show:&_song cells:cells];
     } else {
         _grid.upper = agar_view_rows(&_song);
@@ -236,18 +294,17 @@ static void Hide(UIView *view, BOOL hidden) {
 
     AgarLink *link = _unit.link;
     int route = atomic_load(&st->route);
-    NSString *grid;
+    NSString *version = [NSBundle bundleForClass:AgarViewController.class].infoDictionary[@"CFBundleShortVersionString"], *text;
     if (route == AgarRouteNone) {
         NSArray<NSString *> *devices = link.devices;
-        grid = [@"Looking for the grid. MIDI devices this iPad sees: " stringByAppendingString:devices.count ? [devices componentsJoinedByString:@", "] : @"none"];
+        text = [NSString stringWithFormat:@"Petri %@.  Looking for the grid. MIDI devices this iPad sees: %@", version, devices.count ? [devices componentsJoinedByString:@", "] : @"none"];
     } else {
-        grid = [NSString stringWithFormat:@"Grid connected%@%@, reply %.1f ms", route == AgarRouteDirect ? @"" : @" through the host",
-                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs];
+        text = [NSString stringWithFormat:@"Petri %@.  Grid connected%@%@, reply %.1f ms.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", version, route == AgarRouteDirect ? @"" : @" through the host",
+                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs, atomic_load(&st->core.tempo_x100) / 100.,
+                                          atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.];
     }
-    NSString *version = [NSBundle bundleForClass:AgarViewController.class].infoDictionary[@"CFBundleShortVersionString"];
-    SetText(_status, [NSString stringWithFormat:@"Petri %@.  %@.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", version, grid, atomic_load(&st->core.tempo_x100) / 100.,
-                                                atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.]);
-    _status.textColor = route == AgarRouteNone ? [UIColor colorWithRed:1 green:.7 blue:.35 alpha:1] : [UIColor colorWithWhite:.78 alpha:1];
+    if (!_small || route == AgarRouteNone || !_song.detail[0]) SetText(_status, text);
+    if (_alarm != (route == AgarRouteNone)) _status.textColor = AgarColor((_alarm = route == AgarRouteNone) ? AgarAlarm : AgarSoft);
 }
 
 @end

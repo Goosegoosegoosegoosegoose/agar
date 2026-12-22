@@ -39,7 +39,7 @@
     [self setNeedsDisplay];
 }
 - (void)drawRect:(CGRect)rect {
-    AgarDrawBox(self.bounds, AgarColor(self.selected ? AgarChosen : AgarPlate), AgarColor(self.highlighted ? AgarBorder : AgarInk));
+    AgarDrawBox(self.bounds, self.currentTitle.hash, AgarColor(self.selected ? AgarChosen : AgarPlate), AgarColor(self.highlighted ? AgarBorder : AgarInk));
 }
 @end
 
@@ -75,6 +75,46 @@
 - (void)pick:(AgarButton *)button {
     self.selectedSegmentIndex = (NSInteger)[_row.arrangedSubviews indexOfObject:button];
     [self sendActionsForControlEvents:UIControlEventValueChanged];
+}
+@end
+
+@implementation AgarLamp
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.contentMode = UIViewContentModeRedraw;
+        self.accessibilityLabel = @"Papyrus or Night colors";
+    }
+    return self;
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(44, 40); }
+- (void)drawRect:(CGRect)rect { AgarDrawLamp(CGRectInset(self.bounds, 6, 4), self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark); }
+@end
+
+#pragma mark Words
+
+@implementation AgarWords { NSString *_title, *_hint; }
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _title = _hint = @"";
+        self.backgroundColor = UIColor.clearColor;
+        self.contentMode = UIViewContentModeRedraw;
+        self.isAccessibilityElement = YES;
+        self.accessibilityTraits = UIAccessibilityTraitUpdatesFrequently;
+    }
+    return self;
+}
+- (void)say:(NSString *)title hint:(NSString *)hint {
+    if ([title isEqualToString:_title] && [hint isEqualToString:_hint]) return;
+    _title = [title copy];
+    _hint = [hint copy];
+    self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", title, hint];
+    [self setNeedsDisplay];
+}
+- (void)drawRect:(CGRect)rect {
+    CGRect r = CGRectInset(self.bounds, 1, 0);
+    BOOL two = r.size.height >= 38;
+    AgarWriteIn(CGRectMake(1, 0, r.size.width, two ? r.size.height * .46 : r.size.height), _title, 0, AgarHand(24), YES, AgarColor(AgarTitle));
+    if (two) AgarWriteIn(CGRectMake(1, r.size.height * .5, r.size.width, r.size.height * .46), _hint, 0, AgarHand(17), NO, AgarColor(AgarInk));
 }
 @end
 
@@ -116,7 +156,7 @@ static const CGFloat kThumb = 17;  // room for half a thumb at both ends
 }
 - (void)drawRect:(CGRect)rect {
     CGFloat y = CGRectGetMidY(self.bounds), zero = [self place:MIN(MAX(0, _minimumValue), _maximumValue)], at = [self place:_value];
-    if (_minimumValue >= 0) zero = kThumb;
+    if (_minimumValue >= 0) zero = 4;
     AgarDrawLine(CGPointMake(4, y), CGPointMake(self.bounds.size.width - 4, y), 2, AgarColor(AgarSoft));
     for (int i = 0; i < 2; i++) {
         CGFloat x = i ? self.bounds.size.width - 4 : 4;
@@ -181,9 +221,9 @@ static const CGFloat kThumb = 17;  // room for half a thumb at both ends
     _lines[1].frame = CGRectMake(x - off - past, y + high + off - 4, wide + 2 * (off + past), 4);
     _lines[2].frame = CGRectMake(x - off, y - off - past, 4, high + 2 * (off + past));
     _lines[3].frame = CGRectMake(x + wide + off - 4, y - off - past, 4, high + 2 * (off + past));
-    CGFloat lying = MIN(y - off - 3, 20), standing = MIN(x - off - 3, 20);
-    _bands[0].hidden = _bands[1].hidden = lying < 11;
-    _bands[2].hidden = _bands[3].hidden = standing < 11;
+    CGFloat lying = MIN(y - off - 6, 15), standing = MIN(x - off - 6, 15);
+    _bands[0].hidden = _bands[1].hidden = lying < 10;
+    _bands[2].hidden = _bands[3].hidden = standing < 10;
     _bands[0].frame = CGRectMake(x, (y - off - lying) / 2, wide, lying);
     _bands[1].frame = CGRectMake(x, h - (y - off + lying) / 2, wide, lying);
     _bands[2].frame = CGRectMake((x - off - standing) / 2, y, standing, high);

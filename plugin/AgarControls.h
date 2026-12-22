@@ -24,6 +24,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) UIColor *color;
 @end
 
+// Shows a sun at night and a moon by day: what a tap brings.
+@interface AgarLamp : UIButton
+@end
+
+// What was last done, and a hint under it if the view is high enough for two lines.
+@interface AgarWords : UIView
+- (void)say:(NSString *)title hint:(NSString *)hint;
+@end
+
 // Holds the grid: as big as fits, with lines around it, and meanders where there is room to spare.
 @interface AgarTablet : UIView
 - (instancetype)initWithGrid:(UIView *)grid;

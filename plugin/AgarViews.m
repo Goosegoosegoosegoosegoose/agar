@@ -1,4 +1,6 @@
 #import "AgarViews.h"
+#import "AgarControls.h"
+#import "AgarTheme.h"
 
 // LEDs look brighter than the same numbers on a screen.
 UIColor *ScreenColor(uint8_t color, BOOL *bright) {
@@ -126,36 +128,42 @@ void SetText(UILabel *label, NSString *text) {
 #pragma mark One knob: every value, not only the 16 on the grid
 
 @implementation AgarKnob {
-    UILabel *_name, *_value;
-    UISlider *_slider;
+    NSString *_name, *_value;
+    AgarSlider *_slider;
     int _sent;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
-        _name = [UILabel new];
-        _value = [UILabel new];
-        _slider = [UISlider new];
-        for (UILabel *l in @[ _name, _value ]) {
-            l.font = [UIFont monospacedDigitSystemFontOfSize:16 weight:UIFontWeightSemibold];
-            l.textColor = UIColor.whiteColor;
-        }
-        [_value setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [_value setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        self.backgroundColor = UIColor.clearColor;
+        self.contentMode = UIViewContentModeRedraw;
+        _slider = [AgarSlider new];
         [_slider addTarget:self action:@selector(start) forControlEvents:UIControlEventTouchDown];
         [_slider addTarget:self action:@selector(turn) forControlEvents:UIControlEventValueChanged];
         [_slider addTarget:self action:@selector(end) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-        UIStackView *words = [[UIStackView alloc] initWithArrangedSubviews:@[ _name, _value ]];
-        UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[ words, _slider ]];
-        all.axis = UILayoutConstraintAxisVertical;
-        all.translatesAutoresizingMaskIntoConstraints = NO;
-        [self addSubview:all];
-        [NSLayoutConstraint activateConstraints:@[
-            [all.topAnchor constraintEqualToAnchor:self.topAnchor], [all.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-            [all.leadingAnchor constraintEqualToAnchor:self.leadingAnchor], [all.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        ]];
+        [self addSubview:_slider];
     }
     return self;
+}
+
+- (void)setWhich:(int)which {
+    _which = which;
+    _slider.color = AgarColor(which ? AgarSea : AgarClay);
+}
+
+// The words above the slider, or before it if the view is low.
+- (CGRect)words { return self.bounds.size.height < 45 ? CGRectMake(0, 0, MIN(self.bounds.size.width * .6, 200), self.bounds.size.height) : CGRectMake(4, 0, self.bounds.size.width - 8, self.bounds.size.height - 34); }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect words = self.words, all = self.bounds;
+    BOOL low = all.size.height < 45;
+    _slider.frame = low ? CGRectMake(words.size.width + 4, 0, all.size.width - words.size.width - 4, all.size.height) : CGRectMake(0, words.size.height, all.size.width, 34);
+}
+- (void)drawRect:(CGRect)rect {
+    CGRect r = self.words;
+    CGFloat value = MIN([_value sizeWithAttributes:@{NSFontAttributeName: AgarHand(21)}].width + 2, r.size.width * .5);
+    AgarWriteIn(CGRectMake(r.origin.x, r.origin.y, r.size.width - value - 6, r.size.height), _name, 0, AgarGreek(16), NO, AgarColor(AgarInk));
+    AgarWriteIn(CGRectMake(CGRectGetMaxX(r) - value, r.origin.y, value, r.size.height), _value, 1, AgarHand(21), YES, AgarColor(AgarTitle));
 }
 
 - (void)send:(int)phase value:(int)value {
@@ -177,10 +185,11 @@ void SetText(UILabel *label, NSString *text) {
     char text[32];
     agar_knob_range(song, self.which, &low, &high, &value);
     agar_format(param, value, text, sizeof text);
-    _name.text = @(AGAR_PARAMS[param].name);
-    _value.text = @(text);
-    _slider.accessibilityLabel = _name.text;
-    _slider.accessibilityValue = _value.text;
+    if (![_value isEqualToString:@(text)] || ![_name isEqualToString:@(AGAR_PARAMS[param].name)]) [self setNeedsDisplay];
+    _name = @(AGAR_PARAMS[param].name);
+    _value = @(text);
+    _slider.accessibilityLabel = _name;
+    _slider.accessibilityValue = _value;
     if (_slider.isTracking) return;
     _slider.minimumValue = low;
     _slider.maximumValue = MAX(high, low + 1);
@@ -211,38 +220,34 @@ void SetText(UILabel *label, NSString *text) {
 
 - (CGFloat)size { return MIN(self.bounds.size.width, self.bounds.size.height); }
 - (CGPoint)place:(int)i {
-    CGFloat r = self.size * .42, a = i * M_PI / 6;
+    CGFloat r = self.size * .41, a = i * M_PI / 6;
     return CGPointMake(CGRectGetMidX(self.bounds) + r * sin(a), CGRectGetMidY(self.bounds) - r * cos(a));
 }
 
 - (void)drawRect:(CGRect)rect {
     CGFloat size = self.size, r = size * .078;
     if (size < 40 || !_lesson.count) return;
-    UIColor *quiet = [UIColor colorWithWhite:.75 alpha:1];
+    CGPoint middle = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+    AgarDrawRing(middle, size * .41, 1.6, AgarColor(AgarBorder));
     for (int i = 0; i < 12; i++) {  // the notes of the scale in their colors: most scales are neighbors here
         int pc = i * 7 % 12;
         const agar_degree *d = agar_find_degree(&_lesson, pc);
-        BOOL bright;
+        BOOL bright, root = d && !d->up;
         CGPoint at = [self place:i];
         [ScreenColor(NoteColor(d), &bright) setFill];
-        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:at radius:r startAngle:0 endAngle:2 * M_PI clockwise:YES];
-        [dot fill];
-        if (d && !d->up) {
-            [UIColor.whiteColor setStroke];
-            dot.lineWidth = 2;
-            [dot stroke];
-        }
-        DrawText(d ? @(d->name) : @(AGAR_NOTE_NAMES[pc]), at, r * 1.8, r * .95, UIFontWeightSemibold, bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:d ? .95 : .7]);
+        [[UIBezierPath bezierPathWithArcCenter:at radius:r startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
+        AgarDrawRing(at, r + (root ? 1 : 0), root ? 3 : 1.4, AgarColor(AgarInk));
+        AgarWrite(d ? @(d->name) : @(AGAR_NOTE_NAMES[pc]), at, r * 1.7, r * 1.15, YES, bright ? UIColor.blackColor : [UIColor colorWithWhite:d ? 1 : .82 alpha:1]);
     }
-    CGPoint middle = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
-    DrawText(@(_lesson.title), CGPointMake(middle.x, middle.y - size * .13), size * .62, size * .085, UIFontWeightBold, UIColor.whiteColor);
+    AgarWrite(@(_lesson.title), CGPointMake(middle.x, middle.y - size * .1), size * .6, MAX(size * .09, 15), YES, AgarColor(AgarTitle));
     NSMutableParagraphStyle *lines = [NSMutableParagraphStyle new];
     lines.alignment = NSTextAlignmentCenter;
-    [@(_lesson.about) drawInRect:CGRectMake(middle.x - size * .29, middle.y - size * .07, size * .58, size * .26)
-                  withAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:MAX(size * .055, 9)], NSForegroundColorAttributeName: quiet, NSParagraphStyleAttributeName: lines}];
-    CGFloat side = size * .06, edge = MAX(size * .05, 9);
-    DrawText(@"4ths \u21BA", CGPointMake(middle.x - size / 2 + side + edge * .9, middle.y - size / 2 + edge * .7), size * .2, edge, UIFontWeightRegular, quiet);
-    DrawText(@"5ths \u21BB", CGPointMake(middle.x + size / 2 - side - edge * .9, middle.y - size / 2 + edge * .7), size * .2, edge, UIFontWeightRegular, quiet);
+    lines.lineHeightMultiple = .84;
+    [@(_lesson.about) drawInRect:CGRectMake(middle.x - size * .29, middle.y - size * .05, size * .58, size * .34)
+                  withAttributes:@{NSFontAttributeName: AgarHand(MAX(size * .069, 14)), NSForegroundColorAttributeName: AgarColor(AgarInk), NSParagraphStyleAttributeName: lines}];
+    CGFloat edge = MAX(size * .065, 14);
+    AgarWriteIn(CGRectMake(middle.x - size / 2, middle.y - size / 2, size * .24, edge * 1.3), @"4ths \u21BA", 0, AgarHand(edge), NO, AgarColor(AgarInk));
+    AgarWriteIn(CGRectMake(middle.x + size * .26, middle.y - size / 2, size * .24, edge * 1.3), @"5ths \u21BB", 1, AgarHand(edge), NO, AgarColor(AgarInk));
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
@@ -289,11 +294,11 @@ void SetText(UILabel *label, NSString *text) {
         [ScreenColor(NoteColor(d), &bright) setFill];
         [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:7] fill];
         UIColor *ink = bright ? UIColor.blackColor : UIColor.whiteColor;
-        DrawText(@(d->name), CGPointMake(x, high * .34), wide - 4, 19, UIFontWeightSemibold, ink);
-        DrawText(@(d->shortname), CGPointMake(x, high * .74), wide - 4, 14, UIFontWeightRegular, ink);
+        AgarWrite(@(d->name), CGPointMake(x, high * .33), wide - 4, 23, YES, ink);
+        AgarWrite(@(d->shortname), CGPointMake(x, high * .74), wide - 4, 17, NO, ink);
         if (i == n) break;
         NSString *step = d->step == 1 ? @"H" : d->step == 2 ? @"W" : d->step == 3 ? @"W+H" : [NSString stringWithFormat:@"%d", d->step];
-        DrawText(step, CGPointMake(x + gap / 2, high / 2), gap - wide - 2, 15, UIFontWeightSemibold, [UIColor colorWithWhite:.85 alpha:1]);
+        AgarWrite(step, CGPointMake(x + gap / 2, high / 2), gap - wide - 6, 19, YES, AgarColor(AgarInk));
     }
 }
 @end
