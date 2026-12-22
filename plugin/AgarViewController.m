@@ -1,5 +1,6 @@
 #import "AgarViewController.h"
 #import "AgarPane.h"
+#import "AgarRollView.h"
 #import "AgarViews.h"
 
 #pragma mark The plugin's window
@@ -9,7 +10,7 @@ static const int kScales[AGAR_SCALES] = {1, 2, 3, 8, 9, 10, 16, 11, 12, 13, 14, 
 
 // What else the window can show. Each one is a tab.
 static NSArray<UIView<AgarPane> *> *Panes(void) {
-    return @[];
+    return @[ [AgarRollView new] ];
 }
 
 @interface AgarViewController () <UIPickerViewDataSource, UIPickerViewDelegate>

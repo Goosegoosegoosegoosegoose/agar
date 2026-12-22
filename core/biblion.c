@@ -107,6 +107,7 @@ static void scroll_on(agar_biblion *b, double dt) {
 
 void agar_biblion_show(agar_biblion *b, const agar_core *c, const agar_song *song, double width, double height, double time) {
     double dt = limit(time - b->last_time, 0, .1);
+    int middle = b->step ? pitch_at(b, rows_from(b) + rows_high(b) / 2) : 60;
     bool turned = width != b->width || height != b->height, other = song->cur != b->track, longer = song->p.t[song->cur].v[AP_STEPS] != b->song.p.t[b->song.cur].v[AP_STEPS];
     b->last_time = time;
     memcpy(&b->song, song, sizeof b->song);
@@ -116,6 +117,7 @@ void agar_biblion_show(agar_biblion *b, const agar_core *c, const agar_song *son
     if (!b->step || ((turned || other || longer) && !b->own_size)) usual_size(b);
     if (b->mode == IDLE) scroll_on(b, dt);
     lay_out(b);
+    if (turned) { b->y = b->top[127 - middle] - rows_high(b) / 2; lay_out(b); }  // the same notes in the middle
     b->count = agar_roll_notes(c, track(b), song->cur, b->notes);
     if (other) { b->track = song->cur; b->speed_x = b->speed_y = 0; find_notes(b); }
 }
