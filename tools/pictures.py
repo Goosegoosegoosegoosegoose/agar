@@ -74,6 +74,12 @@ def scale_page(layout, *extra):
     for k in extra: a.tap(k)
     return a
 
+def biblion():
+    a = Agar(play=0).tap(TRK + 1).tap(CTL + 12)
+    for k in (80, 67, 54, 41): a.tap(k)
+    a.key(41, 1).tap(45).key(41, 0)
+    return a.say("Biblion, track 2", "Tap to draw a note. Hold a note and tap further right for its length").picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"])
+
 PICTURES = {
     "overview": lambda: Agar().picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", *BELOW]),
     "steps": lambda: page(STEPS, "Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64"),
@@ -93,6 +99,8 @@ PICTURES = {
     "compare": lambda: Agar().tap(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
     "tracks": lambda: Agar().tap(CTL + 10).picture([*[f"Track {i}" for i in range(1, 8)], "Controls"]),
     "picked": lambda: Agar().tap(CTL + 6, 3, 9, 13, CTL + 6, PAR + SUSTAIN).picture(["Steps", "", "", "", *BELOW]),
+    "biblion": biblion,
+    "learn": lambda: scale_page(0, CTL + 1).picture(["Theory", "", "", "", "Games", "", "Tracks, mutes", "Controls"]),
     "keys_five": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_position": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_scale": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
