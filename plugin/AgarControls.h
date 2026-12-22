@@ -1,0 +1,31 @@
+// The parts of the window one can touch, and the frame around the grid, in the look of AgarTheme.
+#import "AgarViews.h"
+
+NS_ASSUME_NONNULL_BEGIN
+// A small view that one function draws, for example AgarDrawMeander.
+@interface AgarOrnament : UIView
++ (instancetype)with:(void (^)(CGRect room))drawing;
+@end
+
+// A button in a hand-drawn box. Selected, it is filled.
+@interface AgarButton : UIButton
++ (instancetype)with:(NSString *)title;
+@end
+
+// A row of buttons of which one is on. Used like UISegmentedControl.
+@interface AgarTabs : UIControl
+- (instancetype)initWithItems:(NSArray<NSString *> *)items;
+@property (nonatomic) NSInteger selectedSegmentIndex;
+@end
+
+// Used like UISlider. It can be dragged from anywhere along its line and never jumps to the finger.
+@interface AgarSlider : UIControl
+@property (nonatomic) float value, minimumValue, maximumValue;
+@property (nonatomic) UIColor *color;
+@end
+
+// Holds the grid: as big as fits, with lines around it, and meanders where there is room to spare.
+@interface AgarTablet : UIView
+- (instancetype)initWithGrid:(UIView *)grid;
+@end
+NS_ASSUME_NONNULL_END

@@ -16,7 +16,7 @@ targets:
   Agar:
     type: application
     platform: iOS
-    sources: [{ path: app, excludes: [Info.plist, icon.png] }]
+    sources: [{ path: app, excludes: [Info.plist, icon.png] }, plugin/AgarTheme.h, plugin/AgarTheme.m, plugin/fonts]
     dependencies: [{ target: AgarPlugin }]
     settings:
       base:
