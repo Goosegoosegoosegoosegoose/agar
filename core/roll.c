@@ -78,7 +78,8 @@ int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rol
     for (int i = 0; i < count; i++)
         for (int far = 1; far < out[i].steps; far++) {
             int step = (out[i].step + far) % n;
-            for (int k = first[step]; k < first[step + 1]; k++) if (out[k].pitch == out[i].pitch) out[i].steps = (uint8_t)far;
+            for (int k = first[step]; k < first[step + 1]; k++)
+                if (out[k].pitch == out[i].pitch) { out[i].steps = (uint8_t)far; out[i].length = fminf(out[i].length, (float)far); }
         }
     return count;
 }
