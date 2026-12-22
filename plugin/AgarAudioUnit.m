@@ -1,4 +1,5 @@
 #import "AgarAudioUnit.h"
+#import "AgarMemory.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMIDI/CoreMIDI.h>
 #import <mach/mach_time.h>
@@ -28,6 +29,7 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
 @implementation AgarAudioUnit {
     AgarState *_state;
     AgarLink *_link;
+    AgarMemory *_memory;
     AUAudioUnitBusArray *_inputs, *_outputs;
     AUAudioUnitBus *_output;
     AUMIDIOutputEventBlock _midiOut;
@@ -42,6 +44,7 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
     if (!self) return nil;
     _state = calloc(1, sizeof *_state);
     agar_init(&_state->core);
+    _memory = [[AgarMemory alloc] initWithState:_state];
     mach_timebase_info_data_t tb;
     mach_timebase_info(&tb);
     _state->usPerTick = (double)tb.numer / tb.denom / 1000;
@@ -58,6 +61,7 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
 
 - (void)dealloc {
     [_link stop];
+    [_memory stop];
     if (_state) free(_state->scratch);
     free(_state);
 }
