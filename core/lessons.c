@@ -605,6 +605,7 @@ static bool build(builder *b, const agar_song *s, const part *p, agar_example *x
     if (!fine || !x->count) return false;
     if (!b->fixed) name_root(b);
     put_names(b);
+    if (p->kind == SIGNS || p->kind == CIRCLE || p->what[0] == '@') memset(x->part, 0, sizeof x->part);  // not about one root
     if (!b->on_grid && !put_on_grid(b, s->place)) return false;
     x->length = b->at;
     return true;

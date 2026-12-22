@@ -70,7 +70,7 @@ static void Paint(UIButton *b, int hue, int level) {
         UIColor *ink = bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:cell->color ? 1 : .4];
         if (cell->label[0]) DrawText(@(cell->label), CGPointMake(middle.x, middle.y - (two ? s * .13 : 0)), s - 6, MIN(s * .38, 22), UIFontWeightSemibold, ink);
         if (two) DrawText(@(cell->under), CGPointMake(middle.x, middle.y + s * .23), s - 6, MIN(s * .3, 17), UIFontWeightMedium, ink);
-        if (!cell->finger || s < 40) continue;
+        if (!cell->finger || s < 50) continue;
         CGFloat d = s * .17;
         CGPoint at = CGPointMake(CGRectGetMinX(box) + d + 1, CGRectGetMinY(box) + d + 1);
         [UIColor.whiteColor setFill];
@@ -134,10 +134,10 @@ static void Paint(UIButton *b, int hue, int level) {
     if (!_count) return;
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height, row = MIN(h * .2, 44), top = h - row * (_count > 8 ? 3 : 1) - (_count > 8 ? 16 : 8);
     const agar_chord *now = &_all[MAX(_now, 0) % _count], *next = &_all[(_now + 1) % _count];
-    CGFloat tile = MIN(MIN(w * .125, top * .42), 76), side = w * .64, big = MIN(top * .46, 70);
-    DrawText(@(now->name), CGPointMake(side * .22, top * .3), side * .44, big, UIFontWeightBold, UIColor.whiteColor);
-    DrawText(@(now->numeral), CGPointMake(side * .22, top * .74), side * .4, MAX(big * .42, 18), UIFontWeightMedium, Gray(.8));
-    [self tiles:now at:CGPointMake(side * .46, (top - tile) / 2) size:tile];
+    CGFloat side = w * .66, tile = MIN(MIN(side * .56 / MAX(now->count, 3) - 6, top * .42), 76), big = MIN(top * .46, 70);
+    DrawText(@(now->name), CGPointMake(side * .21, top * .3), side * .4, big, UIFontWeightBold, UIColor.whiteColor);
+    DrawText(@(now->numeral), CGPointMake(side * .21, top * .74), side * .4, MAX(big * .42, 18), UIFontWeightMedium, Gray(.8));
+    [self tiles:now at:CGPointMake(side * .43, (top - tile) / 2) size:tile];
     if (_count > 1) {
         DrawText(@"Next", CGPointMake(side + (w - side) * .5, top * .14), w - side, 18, UIFontWeightMedium, Gray(.8));
         DrawText(@(next->name), CGPointMake(side + (w - side) * .5, top * .45), w - side - 8, big * .74, UIFontWeightBold, UIColor.whiteColor);
@@ -262,6 +262,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     int _chapter;            // the one that is unfolded, -1 for none
     UIButton *_all;          // back to the list, where it has no room of its own
     UIScrollView *_right;
+    UIView *_head;           // title and picture. They stay in sight while the examples scroll, if there is room
     UILabel *_title, *_key, *_text;
     AgarShape *_shape;
     AgarSteps *_steps;
@@ -290,6 +291,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _list.separatorStyle = UITableViewCellSeparatorStyleNone;
         _list.backgroundColor = UIColor.clearColor;
         _right = [UIScrollView new];
+        _head = [UIView new];
         _title = Words(27, UIFontWeightBold, UIColor.whiteColor);
         _key = Words(18, UIFontWeightSemibold, Gray(.85));
         _text = Words(20, UIFontWeightRegular, UIColor.whiteColor);
@@ -308,7 +310,8 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _close = Key(@"Close", self, @selector(back));
         for (UIButton *b in @[ _all, _close ]) Paint(b, 0, 2);
         for (UIButton *b in @[ _onward, _show, _next ]) Paint(b, 9, 4);
-        for (UIView *v in @[ _title, _key, _text, _shape, _steps, _circle, _chords, _ask, _tell, _facts, _weak, _onward, _show, _next, _close ]) [_right addSubview:v];
+        for (UIView *v in @[ _title, _key, _shape, _steps ]) [_head addSubview:v];
+        for (UIView *v in @[ _head, _text, _circle, _chords, _ask, _tell, _facts, _weak, _onward, _show, _next, _close ]) [_right addSubview:v];
         for (UIView *v in @[ _list, _right, _all ]) [self addSubview:v];
         [self listRows];
     }
@@ -452,6 +455,8 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _text.text = @"Pick a game or a page. On the grid: Keys, then Learn. Everything follows the key of the track you are on. Tap the circle for another one.";
     }
     [self listRows];
+    NSUInteger here = [_rows indexOfObject:@(page ? l->item : self.opened ? ROW_GAME + l->mode - LEARN_FADE : -1)];
+    if (here != NSNotFound) [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)here inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
     if (!samePage) _right.contentOffset = CGPointZero;
 }
 
@@ -475,7 +480,6 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     for (UIView *v in @[ _ask, _tell, _facts ]) v.hidden = !game;
     _show.hidden = _next.hidden = _close.hidden = !game;
     _chords.hidden = l->mode != LEARN_FOLLOW;
-    _text.hidden = l->mode == LEARN_FOLLOW || l->mode == LEARN_FIND || l->mode == LEARN_ECHO;
     _circle.hidden = page ? agar_page_chapter(l->item) != 2 : open && l->mode != LEARN_FADE;
     _steps.hidden = YES;
     _title.font = [UIFont systemFontOfSize:game ? 20 : 27 weight:UIFontWeightBold];
@@ -488,10 +492,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 
     if (page) {
         agar_example x;
-        CGFloat most = MIN(h * .46, 60. * _shape.rows + 10), side = MIN((w - 10) / _shape.columns, (most - 10) / _shape.rows);
-        high = HeightOf(_text, w);
-        _text.frame = CGRectMake(0, y, w, high);
-        y += high + 10;
+        CGFloat most = MIN(h * (h < 400 ? .5 : .38), 60. * _shape.rows + 10), side = MIN((w - 10) / _shape.columns, (most - 10) / _shape.rows);
         _shape.frame = CGRectMake(0, y, w, MAX(side, 26) * _shape.rows + 10);
         y += _shape.frame.size.height + 8;
         if (agar_page_example(&_song, l->item, l->example, &x) && x.scale >= 0) {
@@ -504,6 +505,22 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
             _steps.frame = CGRectMake(0, y, w, 50);
             y += 58;
         }
+    }
+    BOOL stays = page && h - y > 200;
+    UIView *home = stays ? self : _right;
+    if (_head.superview != home) [home addSubview:_head];
+    _head.frame = CGRectMake(stays ? _right.frame.origin.x : 0, stays ? _right.frame.origin.y : 0, w, y);
+    _head.hidden = _right.hidden;
+    if (stays) {
+        _right.frame = CGRectMake(_right.frame.origin.x, _right.frame.origin.y + y, _right.frame.size.width, h - y);
+        h -= y;
+        y = 0;
+    }
+
+    if (page) {
+        high = HeightOf(_text, w);
+        _text.frame = CGRectMake(0, y, w, high);
+        y += high + 10;
         for (AgarExample *e in _examples) {
             high = [e heightFor:w];
             e.frame = CGRectMake(0, y, w, high);
@@ -517,7 +534,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _ask.font = [UIFont systemFontOfSize:ask weight:UIFontWeightBold];
         if (l->mode == LEARN_FOLLOW) {
             _ask.hidden = YES;
-            high = MIN(MAX(h * .56, 190), 330);
+            high = MIN(MAX(h * .5, 180), 330);
             _chords.frame = CGRectMake(0, y, w, high);
             y += high + 10;
         } else {
@@ -544,7 +561,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         }
         if (_kinds.count) y += ((_kinds.count - 1) / (NSUInteger)across + 1) * 52 + 4;
     }
-    if (!page && !_text.hidden) {
+    if (!page) {
         high = HeightOf(_text, w);
         _text.frame = CGRectMake(0, y, w, high);
         y += high + 12;

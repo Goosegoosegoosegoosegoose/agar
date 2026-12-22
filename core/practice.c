@@ -1086,6 +1086,7 @@ static void follow_words(const agar_song *s, agar_words *w) {
     int n = chords_now(s, all);
     agar_key_name(agar_key_of(s, l->track), key);
     ASK("%s", l->now >= 0 && l->now < n ? all[l->now].name : "Follow the chords");
+    if (agar_twelve_bars(agar_key_of(s, l->track), l->kind)) *strchr(key, ' ') = 0;  // a blues is neither
     TELL("%s in %s", agar_kind_name(s, LEARN_FOLLOW, l->kind, kind), key);
     if (l->last_notes) FACTS("Last time around: %d of %d notes were in the chord. Best: %d%%", l->last_fits, l->last_notes, l->best);
     else FACTS("Pink is the root, light blue the 3rd, orange the 5th, violet the 7th. C stays red");

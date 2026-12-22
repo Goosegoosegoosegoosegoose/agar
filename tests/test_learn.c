@@ -77,7 +77,7 @@ static void pages(void) {
                 shown++;
                 if (x.kind == SHOWN_RHYTHM) { CHECK(x.lanes >= 1 && x.length <= 96); for (int i = 0; i < x.lanes; i++) { double turns = (x.lane[i].to - x.lane[i].from) / (x.lane[i].step * x.lane[i].length); CHECK(fabs(turns - round(turns)) < 1e-3 && turns > .9 && x.lane[i].hits); } continue; }
                 for (int i = 0; i < x.count; i++) { CHECK(x.event[i].keys >= 1 && x.event[i].keys <= 4);
-                    for (int k = 0; k < x.event[i].keys; k++) { int q = x.event[i].key[k], pc = agar_learn_note(&copy, q) % 12; CHECK(q < 96 && x.note[pc][0] && pc_of(x.note[pc]) == pc && x.part[pc][0]); for (int m = 0; m < k; m++) CHECK(x.event[i].key[m] != q && agar_learn_note(&copy, x.event[i].key[m]) < agar_learn_note(&copy, q)); } }
+                    for (int k = 0; k < x.event[i].keys; k++) { int q = x.event[i].key[k], pc = agar_learn_note(&copy, q) % 12; CHECK(q < 96 && x.note[pc][0] && pc_of(x.note[pc]) == pc && strlen(x.part[pc]) < 5); for (int m = 0; m < k; m++) CHECK(x.event[i].key[m] != q && agar_learn_note(&copy, x.event[i].key[m]) < agar_learn_note(&copy, q)); } }
             } }
         // the notes themselves, against the table
         agar_home_key k = agar_key_of(&copy, 0); int maj = k.minor ? (root + 3) % 12 : root, min = k.minor ? root : (root + 9) % 12;
