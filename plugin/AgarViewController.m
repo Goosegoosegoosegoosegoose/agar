@@ -5,6 +5,7 @@
 
 @interface AgarGridView : UIView
 @property (nonatomic) AgarAudioUnit *unit;
+@property (nonatomic) int upper;  // rows above the gap
 - (void)show:(const agar_cell *)cells;
 @end
 
@@ -16,6 +17,7 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
         _touches = [NSMapTable weakToStrongObjectsMapTable];
+        _upper = 4;
         self.multipleTouchEnabled = YES;
         self.backgroundColor = [UIColor colorWithWhite:.07 alpha:1];
         self.layer.cornerRadius = 10;
@@ -27,17 +29,23 @@
     return self;
 }
 
+- (void)setUpper:(int)upper {
+    if (upper == _upper) return;
+    _upper = upper;
+    [self setNeedsDisplay];
+}
+
 - (void)show:(const agar_cell *)cells {
     if (!memcmp(cells, _cells, sizeof _cells)) return;
     memcpy(_cells, cells, sizeof _cells);
     [self setNeedsDisplay];
 }
 
-// The gap below row 4 sets the steps apart from the controls.
+// The gap sets what you work on apart from the keys that control it.
 - (CGFloat)side { return MIN((self.bounds.size.width - 12) / 16, (self.bounds.size.height - 12) / 8.2); }
 - (CGRect)frameOfKey:(int)k {
     CGFloat s = self.side, x0 = (self.bounds.size.width - s * 16) / 2, y0 = (self.bounds.size.height - s * 8.2) / 2;
-    return CGRectMake(x0 + k % 16 * s, y0 + k / 16 * s + (k / 16 > 3 ? s * .2 : 0), s, s);
+    return CGRectMake(x0 + k % 16 * s, y0 + k / 16 * s + (k / 16 >= self.upper ? s * .2 : 0), s, s);
 }
 
 - (void)drawRect:(CGRect)rect {
@@ -267,6 +275,7 @@ static void SetText(UILabel *label, NSString *text) {
     memset(cells, 0, sizeof cells);
     agar_read(&st->core, &_song);
     agar_view(&st->core, &_song, cells);
+    _grid.upper = _song.view == AV_TRACKS || _song.view == AV_KEYS ? 7 : 4;
     [_grid show:cells];
     SetText(_title, @(_song.title));
     SetText(_detail, _song.detail[0] ? @(_song.detail) : @" ");
