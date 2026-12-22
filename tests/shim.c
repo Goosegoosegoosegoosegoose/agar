@@ -23,3 +23,4 @@ int shim_render(agar_core *c, double seconds, double *beat, int playing) {
 const char *shim_title(void) { return song.title; }
 const char *shim_detail(void) { return song.detail; }
 int shim_load(agar_core *c, const char *text, int n) { return agar_restore(c, text, n); }
+void shim_do(agar_core *c, int command, int value) { agar_do(&c->from_screen, command, value); }

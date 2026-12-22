@@ -133,7 +133,7 @@ static const page PAGES[] = {
 
 // ---------------------------------------------------------------- Chords
 {"Triads", "Triads",
- "Three notes: root, 3rd and 5th. Every other note of a scale. In chords the lights show each note's job: root pink, 3rd light blue, 5th violet, 7th orange. C stays red.", {
+ "Three notes: root, 3rd and 5th. Every other note of a scale. In chords the lights show each note's job: root pink, 3rd light blue, 5th orange, 7th violet. C stays red.", {
     {"Major", "{R} {M3} {P5}. A major 3rd, then a minor 3rd. Bright.", CHORDS, HERE, "~R:maj"},
     {"Minor", "{R} {m3} {P5}. A minor 3rd, then a major 3rd. Dark.", CHORDS, HERE, "~R:min"},
     {"The shape moves", "Keep your hand as it is and start on another note. It is the same kind of chord.", CHORDS, HERE, "R:maj M2:maj P4:maj R:maj"}}, {{0}}, NULL},
@@ -257,7 +257,7 @@ static const page PAGES[] = {
  "Minor pentatonic and one more, the blue note.", {
     {"Up and down", "{R} {m3} {P4} {d5} {P5} {m7}. The blue note is {d5}.", SCALE, HERE, "8 blues"},
     {"Through the blue note", "Don't stop on it. Pass it on the way to {P5} or {P4}.", NOTES, HERE, "P4 d5 P5* P5 d5 P4 m3 R*"}}, {{0}}, NULL},
-{"Over chords", "Which scale over which chord",
+{"On chords", "Which scale over which chord",
  "Listen to the 3rd and the 7th of the chord. A scale that has them fits.", {
     {"Over {R} major", "{R} major pentatonic, or the whole major scale.", OVER, HERE, "R:maj | 8 major pentatonic"},
     {"Over {R} minor", "{R} minor pentatonic, or Dorian.", OVER, HERE, "R:min | 8 minor pentatonic"},

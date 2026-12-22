@@ -696,7 +696,6 @@ static void next_chord(agar_core *c, double at) {
         l->best = p->memory.follow_best;
         l->notes = l->fits = 0;
         if (p->line == 2) p->line = 0;
-        say(c);
     }
     l->done = 1;
     if (!l->now && p->line == 1) p->line = 2;
@@ -737,7 +736,18 @@ static void next_chord(agar_core *c, double at) {
     p->change_at = at + length;
     p->landed = false;
     cue(c, p->change_at, NEXT_CHORD, 1, 0, -1);
-    c->dirty = true;
+    say(c);
+}
+
+static void stay_on_the_bar(agar_core *c) {  // AUM was started, or jumped: the next change moves to a bar line again
+    agar_practice *p = &c->practice;
+    double end = atomic_load(&c->place) + p->change_at - c->clock, off = end - round(end / 16) * 16;
+    if (!atomic_load(&c->running) || fabs(off) < .02 || p->cue_at == p->cues) return;
+    p->change_at -= off;
+    if (p->change_at < c->clock + 2) p->change_at += 16;
+    p->cues--;  // the change itself comes last
+    while (p->cues > p->cue_at && p->cue[p->cues - 1].at >= p->change_at) p->cues--;
+    cue(c, p->change_at, NEXT_CHORD, 1, 0, -1);
 }
 
 static void follow_key(agar_core *c, int key, int note) {
@@ -961,6 +971,7 @@ void agar_practice_tick(agar_core *c) {
         bool here = i < p->lanes && at >= n->from && at < n->to;
         atomic_store(&p->column[i], (uint8_t)(here ? (int)((at - n->from) / n->step + 1e-6) % n->length : NO_KEY));
     }
+    if (l->mode == LEARN_FOLLOW) stay_on_the_bar(c);
     bool chords = l->mode == LEARN_FOLLOW && p->cue_at < p->cues;
     atomic_store(&p->beats_left, chords ? clamp((int)ceil((p->change_at - c->clock) / 4 - 1e-6), 1, 99) : 0);
 }
@@ -988,7 +999,7 @@ const char *agar_kind_name(const agar_song *s, int mode, int kind, char out[40])
     return out;
 }
 
-static const uint8_t JOB_COLORS[4] = {AGAR_COLOR(14, 6), AGAR_COLOR(9, 6), AGAR_COLOR(12, 6), AGAR_COLOR(2, 6)};
+static const uint8_t JOB_COLORS[4] = {AGAR_COLOR(14, 6), AGAR_COLOR(9, 6), AGAR_COLOR(2, 6), AGAR_COLOR(12, 6)};
 int agar_job_color(int job) { return job >= 0 && job < 4 ? JOB_COLORS[job] : 0; }
 
 static void seconds(int tenths, char out[12]) { snprintf(out, 12, "%d.%d", tenths / 10, tenths % 10); }
@@ -1077,7 +1088,7 @@ static void follow_words(const agar_song *s, agar_words *w) {
     ASK("%s", l->now >= 0 && l->now < n ? all[l->now].name : "Follow the chords");
     TELL("%s in %s", agar_kind_name(s, LEARN_FOLLOW, l->kind, kind), key);
     if (l->last_notes) FACTS("Last time around: %d of %d notes were in the chord. Best: %d%%", l->last_fits, l->last_notes, l->best);
-    else FACTS("Pink is the root, light blue the 3rd, violet the 5th, orange the 7th. C stays red");
+    else FACTS("Pink is the root, light blue the 3rd, orange the 5th, violet the 7th. C stays red");
 }
 
 void agar_practice_words(const agar_song *s, agar_words *w) {

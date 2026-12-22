@@ -471,8 +471,9 @@ static bool build_signs(builder *b, const char *what) {
     if (what[0] != 'k') b->x->root = all ? -1 : agar_pitch_class(k.root);
     b->home.root = sign(sharp, 0);
     b->fixed = true;
-    for (int i = 0; i < n; i++) add_tone(b, add(b, .5f), sign_tone(sharp, i), JOB_NONE);
-    if (what[0] == 'k' || all) return true;
+    bool no_more = what[0] == 'k' || all;
+    for (int i = 0; i < n; i++) add_tone(b, add(b, no_more && i == n - 1 ? 1 : .5f), sign_tone(sharp, i), JOB_NONE);
+    if (no_more) return true;
     tone key = sign_tone(sharp, sharp ? n - 1 : n - 2);
     if (sharp) { key.up++; key.letters++; key.at.col++; }
     add_tone(b, add(b, 1.2f), key, JOB_NONE);
@@ -520,8 +521,8 @@ static void put_names(builder *b) {
             agar_name n = agar_above(b->home.root, t.up, t.letters);
             int pc = agar_pitch_class(n);
             agar_spell(n, x->note[pc]);
-            for (int s = 0; s < COUNT(STEPS) - 1; s++)
-                if (STEPS[s].up == mod(t.up, 12) && STEPS[s].letters == mod(t.letters, 7) && !x->part[pc][0]) snprintf(x->part[pc], sizeof x->part[pc], "%s", STEPS[s].name);
+            for (int exact = 1; exact >= 0; exact--) for (int s = 0; s < COUNT(STEPS) - 1; s++)
+                if (STEPS[s].up == mod(t.up, 12) && (!exact || STEPS[s].letters == mod(t.letters, 7)) && !x->part[pc][0]) snprintf(x->part[pc], sizeof x->part[pc], "%s", STEPS[s].name);
         }
         const agar_chord *c = &b->chord[i];
         if (!c->count) continue;
