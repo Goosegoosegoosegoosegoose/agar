@@ -8,7 +8,7 @@ Written on December 22, 2026, so a new chat can continue without the old one. Th
 - Built since 0.1.15: the Petri name and look, Biblion (piano roll), Learn (theory pages and four games). None of it has been on real hardware.
 - Built before: 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, a Keys page that teaches scales, saving with the AUM session.
 - On December 22 every key on every page was compared with the T-1's manual, and what was off got fixed (see the audit below). None of that has been tried on the real grid yet.
-- The manual is the Claude doc "Agar manual". `tools/pictures.py FOLDER` draws its pictures from the real core, so run it again when keys or colors change.
+- The manual is the Claude doc "Petri manual". `tools/pictures.py FOLDER` draws its pictures from the real core, so run it again when keys or colors change.
 - Dark keys, because nothing is behind them yet: Cycles, Random, Bank, Pattern. Tempo only says that AUM sets it.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
