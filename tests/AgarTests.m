@@ -103,7 +103,14 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [self render:unit seconds:.6];
     AgarViewController *controller = [AgarViewController new];
     [controller setValue:unit forKey:@"unit"];
-    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 900, 620)];
+    UIWindowScene *scene = nil;
+    for (int i = 0; i < 40 && !scene; i++) {
+        scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+        if (!scene) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.25]];
+    }
+    XCTAssertNotNil(scene);
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.frame = CGRectMake(0, 0, 900, 620);
     window.rootViewController = controller;
     window.hidden = NO;
     NSArray *pages = @[ @0, @(80 + 12), @(80 + 8) ];
@@ -114,6 +121,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         if (page.intValue) [self tap:page.intValue on:unit for:.5];
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
+        XCTAssertGreaterThan(UIImagePNGRepresentation(image).length, 40000u, @"the picture is empty");
         NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
         if (!folder) continue;
         NSString *file = [folder stringByAppendingFormat:@"/window%lu.png", (unsigned long)[pages indexOfObject:page]];
