@@ -462,12 +462,12 @@ static void together(void) {
     int hits = 0; for (int i = 0; i < 16; i++) hits += agar_hit(&o->p.t[0], i); CHECK(hits == 6 && !agar_hit(&o->p.t[0], 0) && o->p.t[0].v[AP_PULSES] == 6 && o->p.t[0].v[AP_DELAY] == 5 && o->p.t[0].v[AP_RANGE] == 9 && o->p.t[0].v[AP_LENGTH] == 8 && o->p.t[1].v[AP_LENGTH] == 0 && o->p.t[2].v[AP_LENGTH] == 8 && o->p.t[3].v[AP_LENGTH] == 3 && o->p.t[4].v[AP_LENGTH] == 8); free(o);
 }
 
-// Finding your way around makes no sound. While stopped, only the Pitch and Keys pages play notes.
+// Finding your way around makes no sound. While stopped, only the Pitch, Keys and Biblion pages play notes.
 static void silence(void) {
     srand(3); reset(); int down[128] = {0};
     for (int i = 0; i < 60000; i++) {
         int k = rand() % 128;
-        if (k == CTL || k == CTL + 11) continue;  // Play, Keys
+        if (k == CTL || k == CTL + 11 || k == CTL + 12) continue;  // Play, Keys, Biblion
         if (c->song.view == AV_PAGE && c->song.par == 12 && !down[k] && k < 64) continue;  // the Pitch page's notes
         if (c->song.latch == LATCH_CTRL && c->song.par == 12 && k >= VAL && k < PAR) continue;  // Harmony
         down[k] = !down[k]; agar_key(&c->from_link, k, down[k]); block(64u << rand() % 6);
@@ -478,7 +478,7 @@ static void silence(void) {
 static void tidy(agar_pattern *p) {  // what a step's locks hold when they are off doesn't matter
     for (int i = 0; i < AGAR_TRACKS; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
         if (!(t->locked[s] >> AL_NOTES & 1)) t->lock_note_count[s] = 0;
-        for (int k = t->lock_note_count[s]; k < 8; k++) t->lock_notes[s][k] = 0; } }
+        for (int k = t->lock_note_count[s]; k < 8; k++) t->lock_notes[s][k] = (agar_note){0}; } }
 }
 static char text[400000], text2[400000];
 static int biggest;

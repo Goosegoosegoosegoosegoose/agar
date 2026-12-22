@@ -2,6 +2,7 @@
 #import "AgarControls.h"
 #import "AgarLearnView.h"
 #import "AgarPane.h"
+#import "AgarRollView.h"
 #import "AgarTheme.h"
 #import "AgarViews.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -13,7 +14,7 @@ static const int kScales[AGAR_SCALES] = {1, 2, 3, 8, 9, 10, 16, 11, 12, 13, 14, 
 
 // What else the window can show. Each one is a tab.
 static NSArray<UIView<AgarPane> *> *Panes(void) {
-    return @[ [AgarLearnView new] ];
+    return @[ [AgarRollView new], [AgarLearnView new] ];
 }
 
 static void Hide(UIView *view, BOOL hidden) {
