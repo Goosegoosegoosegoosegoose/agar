@@ -1093,7 +1093,7 @@ static void control(agar_core *c, int x) {
             say_length(s);
             break;
         case K_TEMPO:
-            SAY(s, "Agar follows AUM. Set the tempo there", "Tempo %d", (int)(atomic_load(&c->tempo_x100) / 100));
+            SAY(s, "Petri follows AUM. Set the tempo there", "Tempo %d", (int)(atomic_load(&c->tempo_x100) / 100));
             break;
         case K_UNDO: undo(c); break;
         case K_TRACKS:

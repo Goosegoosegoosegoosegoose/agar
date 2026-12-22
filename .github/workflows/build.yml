@@ -56,7 +56,7 @@ jobs:
         run: |
           ls -la /tmp/pictures && cp /tmp/pictures/window4.png dist/window.png
           for f in /tmp/pictures/*.png; do
-            sips -Z 1000 -s format jpeg -s formatOptions 45 "$f" --out /tmp/small.jpg > /dev/null
+            sips -Z 1800 -s format jpeg -s formatOptions 55 "$f" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $(basename "$f")"; base64 -i /tmp/small.jpg | fold -w 900 | sed 's/^/PIC:/'; echo "PICTURE END"
           done
       - uses: actions/upload-artifact@v4
@@ -64,4 +64,4 @@ jobs:
         with: { name: logs, path: "*.log" }
       - name: Publish for AltStore
         if: github.ref == 'refs/heads/main'
-        run: gh release create "v$VERSION" dist/Agar.ipa dist/apps.json dist/agar.lua dist/window.png app/icon.png --latest --title "Agar $VERSION" --notes "Install or update it from AltStore. See the README."
+        run: gh release create "v$VERSION" dist/Agar.ipa dist/apps.json dist/agar.lua dist/window.png app/icon.png --latest --title "Petri $VERSION" --notes "Install or update it from AltStore. See the README."

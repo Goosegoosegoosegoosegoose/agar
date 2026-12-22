@@ -3,8 +3,8 @@ import datetime, json, os, sys
 version, build, repo, out = sys.argv[1:]
 files = f"https://github.com/{repo}/releases"
 app = {
-    "name": "Agar", "bundleIdentifier": "lab.science.agar", "developerName": "S.C.I.E.N.C.E.",
-    "subtitle": "A grid sequencer for AUM", "category": "utilities", "tintColor": "#1FA67A",
+    "name": "Petri", "bundleIdentifier": "lab.science.agar", "developerName": "S.C.I.E.N.C.E.",
+    "subtitle": "A grid sequencer for AUM", "category": "utilities", "tintColor": "#8C3A1F",
     "localizedDescription": "A sequencer for the FREEPOET Grid, as a MIDI plugin for AUM. Follows the rules of the Torso T-1.",
     "iconURL": f"{files}/latest/download/icon.png",
     "versions": [{

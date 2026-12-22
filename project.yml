@@ -25,7 +25,7 @@ targets:
     info:
       path: app/Info.plist
       properties:
-        CFBundleDisplayName: Agar
+        CFBundleDisplayName: Petri
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -52,7 +52,7 @@ targets:
     info:
       path: plugin/Info.plist
       properties:
-        CFBundleDisplayName: Agar
+        CFBundleDisplayName: Petri
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -60,7 +60,7 @@ targets:
           NSExtensionPrincipalClass: AgarViewController
           NSExtensionAttributes:
             AudioComponents:
-              - { name: "S.C.I.E.N.C.E.: Agar", description: Agar, type: aumi, subtype: agar, manufacturer: Scnc, version: 1, sandboxSafe: true, tags: [MIDI, Sequencer] }
+              - { name: "S.C.I.E.N.C.E.: Petri", description: Petri, type: aumi, subtype: agar, manufacturer: Scnc, version: 1, sandboxSafe: true, tags: [MIDI, Sequencer] }
   AgarTests:
     type: bundle.unit-test
     platform: iOS

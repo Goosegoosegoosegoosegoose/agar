@@ -8,14 +8,14 @@
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithRed:.11 green:.13 blue:.13 alpha:1];
     UILabel *title = [UILabel new], *steps = [UILabel new];
-    title.text = @"Agar is installed";
+    title.text = @"Petri is installed";
     title.font = [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy];
     steps.text = [NSString stringWithFormat:
         @"1.  Plug the grid into the iPad, running agar.lua.\n\n"
-        @"2.  Open AUM, add a MIDI track and pick Agar.\n\n"
+        @"2.  Open AUM, add a MIDI track and pick Petri.\n\n"
         @"3.  In AUM's MIDI routing, connect \"Agar notes\" to a synth.\n\n"
         @"4.  Press play in AUM.\n\n"
-        @"The grid should light up by itself. If it doesn't, open Agar in AUM and see what the last line says.\n\n"
+        @"The grid should light up by itself. If it doesn't, open Petri in AUM and see what the last line says.\n\n"
         @"Version %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
     steps.font = [UIFont systemFontOfSize:19];
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[ title, steps ]];

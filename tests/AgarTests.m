@@ -92,17 +92,9 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [unit deallocateRenderResources];
 }
 
-// A picture of the window, for a look by eye.
-- (void)testWindow {
-    AgarAudioUnit *unit = [self unit];
-    NSData *song = [NSData dataWithContentsOfFile:[@(__FILE__).stringByDeletingLastPathComponent stringByAppendingPathComponent:@"song.txt"]];
-    XCTAssertTrue(agar_restore(&unit.state->core, song.bytes, (int)song.length));
-    NSError *error = nil;
-    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
-    [self tap:112 on:unit for:.05];
-    [self render:unit seconds:.6];
-    AgarViewController *controller = [AgarViewController new];
-    [controller setValue:unit forKey:@"unit"];
+// Pictures for a look by eye, in the folder AGAR_PICTURES.
+// A window like AUM's: any size, and clear of the iPad's status bar.
+- (UIWindow *)windowOf:(CGSize)size with:(UIViewController *)controller {
     UIWindowScene *scene = nil;
     for (int i = 0; i < 40 && !scene; i++) {
         scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
@@ -110,13 +102,40 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     }
     XCTAssertNotNil(scene);
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
-    window.frame = CGRectMake(0, 0, 900, 620);
+    window.frame = CGRectMake(40, 80, size.width, size.height);
     window.rootViewController = controller;
     window.hidden = NO;
-    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 12) ];
+    return window;
+}
+
+- (void)picture:(UIWindow *)window named:(NSString *)name {
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
-    format.scale = 1.5;
+    format.scale = 2;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];
+    NSData *image = [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
+    XCTAssertGreaterThan(image.length, 40000u, @"the picture %@ is empty", name);
+    NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
+    if (folder) XCTAssertTrue([image writeToFile:[folder stringByAppendingFormat:@"/%@.png", name] atomically:YES]);
+}
+
+- (AgarAudioUnit *)unitPlayingSong {
+    AgarAudioUnit *unit = [self unit];
+    NSData *song = [NSData dataWithContentsOfFile:[@(__FILE__).stringByDeletingLastPathComponent stringByAppendingPathComponent:@"song.txt"]];
+    XCTAssertTrue(agar_restore(&unit.state->core, song.bytes, (int)song.length));
+    NSError *error = nil;
+    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    [self tap:112 on:unit for:.05];
+    [self render:unit seconds:.6];
+    return unit;
+}
+
+- (void)testWindow {
+    AgarAudioUnit *unit = [self unitPlayingSong];
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
+    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 12) ];
     for (NSNumber *page in pages) {
         if (page.intValue) [self tap:page.intValue on:unit for:.5];
         if (page.intValue == 112 + 11) for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, true);  // A C E
@@ -127,16 +146,27 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
             [self tap:112 on:unit for:.05];
         }
         [self render:unit seconds:.05];
-        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
-        UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
-        XCTAssertGreaterThan(UIImagePNGRepresentation(image).length, 40000u, @"the picture is empty");
-        NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
-        if (!folder) continue;
-        NSString *file = [folder stringByAppendingFormat:@"/window%lu.png", (unsigned long)[pages indexOfObject:page]];
-        XCTAssertTrue([UIImagePNGRepresentation(image) writeToFile:file atomically:YES]);
+        [self picture:window named:[NSString stringWithFormat:@"window%lu", (unsigned long)[pages indexOfObject:page]]];
     }
     window.hidden = YES;
     [unit deallocateRenderResources];
+}
+
+// The same window, small and upright: first the steps, then the Keys page.
+- (void)testSizes {
+    NSDictionary<NSString *, NSValue *> *sizes = @{@"window_small": @(CGSizeMake(600, 420)), @"window_upright": @(CGSizeMake(620, 900))};
+    for (NSString *name in sizes) {
+        AgarAudioUnit *unit = [self unitPlayingSong];
+        AgarViewController *controller = [AgarViewController new];
+        [controller setValue:unit forKey:@"unit"];
+        UIWindow *window = [self windowOf:sizes[name].CGSizeValue with:controller];
+        [self tap:80 + 8 on:unit for:.05];
+        [self picture:window named:name];
+        [self tap:112 + 11 on:unit for:.05];
+        [self picture:window named:[name stringByAppendingString:@"_keys"]];
+        window.hidden = YES;
+        [unit deallocateRenderResources];
+    }
 }
 
 // The installed plugin: found and opened from outside, the way a host does it.

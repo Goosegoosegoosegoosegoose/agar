@@ -245,7 +245,7 @@ static void Hide(UIView *view, BOOL hidden) {
                                           link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs];
     }
     NSString *version = [NSBundle bundleForClass:AgarViewController.class].infoDictionary[@"CFBundleShortVersionString"];
-    SetText(_status, [NSString stringWithFormat:@"Agar %@.  %@.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", version, grid, atomic_load(&st->core.tempo_x100) / 100.,
+    SetText(_status, [NSString stringWithFormat:@"Petri %@.  %@.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", version, grid, atomic_load(&st->core.tempo_x100) / 100.,
                                                 atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.]);
     _status.textColor = route == AgarRouteNone ? [UIColor colorWithRed:1 green:.7 blue:.35 alpha:1] : [UIColor colorWithWhite:.78 alpha:1];
 }
