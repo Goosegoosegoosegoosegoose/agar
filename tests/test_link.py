@@ -1,0 +1,65 @@
+"""Runs grid/agar.lua under the grid's own iii library, wired to the real C core. No hardware needed."""
+import ctypes as C, os, subprocess, sys, tempfile
+from lupa import LuaRuntime
+here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
+so = os.path.join(tempfile.mkdtemp(), "agar.so")
+subprocess.check_call(["cc", "-std=c11", "-O1", "-fPIC", "-shared", f"{root}/core/agar.c", f"{here}/shim.c", "-lm", "-o", so])
+L = C.CDLL(so); SEND = C.CFUNCTYPE(None, C.c_void_p, C.POINTER(C.c_uint8))
+
+class Grid:
+    def __init__(s, rgb=True):
+        s.lua = LuaRuntime(unpack_returned_tuples=True, encoding="latin-1"); g = s.lua.globals()
+        s.sent, s.led, s.live, s.refreshes = [], {}, {}, 0
+        g.midi_tx = lambda a, b, c: s.sent.append((a, b, c))
+        def setled(x, y, *v):
+            assert 1 <= x <= 16 and 1 <= y <= 8 and all(0 <= q <= 255 and q == int(q) for q in v), (x, y, v)
+            s.led[(x, y)] = tuple(int(q) for q in v)
+        g.grid_led = lambda x, y, z, rel=None: setled(x, y, z)
+        g.grid_led_all = lambda z, rel=None: [setled(x, y, *( (0, 0, 0) if rgb and z == 0 else (z,))) for x in range(1, 17) for y in range(1, 9)] and None
+        def refresh(): s.refreshes += 1; s.live = dict(s.led)
+        g.grid_refresh = refresh; g.metro_set = lambda *a: None; g.metro_stop = lambda *a: None
+        if rgb: g.grid_led_rgb = setled
+        s.lua.execute(open(os.environ.get("III_LIB", f"{here}/iii_stub.lua"), encoding="latin-1").read())
+        s.lua.execute(open(f"{root}/grid/agar.lua", encoding="latin-1").read()); s.g = g
+    def midi(s, *b): s.g.event_midi(*b)
+    def key(s, x, y, z): s.g.event_grid(x, y, z)
+    def second(s): s.g.agar_metro.event(1)
+    def take(s): v, s.sent = s.sent, []; return v
+
+def rgb_c(c):
+    b = (C.c_uint8 * 3)(); L.agar_color_rgb(C.c_uint8(c), b); return tuple(b)
+
+g = Grid()
+assert g.take() == [(0xAE, 3, 65)], "says hello at start"
+g.second(); g.second(); assert g.live[(16, 8)] != (0, 0, 0), "blinks while alone"
+g.midi(0xAE, 5, 0); g.take(); assert all(v == (0, 0, 0) for v in g.live.values()), "clears when the iPad is back"
+# the two color tables agree
+for c in range(128): g.midi(0xAF, c, c)
+assert all(v == (0, 0, 0) for v in g.live.values()), "holds colors back until SHOW"
+g.midi(0xAE, 1, 127)
+for c in range(128): assert g.live[(c % 16 + 1, c // 16 + 1)] == rgb_c(c), (c, g.live[(c % 16 + 1, c // 16 + 1)], rgb_c(c))
+assert len({rgb_c(c) for c in range(128)}) >= 126, "colors are distinct"
+g.midi(0xAE, 4, 77); assert g.take() == [(0xAE, 4, 77)], "ping"
+for x in range(1, 17):
+    for y in range(1, 9): g.key(x, y, 1); g.key(x, y, 0)
+t = g.take(); assert t[0::2] == [(0x9F, k, 127) for k in sorted(range(128), key=lambda k: (k % 16, k // 16))] and all(m[0] == 0x8F for m in t[1::2])
+
+# whole loop: C core paints, the grid shows it, a key press comes back and turns its key white
+r0 = g.refreshes
+cb = SEND(lambda _, b: g.midi(b[0], b[1], b[2]))
+def frame(t): L.shim_lights(core, C.c_double(t), cb)
+def picture(t): b = (C.c_uint8 * 128)(); L.shim_picture(core, C.c_double(t), b); return list(b)
+L.shim_new.restype = C.c_void_p
+core = C.c_void_p(L.shim_new())
+for i in range(90):
+    frame(i / 30); p = picture(i / 30)
+    assert all(g.live[(k % 16 + 1, k // 16 + 1)] == rgb_c(p[k]) for k in range(128)), i
+assert g.refreshes - r0 <= 90, "one refresh per picture"
+g.take(); g.key(4, 3, 1)
+for m in g.take(): L.shim_key(core, m[1], m[0] == 0x9F)
+n = L.shim_render(core); frame(3.1); assert n == 1 and g.live[(4, 3)] == rgb_c(7)
+# old firmware: brightness only, no crash
+o = Grid(rgb=False); assert o.take() == [(0xAE, 3, 1)]
+for c in range(128): o.midi(0xAF, c, c)
+o.midi(0xAE, 1, 127); o.second()
+print("link: all checks pass")

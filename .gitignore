@@ -1,0 +1,6 @@
+Agar.xcodeproj
+build
+dist
+app/Info.plist
+plugin/Info.plist
+__pycache__

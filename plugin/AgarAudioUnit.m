@@ -1,0 +1,149 @@
+#import "AgarAudioUnit.h"
+#import <AVFoundation/AVFoundation.h>
+#import <CoreMIDI/CoreMIDI.h>
+#import <mach/mach_time.h>
+
+typedef struct { AgarState *state; AUEventSampleTime now; } HostOut;
+
+static void EmitToHost(void *context, uint32_t frame, int cable, const uint8_t bytes[3]) {
+    HostOut *out = context;
+    if (out->state->midiOut) out->state->midiOut(out->now + frame, (uint8_t)cable, 3, bytes);
+}
+
+static void FromHost(AgarState *st, const uint8_t *b, int length, uint32_t frame, HostOut *out) {
+    if (length < 3) return;
+    if (b[0] == AGAR_ST_CMD) {
+        if (b[1] == AGAR_CMD_HELLO) atomic_store(&st->hostHello, b[2] | 0x100);
+        if (b[1] == AGAR_CMD_PING) {
+            atomic_store(&st->hostPongAt, mach_absolute_time());
+            atomic_store(&st->hostPong, b[2] + 1);
+        }
+        return;
+    }
+    // Linked directly as well? Then this press has already arrived.
+    if (atomic_load(&st->route) == AgarRouteDirect) return;
+    agar_host_midi(&st->core, b, length, frame, EmitToHost, out);
+}
+
+@implementation AgarAudioUnit {
+    AgarState *_state;
+    AgarLink *_link;
+    AUAudioUnitBusArray *_inputs, *_outputs;
+    AUAudioUnitBus *_output;
+    AUMIDIOutputEventBlock _midiOut;
+    AUHostMusicalContextBlock _musicalContext;
+    AUHostTransportStateBlock _transportState;
+}
+
+- (instancetype)initWithComponentDescription:(AudioComponentDescription)description
+                                     options:(AudioComponentInstantiationOptions)options
+                                       error:(NSError **)outError {
+    self = [super initWithComponentDescription:description options:options error:outError];
+    if (!self) return nil;
+    _state = calloc(1, sizeof *_state);
+    agar_init(&_state->core);
+    AVAudioFormat *format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000 channels:2];
+    _output = [[AUAudioUnitBus alloc] initWithFormat:format error:outError];
+    if (!_output) return nil;
+    _inputs = [[AUAudioUnitBusArray alloc] initWithAudioUnit:self busType:AUAudioUnitBusTypeInput busses:@[]];
+    _outputs = [[AUAudioUnitBusArray alloc] initWithAudioUnit:self busType:AUAudioUnitBusTypeOutput busses:@[ _output ]];
+    self.maximumFramesToRender = 4096;
+    _link = [[AgarLink alloc] initWithState:_state];
+    [_link start];
+    return self;
+}
+
+- (void)dealloc {
+    [_link stop];
+    if (_state) free(_state->scratch);
+    free(_state);
+}
+
+- (AgarState *)state { return _state; }
+- (AgarLink *)link { return _link; }
+- (AUAudioUnitBusArray *)inputBusses { return _inputs; }
+- (AUAudioUnitBusArray *)outputBusses { return _outputs; }
+- (NSArray<NSString *> *)MIDIOutputNames { return @[ @"Agar notes", @"Agar grid lights" ]; }
+- (NSInteger)virtualMIDICableCount { return 1; }
+- (MIDIProtocolID)AudioUnitMIDIProtocol { return kMIDIProtocol_1_0; }
+
+- (BOOL)allocateRenderResourcesAndReturnError:(NSError **)outError {
+    if (![super allocateRenderResourcesAndReturnError:outError]) return NO;
+    _midiOut = self.MIDIOutputEventBlock;
+    _musicalContext = self.musicalContextBlock;
+    _transportState = self.transportStateBlock;
+    _state->midiOut = _midiOut;
+    _state->musicalContext = _musicalContext;
+    _state->transportState = _transportState;
+    _state->sampleRate = _output.format.sampleRate;
+    free(_state->scratch);
+    _state->scratchFrames = self.maximumFramesToRender;
+    _state->scratch = calloc(_state->scratchFrames, sizeof(float));
+    _state->lastBlockAt = 0;
+    return YES;
+}
+
+- (void)deallocateRenderResources {
+    _state->midiOut = nil;
+    _state->musicalContext = nil;
+    _state->transportState = nil;
+    _midiOut = nil;
+    _musicalContext = nil;
+    _transportState = nil;
+    [super deallocateRenderResources];
+}
+
+- (AUInternalRenderBlock)internalRenderBlock {
+    AgarState *st = _state;
+    return ^AUAudioUnitStatus(AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, AVAudioFrameCount frames,
+                              NSInteger bus, AudioBufferList *output, const AURenderEvent *events, AURenderPullInputBlock pull) {
+        (void)bus; (void)pull;
+        // No sound of its own.
+        for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
+            AudioBuffer *b = &output->mBuffers[i];
+            if (!b->mData && frames <= st->scratchFrames) {
+                b->mData = st->scratch;
+                b->mDataByteSize = frames * sizeof(float);
+            }
+            if (b->mData) memset(b->mData, 0, b->mDataByteSize);
+        }
+        *flags |= kAudioUnitRenderAction_OutputIsSilence;
+
+        uint64_t at = mach_absolute_time();
+        if (st->lastBlockAt) {
+            uint32_t us = (uint32_t)(AudioConvertHostTimeToNanos(at - st->lastBlockAt) / 1000);
+            if (us > atomic_load(&st->longestGapUs)) atomic_store(&st->longestGapUs, us);
+        }
+        st->lastBlockAt = at;
+
+        HostOut out = {st, (AUEventSampleTime)timestamp->mSampleTime};
+        for (const AURenderEvent *e = events; e; e = e->head.next) {
+            AUEventSampleTime late = e->head.eventSampleTime - out.now;
+            uint32_t frame = late < 0 ? 0 : late >= frames ? frames - 1 : (uint32_t)late;
+            if (e->head.eventType == AURenderEventMIDI) {
+                FromHost(st, e->MIDI.data, e->MIDI.length, frame, &out);
+            } else if (e->head.eventType == AURenderEventMIDIEventList) {
+                const MIDIEventPacket *p = &e->MIDIEventsList.eventList.packet[0];
+                for (UInt32 i = 0; i < e->MIDIEventsList.eventList.numPackets; i++, p = MIDIEventPacketNext(p))
+                    for (UInt32 w = 0; w < p->wordCount; w++) {
+                        UInt32 word = p->words[w];
+                        if (word >> 28 != 2) continue;  // MIDI 1.0 channel messages
+                        const uint8_t b[3] = {(uint8_t)(word >> 16), (uint8_t)(word >> 8 & 0x7F), (uint8_t)(word & 0x7F)};
+                        FromHost(st, b, 3, frame, &out);
+                    }
+            }
+        }
+
+        double tempo = 120, beat = 0;
+        BOOL playing = NO;
+        if (st->musicalContext) st->musicalContext(&tempo, NULL, NULL, &beat, NULL, NULL);
+        if (st->transportState) {
+            AUHostTransportStateFlags transport = 0;
+            if (st->transportState(&transport, NULL, NULL, NULL)) playing = (transport & AUHostTransportStateMoving) != 0;
+        }
+        agar_render(&st->core, frames, st->sampleRate, tempo, beat, playing, EmitToHost, &out);
+        return noErr;
+    };
+}
+
+@end

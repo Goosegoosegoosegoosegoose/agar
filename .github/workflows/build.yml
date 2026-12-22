@@ -1,0 +1,54 @@
+# Tests the core and the grid script, tries the plugin in the iPad simulator, builds Agar.ipa on one of GitHub's Macs
+# and, on main, publishes it with the list AltStore reads (apps.json).
+name: Build
+on:
+  push: { branches: ['**'] }
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: gcc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined core/agar.c tests/test_core.c -lm -o /tmp/test_core && /tmp/test_core
+      - run: pip install --break-system-packages lupa && python3 tests/test_link.py
+  ipad:
+    needs: core
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Build for the iPad
+        run: |
+          set -o pipefail
+          xcodebuild -project Agar.xcodeproj -scheme Agar -configuration Release -sdk iphoneos -derivedDataPath build/device \
+            MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build | tee build-device.log | grep -E "error|warning: |BUILD" || { tail -40 build-device.log; exit 1; }
+      - name: Pack Agar.ipa
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Agar.app dist/Payload/
+          ls dist/Payload/Agar.app dist/Payload/Agar.app/PlugIns/AgarPlugin.appex
+          plutil -p dist/Payload/Agar.app/PlugIns/AgarPlugin.appex/Info.plist
+          (cd dist && zip -qry Agar.ipa Payload && rm -r Payload)
+          cp grid/agar.lua dist/
+          python3 tools/make_source.py "$VERSION" "${{ github.run_number }}" "${{ github.repository }}" dist
+      - uses: actions/upload-artifact@v4
+        with: { name: Agar, path: dist }
+      - name: Try the plugin in the iPad simulator
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad' in x['name']][-1])")
+          xcodebuild -project Agar.xcodeproj -scheme Agar -destination "id=$ID" -derivedDataPath build/sim test | tee build-sim.log | grep -E "error|Test Case|TEST|BUILD" || { tail -60 build-sim.log; exit 1; }
+      - name: Publish for AltStore
+        if: github.ref == 'refs/heads/main'
+        run: gh release create "v$VERSION" dist/Agar.ipa dist/apps.json dist/agar.lua app/icon.png --latest --title "Agar $VERSION" --notes "Install or update it from AltStore. See the README."
