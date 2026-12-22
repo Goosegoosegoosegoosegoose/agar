@@ -64,7 +64,7 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v);
 enum {
     AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
     AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_ACCENT, AP_GROOVE, AP_TIMING, AP_DELAY, AP_PITCH,
-    AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_GROOVE_LENGTH, AP_TIMING_SPREAD, AP_TAIL,
+    AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_GROOVE_LENGTH, AP_TIMING_SPREAD, AP_TAIL, AP_ORDER,
     AP_COUNT
 };
 enum { AGAR_PLAIN, AGAR_TWO_SIDED, AGAR_CHOICE };
@@ -80,14 +80,16 @@ typedef struct {
 } agar_param;
 extern const agar_param AGAR_PARAMS[AP_COUNT];
 
-enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VALUES, AL_NOTES = AL_VALUES };
+// What one step can have for itself.
+enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_ACCENT, AL_TIMING, AL_VALUES, AL_NOTES = AL_VALUES };
+#define AGAR_ENDLESS 49  // repeats without end
 
 typedef struct {
     int16_t v[AP_COUNT];
     uint16_t user_scale;     // 12 bits, counted from the root
     uint16_t more_channels;  // bit 0 = channel 1. AP_CHANNEL always plays as well
     uint8_t notes[AGAR_POOL], note_count, harmony_at, mute;
-    int8_t hand[AGAR_STEPS];  // before rotation: 1 placed by hand, -1 a generated hit taken out, 0 untouched
+    int8_t hand[AGAR_STEPS];  // before rotation: 1 placed by hand, -1 a generated hit taken out (Pulses no longer counts it), 0 untouched
     uint16_t locked[AGAR_STEPS];  // which AL_* are set for this step alone
     int16_t lock[AGAR_STEPS][AL_VALUES];
     uint8_t lock_notes[AGAR_STEPS][AGAR_POOL], lock_note_count[AGAR_STEPS];
@@ -96,12 +98,16 @@ typedef struct {
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
 
 enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS };
-enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL };
-enum { LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_ROOTS, LIGHTS_USUAL, LIGHTS_COUNT };  // in the order you practice them
+enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
+enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM };
+enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_ROOTS, LIGHTS_USUAL, LIGHTS_COUNT };  // in the order you practice them
 
 typedef struct {
     agar_pattern p;
     int view, par, cur, step, window, latch, octave, chord;  // step -1 = the whole track
+    uint64_t more_steps;                                     // chosen together with step
+    uint16_t more_tracks;                                    // chosen together with cur
+    int copy, copy_track, copy_what;                         // COPY_*, and the step or parameter
     int keys_octave;                                         // the Keys page, 0 = like a LinnStrument
     int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
     uint16_t staged;                                         // mutes that wait for the Mute key
@@ -115,6 +121,7 @@ void agar_song_reset(agar_song *s);
 int agar_get(const agar_track *t, int param, int step);  // step -1 = the track's own value
 void agar_set(agar_track *t, int param, int step, int value);
 bool agar_hit(const agar_track *t, int step);
+int agar_home(const agar_track *t);  // the root nearest to middle C
 int agar_pool(const agar_track *t, int step, int out[AGAR_POOL]);  // the notes, transposed and in the scale
 void agar_set_pool(agar_track *t, int step, const int *heard, int count);
 uint16_t agar_scale(const agar_track *t);              // pitch classes, bit 0 = C
@@ -141,6 +148,7 @@ typedef struct {
     agar_degree note[12];
     char title[32], about[96], chords[128];
     int8_t finger[AGAR_KEYS];  // the hand position on the Keys page: -1 not in it, 1-4 the finger, 0 in it without one
+    int8_t order[AGAR_KEYS];   // and which note of the scale that is, counted from 0
 } agar_lesson;
 void agar_teach(const agar_song *s, agar_lesson *out);  // the chosen track's scale
 const agar_degree *agar_find_degree(const agar_lesson *l, int pc);  // NULL if it isn't in the scale
@@ -155,12 +163,13 @@ void agar_spelled(const agar_lesson *l, int note, char out[8]);
 #define AGAR_UNDO 50
 
 typedef struct { uint8_t channel, note, track; double on, off; } agar_voice;
-typedef struct {  // a pulse that still has repeats to play
-    bool active, mono;
-    uint8_t track, count, first, notes[AGAR_POOL];
-    int velocity, ramp, chance, done, repeats;
+typedef struct {  // a pulse and the repeats it still has to play
+    bool active;
+    uint8_t track, step;
+    int done;               // repeats so far
     int64_t at;             // where in the track's chance sequence it started
-    double next, gap, pace, sustain;
+    double start;           // its place in the song, in 16ths: Phrase and Groove go by it
+    double began, next, gap;
 } agar_echo;
 
 typedef struct {
@@ -199,6 +208,8 @@ typedef struct {
     int16_t voice_at[16][128];
     agar_echo echoes[AGAR_ECHOES];
     float chance[AGAR_TRACKS][16];
+    uint32_t walk[AGAR_TRACKS];              // how many times a track has played: Style goes by it
+    bool panic;                              // end every note there is
     uint32_t rng;
     double down_at[AGAR_KEYS];
     uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];

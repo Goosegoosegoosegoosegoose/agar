@@ -25,7 +25,7 @@ static void seconds(double s) { for (uint64_t end = now_ + (uint64_t)(s * sr); n
 static int unbalanced(void) {
     static int on[16][128]; memset(on, 0, sizeof on); int bad = 0;
     for (int i = 0; i < n_got; i++) {
-        if (got[i].cable) continue;
+        if (got[i].cable || (got[i].b[0] & 0xF0) == 0xB0) continue;
         int *q = &on[got[i].b[0] & 15][got[i].b[1]];
         if ((got[i].b[0] & 0xF0) == 0x90) { if ((*q)++) bad++; } else if (--*q < 0) bad++;
     }
@@ -60,6 +60,22 @@ static void rhythm(void) {
     }
 }
 
+// Pulses says how many generated hits there are, also after some were taken out. The others don't move.
+static void taking_out(void) {
+    for (int n = 3; n <= 40; n += 7) for (int p = 1; p <= n; p++) for (int r = 0; r < n; r += 3) {
+        reset(); solo(n, p); T(0).v[AP_ROTATE] = (int16_t)r; bool was[64]; for (int i = 0; i < n; i++) was[i] = agar_hit(&T(0), i);
+        int left = p; for (int i = 0; i < n; i += 2) if (was[i]) { tap(i); left--; CHECK(T(0).v[AP_PULSES] == left); }
+        for (int i = 0; i < n; i++) CHECK(agar_hit(&T(0), i) == (was[i] && i % 2));
+        for (int i = 0; i < n; i += 2) if (was[i]) tap(i);
+        for (int i = 0; i < n; i++) CHECK(agar_hit(&T(0), i) == was[i]);
+        CHECK(T(0).v[AP_PULSES] == p); for (int i = 0; i < 64; i++) CHECK(!T(0).hand[i]);
+    }
+    reset(); solo(16, 7); tap(0); CHECK(T(0).v[AP_PULSES] == 6 && !agar_hit(&T(0), 0)); tap(PAR + 1); tap(PAR + 1); tap(VAL + 6); CHECK(T(0).v[AP_PULSES] == 7 && agar_hit(&T(0), 0));  // turned up again: back
+    tap(0); tap(PAR); tap(PAR); tap(VAL + 2); CHECK(T(0).v[AP_STEPS] == 12 && T(0).v[AP_PULSES] == 6 && agar_hit(&T(0), 0));  // other Steps too
+    // more Pulses than Steps, from a longer track
+    reset(); solo(16, 16); T(0).v[AP_STEPS] = 8; tap(3); CHECK(T(0).v[AP_PULSES] == 7); int k = 0; for (int i = 0; i < 8; i++) k += agar_hit(&T(0), i); CHECK(k == 7);
+}
+
 static void timing(void) {
     int sizes[] = {64, 256, 441, 1024, 4096}; double tempos[] = {60, 119.97, 174, 280};
     for (int si = 0; si < 5; si++) for (int ti = 0; ti < 4; ti++) for (int h = 0; h < 2; h++) for (int d = 0; d < 12; d++) {
@@ -75,7 +91,7 @@ static void timing(void) {
         CHECK(!unbalanced());
     }
     // 5 steps against 4 beats, starting over every bar; then endless
-    reset(); solo(5, 1); host = true; seconds(4); int n = ons(0, at, NULL, NULL);
+    reset(); solo(5, 1); T(0).v[AP_LENGTH] = 0; host = true; seconds(4); int n = ons(0, at, NULL, NULL);
     CHECK(n == 8); for (int i = 0; i < 8; i++) CHECK(llabs((long long)at[i] - (long long)((i / 4) * 96000 + i % 4 * 5 * 6000)) <= 1);
     reset(); solo(5, 1); T(0).v[AP_LENGTH] = 8; host = true; seconds(4); n = ons(0, at, NULL, NULL);
     CHECK(n == 7); for (int i = 0; i < n; i++) CHECK(llabs((long long)at[i] - i * 30000LL) <= 1);
@@ -83,8 +99,20 @@ static void timing(void) {
     for (int tim = -7; tim <= 8; tim++) for (int del = -7; del <= 8; del += 3) for (int sp = 0; sp < 3; sp++) {
         reset(); solo(16, 16); T(0).v[AP_TIMING] = (int16_t)tim; T(0).v[AP_DELAY] = (int16_t)del; T(0).v[AP_TIMING_SPREAD] = (int16_t)sp; host = true; seconds(2); n = ons(0, at, NULL, NULL);
         CHECK(n >= 15 && n <= 17);
-        for (int i = 1; i < n && i < 16; i++) CHECK(fabs((double)at[i] - (i + ((i >> sp) & 1) * tim * .04 + del * .05) * 6000) <= 1.01);
+        for (int i = 1; i < n && i < 16; i++) CHECK(fabs((double)at[i] - (i + ((i >> sp) & 1) * tim / 24. + del / 24.) * 6000) <= 1.01);
     }
+    // Delay up to a quarter note either way: nothing piles up at the start, and every step keeps its place
+    for (int d = 0; d < 12; d++) for (int del = -96; del <= 96; del += 8) {
+        reset(); solo(16, 16); T(0).v[AP_DIVISION] = (int16_t)d; T(0).v[AP_DELAY] = (int16_t)del; host = true; seconds(6); n = ons(0, at, NULL, NULL); double len = AGAR_DIVISIONS[d], off = del / 24.;
+        for (int i = 0; i < n; i++) { double x = (double)at[i] / 6000 - off, near = round(x / len) * len; CHECK(at[i] == 0 ? x - near <= len / 2 + 1e-3 : fabs(x - near) * 6000 <= 1.01); if (i) CHECK(at[i] - at[i - 1] >= (uint64_t)(len * 6000 * .49)); }
+        CHECK(n >= (int)((48 - fmax(off, 0)) / len) - 1);
+    }
+    // turned down while it runs: no burst either
+    reset(); solo(16, 16); host = true; seconds(1); T(0).v[AP_DELAY] = -96; seconds(1); n = ons(0, at, NULL, NULL); for (int i = 1; i < n; i++) CHECK(at[i] - at[i - 1] >= 2990); CHECK(n >= 15);
+    // every step can have its own Timing, whichever it is
+    reset(); solo(16, 16); agar_set(&T(0), AP_TIMING, 2, 8); agar_set(&T(0), AP_TIMING, 5, -6); host = true; seconds(1.9); n = ons(0, at, NULL, NULL); for (int i = 0; i < n; i++) CHECK(fabs((double)at[i] - (i + (i == 2) / 3. - (i == 5) * .25) * 6000) <= 1.01);
+    // Steps past 16 are heard without touching Length
+    reset(); solo(64, 0); T(0).hand[40] = 1; host = true; seconds(9); n = ons(0, at, NULL, NULL); CHECK(n == 1 && at[0] == 40 * 6000);
     // the host jumps back, forward and stops
     reset(); solo(16, 16); host = true; seconds(1); beat = 0; seconds(1); beat = 64.1; seconds(1); host = false; seconds(1);
     CHECK(!unbalanced()); n = ons(0, at, NULL, NULL); CHECK(n >= 24 && n <= 25);
@@ -102,11 +130,20 @@ static void repeats(void) {
     reset(); solo(16, 4); T(0).v[AP_REPEATS] = 48; T(0).v[AP_TIME] = 5; host = true; seconds(4); n = ons(0, at, NULL, NULL); CHECK(n == 64);
     for (int i = 1; i < n; i++) CHECK(llabs((long long)(at[i] - at[i - 1]) - 3000) <= 1);
     // tail: repeats of one pulse run on under the next
-    reset(); solo(16, 2); T(0).v[AP_REPEATS] = 12; T(0).v[AP_TIME] = 4; T(0).v[AP_TAIL] = 1; T(0).v[AP_PHRASE] = 1; T(0).v[AP_PHRASE_LENGTH] = 0; T(0).v[AP_RANGE] = 4; host = true; seconds(2);
+    reset(); solo(16, 2); T(0).v[AP_REPEATS] = 12; T(0).v[AP_TIME] = 4; T(0).v[AP_TAIL] = 1; T(0).v[AP_STYLE] = 6; T(0).notes[0] = 57; T(0).notes[1] = 60; T(0).notes[2] = 64; T(0).note_count = 3; host = true; seconds(2);
     n = ons(0, at, NULL, NULL); CHECK(n == 16 + 5);
     // pace: slower to the right, faster to the left
     for (int p = -7; p <= 8; p += 15) { reset(); solo(16, 1); T(0).v[AP_REPEATS] = 4; T(0).v[AP_TIME] = 4; T(0).v[AP_PACE] = (int16_t)p; host = true; seconds(1.9); n = ons(0, at, NULL, NULL); CHECK(n == 5);
         for (int i = 2; i < 5; i++) CHECK(p > 0 ? at[i] - at[i - 1] > at[i - 1] - at[i - 2] : at[i] - at[i - 1] < at[i - 1] - at[i - 2]); }
+    // endless: with Choke it fills every gap to the next pulse, with Tail it goes on until the track stops or Clear is pressed
+    reset(); solo(16, 4); T(0).v[AP_REPEATS] = AGAR_ENDLESS; host = true; seconds(4); n = ons(0, at, NULL, NULL); CHECK(n == 64);
+    reset(); solo(64, 1); T(0).v[AP_REPEATS] = AGAR_ENDLESS; T(0).v[AP_TIME] = 4; T(0).v[AP_TAIL] = 1; host = true; seconds(7.9); n = ons(0, at, NULL, NULL); CHECK(n == 64); T(0).v[AP_PULSES] = 0; hold(PAR + 4); n_got = 0; seconds(1); CHECK(ons(0, 0, 0, 0) >= 7);
+    tap(CTL + 5); n_got = 0; seconds(1); CHECK(!ons(0, 0, 0, 0) && strstr(c->song.detail, "have stopped")); tap(CTL + 5);
+    reset(); solo(16, 16); T(0).v[AP_REPEATS] = AGAR_ENDLESS; T(0).v[AP_TAIL] = 1; host = true; seconds(20); int alive = 0; for (int i = 0; i < AGAR_ECHOES; i++) alive += c->echoes[i].active; CHECK(alive <= 9); host = false; block(64); CHECK(!unbalanced());
+    // turned down while repeats run: they stop
+    reset(); solo(64, 1); T(0).v[AP_REPEATS] = 48; T(0).v[AP_TIME] = 4; host = true; seconds(1); T(0).v[AP_REPEATS] = 0; seconds(.2); n_got = 0; seconds(1); CHECK(!ons(0, 0, 0, 0));
+    // a note is as long as Sustain says, counted in steps, repeats too
+    reset(); solo(16, 1); T(0).v[AP_REPEATS] = 2; T(0).v[AP_TIME] = 2; T(0).v[AP_SUSTAIN] = 200; host = true; seconds(1.9); CHECK(n_got >= 4); for (int i = 0; i + 1 < n_got; i += 2) CHECK(got[i].b[0] == 0x90 && got[i + 1].b[0] == 0x80 && llabs((long long)(got[i + 1].at - got[i].at) - 12000) <= 2);
     // probability: nothing at the far ends, repeats survive on the left side
     reset(); solo(16, 16); T(0).v[AP_PROBABILITY] = 8; host = true; seconds(8); CHECK(ons(0, 0, 0, 0) == 0);
     reset(); solo(16, 16); T(0).v[AP_PROBABILITY] = -7; host = true; seconds(8); CHECK(ons(0, 0, 0, 0) == 0);
@@ -131,14 +168,44 @@ static void pitches(void) {
         for (int i = 0; i < n; i++) { CHECK(s >> note[i] % 12 & 1); if (note[i] < low) low = note[i]; if (note[i] > high) high = note[i]; }
         CHECK(high - low >= 12); host = false; block(64); CHECK(!unbalanced());
     }
-    // mono fixed walks through the notes; poly plays them together
-    reset(); host = true; seconds(2); int n = ons(0, at, note, NULL); CHECK(n == 7); for (int i = 0; i < 7; i++) CHECK(note[i] == (int[]){57, 60, 64}[i % 3]);
+    // mono fixed walks through the notes, on through the bars; poly plays them together
+    reset(); host = true; seconds(6); int n = ons(0, at, note, NULL); CHECK(n == 21); for (int i = 0; i < n; i++) CHECK(note[i] == (int[]){57, 60, 64}[i % 3]);
     reset(); T(0).v[AP_STYLE] = 0; host = true; seconds(2); CHECK(ons(0, at, note, NULL) == 21);
     // sustain 100%: over just before the next step
     reset(); solo(16, 16); host = true; seconds(2);
     for (int i = 1; i < n_got; i++) CHECK((got[i].b[0] >> 4) == (i % 2 ? 8 : 9));
     // extra channels
     reset(); solo(16, 4); T(0).more_channels = 1 << 4; host = true; seconds(2); CHECK(ons(0, 0, 0, 0) == 4 && ons(4, 0, 0, 0) == 4);
+}
+
+// Style, note by note. A C E with Voicing +3 has six rungs: A3 C4 E4 A4 C5 E5.
+static void styles(void) {
+    static const struct { int style, voicing, down, repeats, tail; const char *want; } CASES[] = {
+        {5, 0, 0, 0, 0, "57 60 64 57 60 64 57 60"}, {5, 1, 0, 0, 0, "60 64 69 60 64 69 60 64"}, {5, -1, 0, 0, 0, "52 57 60 52 57 60 52 57"}, {5, 0, 1, 0, 0, "64 60 57 64 60 57 64 60"},
+        {6, 3, 0, 0, 0, "57 60 64 69 72 76 57 60"}, {6, 3, 1, 0, 0, "76 72 69 64 60 57 76 72"}, {6, -2, 0, 0, 0, "48 52 57 60 64 48 52 57"}, {6, -2, 1, 0, 0, "64 60 57 52 48 64 60 57"},
+        {7, 3, 0, 0, 0, "57 64 60 69 64 72 69 76"}, {7, 0, 0, 0, 0, "57 64 60 57 64 60 57 64"}, {8, 1, 0, 0, 0, "57 60 64 69 64 60 57 60"}, {9, 2, 0, 0, 0, "57 64 60 69 64 72 64 69"},
+        {0, 0, 0, 0, 0, "57,60,64 57,60,64 57,60,64"}, {0, 2, 0, 0, 0, "64,69,72 64,69,72 64,69,72"}, {0, -1, 0, 0, 0, "52,57,60 52,57,60"},
+        {1, 2, 0, 0, 0, "57,60,64 60,64,69 64,69,72 57,60,64"}, {1, 2, 1, 0, 0, "64,69,72 60,64,69 57,60,64 64,69,72"}, {1, -1, 1, 0, 0, "57,60,64 52,57,60 57,60,64"}, {1, -1, 0, 0, 0, "52,57,60 57,60,64 52,57,60"},
+        {2, 3, 0, 0, 0, "57,60,64 64,69,72 60,64,69 69,72,76 57,60,64"}, {3, 2, 0, 0, 0, "57,60,64 60,64,69 64,69,72 60,64,69 57,60,64"}, {4, 2, 0, 0, 0, "57,60,64 64,69,72 60,64,69 64,69,72 57,60,64 60,64,69 57,60,64"},
+        {6, 0, 0, 1, 0, "57 60 64 57 60 64 57 60"},   // Choke: pulses and repeats walk together
+        {6, 0, 0, 1, 1, "57 60 57 60 57 60 57 60"},   // Tail: every pulse starts it over
+        {1, 1, 0, 1, 1, "57,60,64 60,64,69 57,60,64 60,64,69"}};
+    for (size_t i = 0; i < sizeof CASES / sizeof *CASES; i++) {
+        reset(); solo(16, 8); T(0).v[AP_STYLE] = (int16_t)CASES[i].style; T(0).v[AP_VOICING] = (int16_t)CASES[i].voicing; T(0).v[AP_ORDER] = (int16_t)CASES[i].down; T(0).v[AP_REPEATS] = (int16_t)CASES[i].repeats; T(0).v[AP_TAIL] = (int16_t)CASES[i].tail; T(0).v[AP_TIME] = 4;
+        T(0).notes[0] = 57; T(0).notes[1] = 60; T(0).notes[2] = 64; T(0).note_count = 3; host = true; seconds(4); int n = ons(0, at, note, NULL); char h[2000] = "";
+        for (int k = 0; k < n; k++) { int first = k; while (k + 1 < n && at[k + 1] == at[k]) k++; for (int a = first; a <= k; a++) for (int b = a + 1; b <= k; b++) if (note[b] < note[a]) { int q = note[a]; note[a] = note[b]; note[b] = q; } for (int a = first; a <= k; a++) sprintf(h + strlen(h), "%s%d", a > first ? "," : first ? " " : "", note[a]); }
+        if (strncmp(h, CASES[i].want, strlen(CASES[i].want))) { printf("style %d voicing %d down %d: want %s\n got %.90s\n", CASES[i].style, CASES[i].voicing, CASES[i].down, CASES[i].want, h); exit(1); }
+    }
+    // a rung is never played twice in a row where notes double at the octave
+    reset(); solo(16, 16); T(0).v[AP_STYLE] = 6; T(0).v[AP_VOICING] = 4; T(0).notes[0] = 57; T(0).notes[1] = 69; T(0).notes[2] = 76; T(0).note_count = 3; host = true; seconds(4); int n = ons(0, at, note, NULL); for (int i = 1; i < n; i++) CHECK(note[i] != note[i - 1]);
+    // Range below 0 turns the phrase upside down, Accent the groove; repeats follow both as time goes on
+    int up[200], n2; reset(); solo(16, 16); T(0).v[AP_PHRASE_LENGTH] = 0; T(0).v[AP_RANGE] = 5; T(0).v[AP_ACCENT] = 6; T(0).v[AP_GROOVE_LENGTH] = 0; T(0).v[AP_GROOVE] = 6; host = true; seconds(4); n = ons(0, at, note, vel); memcpy(up, note, sizeof up); int loud[200]; memcpy(loud, vel, sizeof loud);
+    reset(); solo(16, 16); T(0).v[AP_PHRASE_LENGTH] = 0; T(0).v[AP_RANGE] = -5; T(0).v[AP_ACCENT] = -6; T(0).v[AP_GROOVE_LENGTH] = 0; T(0).v[AP_GROOVE] = 6; host = true; seconds(4); n2 = ons(0, at, note, vel); CHECK(n == n2 && n >= 31);
+    uint16_t in = agar_scale(&T(0)); for (int i = 0; i < n; i++) { int a = 0, b = 0; while (agar_shift(57, a, in) < up[i]) a++; while (agar_shift(57, a, in) > up[i]) a--; while (agar_shift(57, b, in) < note[i]) b++; while (agar_shift(57, b, in) > note[i]) b--; CHECK(a == -b && loud[i] - 95 == 95 - vel[i]); }
+    reset(); solo(16, 1); T(0).v[AP_REPEATS] = 15; T(0).v[AP_TIME] = 4; T(0).v[AP_PHRASE_LENGTH] = 0; T(0).v[AP_RANGE] = 5; host = true; seconds(4); n = ons(0, at, note, NULL); for (int i = 0; i < n; i++) CHECK(note[i] == up[i]);
+    // a step with its own of everything
+    reset(); solo(16, 16); T(0).notes[0] = 57; T(0).notes[1] = 60; T(0).note_count = 2; agar_set(&T(0), AP_VOICING, 3, 2); agar_set(&T(0), AP_STYLE, 4, 5); agar_set(&T(0), AP_RANGE, 5, 7); T(0).v[AP_PHRASE] = 7; agar_set(&T(0), AP_ACCENT, 6, 8); T(0).v[AP_GROOVE] = 7; host = true; seconds(1.9); n = ons(0, at, note, vel);
+    int k = 0; for (int st = 0; st < 15; st++) { int count = 0, low = 127; for (; k < n && at[k] == (uint64_t)st * 6000; k++) { count++; if (note[k] < low) low = note[k]; CHECK(vel[k] == (st == 6 ? (6 % 4 < 2 ? 63 : 127) : 95) || st == 6); } CHECK(count == (st == 4 ? 1 : 2)); if (st == 3) CHECK(low == 69); if (st == 5) CHECK(low == 45 || low == 69); if (st == 2) CHECK(low == 57); }
 }
 
 static void keys(void) {
@@ -149,7 +216,7 @@ static void keys(void) {
     tap(PAR + 3); CHECK(c->song.par == 12);  // Cycles: later
     // steps by hand: sticky when placed, back again when taken out
     tap(1); CHECK(agar_hit(&T(0), 1)); tap(0); CHECK(!agar_hit(&T(0), 0));
-    tap(PAR + 1); tap(PAR + 1); tap(VAL + 4); CHECK(T(0).v[AP_PULSES] == 5 && agar_hit(&T(0), 1) && agar_hit(&T(0), 0)); tap(1); CHECK(!T(0).hand[1]);
+    tap(PAR + 1); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 3); tap(VAL + 4); CHECK(T(0).v[AP_PULSES] == 5 && agar_hit(&T(0), 1) && agar_hit(&T(0), 0)); tap(1); CHECK(!T(0).hand[1]);
     tap(20); CHECK(c->song.view == AV_STEPS);  // past the end: nothing
     // two steps at once
     key(2, 1); key(3, 1); key(2, 0); key(3, 0); CHECK(agar_hit(&T(0), 2) && agar_hit(&T(0), 3) != 0);
@@ -168,8 +235,13 @@ static void keys(void) {
     // second functions: switched on, or held
     tap(PAR + 8); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_PROBABILITY] == -7); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_VELOCITY] == 7);
     key(CTL + 6, 1); tap(VAL + 15); key(CTL + 6, 0); CHECK(T(0).v[AP_PROBABILITY] == 8 && c->song.latch == LATCH_NONE);
-    // compare tracks: every key gives its own level
-    reset(); for (int p = 0; p < 16; p++) { if (p == 3 || p == 15) continue; tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p); for (int half = 5; half < 16; half += 8) for (int r = 0; r < 4; r++) { tap(r * 16 + half); agar_cell v[128]; agar_song s; agar_read(c, &s); agar_view(c, &s, v); if (half > 8 && !v[48 + half].color) continue; if (p > 1) for (int q = 0; q < 4; q++) CHECK((v[q * 16 + half].color % 8 > 1) == (q >= r)); } }
+    // compare tracks: every key gives its own level. For names instead of amounts: the upper half goes one further, the lower half one back
+    static const int8_t BOTH[16][2] = {{AP_STEPS, -1}, {AP_PULSES, AP_ROTATE}, {AP_DIVISION, -1}, {-1, -1}, {AP_REPEATS, AP_RAMP}, {AP_TIME, AP_PACE}, {AP_VOICING, AP_STYLE}, {AP_RANGE, AP_PHRASE}, {AP_VELOCITY, AP_PROBABILITY}, {AP_SUSTAIN, -1}, {AP_ACCENT, AP_GROOVE}, {AP_TIMING, AP_DELAY}, {AP_PITCH, -1}, {AP_SCALE, AP_ROOT}, {AP_CHANNEL, -1}, {-1, -1}};
+    reset(); for (int p = 0; p < 16; p++) { if (p == 3 || p == 15) continue; tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p);
+        for (int half = 0; half < 2; half++) for (int r = 0; r < 4; r++) { int par = BOTH[p][half], k = r * 16 + half * 8 + 5; agar_song s; agar_cell v[128]; int was = par < 0 ? 0 : T(5).v[par]; tap(k); agar_read(c, &s); agar_view(c, &s, v);
+            if (par < 0) { CHECK(!v[k].color); continue; }
+            if (AGAR_PARAMS[par].kind == AGAR_CHOICE || par == AP_CHANNEL) { int want = was + (r < 2 ? 1 : -1); if (want > AGAR_PARAMS[par].hi || want < AGAR_PARAMS[par].lo) want = was; CHECK(T(5).v[par] == want); }
+            else if (p > 1) for (int q = 0; q < 4; q++) CHECK((v[q * 16 + half * 8 + 5].color % 8 > 1) == (q >= r)); } }
     CHECK(T(5).v[AP_VELOCITY] != 95 && T(0).v[AP_VELOCITY] == 95);
     // mutes land together
     reset(); tap(CTL + 4); tap(TRK + 1); tap(TRK + 2); CHECK(!T(1).mute && c->song.staged == 6); tap(CTL + 4); CHECK(T(1).mute && T(2).mute && !c->song.staged && c->song.latch == LATCH_NONE);
@@ -269,6 +341,8 @@ static void theory(void) {
     // the fingerings in the manual
     static const char *const HANDS[] = {"1 2 24 124 134", "2 2 134 134 13", "3 2 14 13 13", "8 2 24 14 14", "9 2 14 123 13", "11 2 24 124 124", "16 2 24 124 134"};
     s->place = 0; for (size_t i = 0; i < sizeof HANDS / sizeof *HANDS; i++) { int sc, root, at; sscanf(HANDS[i], "%d %d%n", &sc, &root, &at); t->v[AP_SCALE] = (int16_t)sc; t->v[AP_ROOT] = (int16_t)root; agar_teach(s, &l); char h[32] = ""; for (int r = 5; r >= 0; r--) { int any = 0; for (int x = 0; x < 16; x++) if (l.finger[r * 16 + x] > 0) { if (!any++) strcat(h, " "); char f[2] = {(char)('0' + l.finger[r * 16 + x]), 0}; strcat(h, f); } } if (strcmp(h, HANDS[i] + at)) { printf("hand: %s got%s\n", HANDS[i], h); exit(1); } }
+    // the first five notes, as eNovativePiano and every other method has them: W W H W and W H W W
+    for (int minor = 0; minor < 2; minor++) { t->v[AP_SCALE] = (int16_t)(1 + minor); t->v[AP_ROOT] = 7; agar_teach(s, &l); int up = 0; for (int i = 0; i < 5; i++) { CHECK(l.note[i].up == up); up += l.note[i].step; int keys_ = 0; for (int k = 0; k < 96; k++) if (l.order[k] == i) { keys_++; CHECK((30 + 5 * (7 - k / 16) + k % 16) % 12 == (7 + l.note[i].up) % 12); } CHECK(keys_ == 1); } CHECK(l.note[minor ? 1 : 2].step == 1 && up == 9 - minor); }
     // the user's own scale, and its odd ends
     t->v[AP_SCALE] = 7; for (int m = 1; m < 4096; m += 7) { t->user_scale = (uint16_t)m; t->v[AP_ROOT] = (int16_t)(m % 12); agar_teach(s, &l); unsigned notes = 0; for (int k = 0; k < l.count; k++) notes |= 1u << l.note[k].pc; CHECK(notes == agar_scale(t)); }
     free(s);
@@ -291,16 +365,16 @@ static void fingers(void) {
     // what one key says, in a key with sharps
     T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !strcmp(c->song.detail, "C stays red as your landmark")); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
     // the four layouts, for every scale and root: one key steps through them, and every light means what it says
-    CHECK(c->song.lights == LIGHTS_USUAL); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_USUAL);
+    CHECK(c->song.lights == LIGHTS_USUAL); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_USUAL);
     for (int li = 0; li < LIGHTS_COUNT; li++) for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) {
         agar_do(&c->from_screen, AGAR_DO_LIGHTS, li); agar_do(&c->from_screen, AGAR_DO_SCALE, sc); agar_do(&c->from_screen, AGAR_DO_ROOT, root); if (root % 5 == 4) agar_do(&c->from_screen, AGAR_DO_MOVE, 0); block(64); look(); agar_lesson l; agar_teach(&c->song, &l); uint16_t in = agar_scale(&T(0)); int shown = 0;
         CHECK(c->song.lights == li && T(0).v[AP_SCALE] == sc && T(0).v[AP_ROOT] == root);
         for (int k = 0; k < 96; k++) { int pc = (30 + (7 - k / 16) * 5 + k % 16) % 12, hue = seen[k].color / 8, natural = 0xAB5 >> pc & 1; bool on = seen[k].color, member = in >> pc & 1;
             if (!pc) { CHECK(on && hue == 1); continue; }  // C: always, and always red
             if (li == LIGHTS_USUAL) { CHECK(on == natural && (!on || hue == 11)); continue; }
-            bool want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_POSITION && l.finger[k] >= 0)); CHECK(on == want); if (on) CHECK(hue == (pc == root ? 3 : natural ? 11 : 6)); shown += on && li == LIGHTS_POSITION;
-            CHECK(!!seen[k].under[0] == member && (seen[k].finger > 0) == (li < LIGHTS_ROOTS && l.finger[k] > 0)); }
-        CHECK(li != LIGHTS_POSITION || shown >= 1);
+            bool five = l.order[k] >= 0 && l.order[k] < 5, want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_POSITION && l.finger[k] >= 0) || (li == LIGHTS_FIVE && five)); CHECK(on == want); if (on) CHECK(hue == (pc == root ? 3 : natural ? 11 : 6)); shown += on && li <= LIGHTS_POSITION;
+            CHECK(!!seen[k].under[0] == member && (seen[k].finger > 0) == (li < LIGHTS_ROOTS && l.finger[k] > 0 && (li != LIGHTS_FIVE || five))); }
+        CHECK(li > LIGHTS_POSITION || shown >= 1);
     }
     while (c->song.undos) tap(CTL + 9); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9; c->song.lights = LIGHTS_USUAL; c->song.place = 0; seconds(1); n_got = 0;
     // the track row stays: it picks the synth, also while a key is down, and its mutes work
@@ -377,7 +451,7 @@ static void mashing(void) {
 
 int main(void) {
     c = malloc(sizeof *c);
-    rhythm(); timing(); repeats(); pitches(); theory(); keys(); all_tracks(); fingers(); silence(); mashing();
+    rhythm(); taking_out(); timing(); repeats(); pitches(); styles(); theory(); keys(); all_tracks(); fingers(); silence(); mashing();
     // lights: the first picture is all 128 keys, then only changes; an unchanged picture sends nothing
     reset(); agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); sent = 0;
     CHECK(agar_lights(c, v, count_send, NULL) == 128 && sent == 129); sent = 0; CHECK(agar_lights(c, v, count_send, NULL) == 0 && sent == 0);

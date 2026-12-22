@@ -398,7 +398,7 @@ static const int kScales[AGAR_SCALES] = {1, 2, 3, 8, 9, 10, 16, 11, 12, 13, 14, 
     _side.axis = UILayoutConstraintAxisVertical;
     _side.spacing = 4;
     _steps = [AgarSteps new];
-    _layouts = [[UISegmentedControl alloc] initWithItems:@[ @"One position", @"Full scale", @"C and root", @"Usual layout" ]];
+    _layouts = [[UISegmentedControl alloc] initWithItems:@[ @"Five notes", @"One position", @"Full scale", @"C and root", @"Usual layout" ]];
     [_layouts addTarget:self action:@selector(pickLayout) forControlEvents:UIControlEventValueChanged];
     UIButton *move = [UIButton buttonWithType:UIButtonTypeSystem];
     [move setTitle:@"Move the hand" forState:UIControlStateNormal];

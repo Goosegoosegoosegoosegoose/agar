@@ -19,6 +19,7 @@ static const char *const SCALE_NAMES[AGAR_SCALES] = {"Chrom", "Major", "Minor", 
 static const char *const BAR_NAMES[] = {"1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
 static const char *const SPREAD_NAMES[] = {"x1", "x2", "x4"};
 static const char *const TAIL_NAMES[] = {"Choke", "Tail"};
+static const char *const ORDER_NAMES[] = {"Up", "Down"};
 // Half steps above the root, one bit each. core/theory.c names the same notes; the tests compare the two.
 static const uint16_t SCALES[AGAR_SCALES] = {0xFFF, 0xAB5, 0x5AD, 0x4A9, 0x18D, 0x463, 0x891, 0, 0x295, 0x4E9, 0x9AD, 0x6AD, 0x5AB, 0xAD5, 0x6B5, 0x56B, 0xAAD, 0x555, 0xB6D};
 #define USER_SCALE 7
@@ -28,6 +29,7 @@ static const uint16_t SCALES[AGAR_SCALES] = {0xFFF, 0xAB5, 0x5AD, 0x4A9, 0x18D, 
 #define AROUND0 {-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8}
 #define PLAIN(id, name, lo, hi, normal, lock, unit, ...) {id, name, AGAR_PLAIN, lo, hi, normal, lock, 16, __VA_ARGS__, NULL, unit}
 #define AROUND(id, name, lock) {id, name, AGAR_TWO_SIDED, -7, 8, 0, lock, 16, AROUND0, NULL, ""}
+#define FAR(id, name, most, lock, ...) {id, name, AGAR_TWO_SIDED, -(most), most, 0, lock, 16, __VA_ARGS__, NULL, ""}
 #define COUNT(names) (int)(sizeof names / sizeof *names)
 #define CHOICE(id, name, names, normal, lock) {id, name, AGAR_CHOICE, 0, COUNT(names) - 1, normal, lock, COUNT(names) < 16 ? COUNT(names) : 16, UPTO16, names, ""}
 
@@ -37,31 +39,32 @@ const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_ROTATE] = PLAIN("rotate", "Rotate", 0, 63, 0, -1, "", UPTO16),
     [AP_DIVISION] = CHOICE("division", "Division", DIVISION_NAMES, 4, -1),
     [AP_CYCLES] = PLAIN("cycles", "Cycles", 1, 16, 4, -1, "", ONETO16),
-    [AP_REPEATS] = PLAIN("repeats", "Repeats", 0, 48, 0, AL_REPEATS, "", {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 40, 48}),
+    [AP_REPEATS] = PLAIN("repeats", "Repeats", 0, AGAR_ENDLESS, 0, AL_REPEATS, "", {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, AGAR_ENDLESS}),
     [AP_RAMP] = AROUND("ramp", "Ramp", AL_RAMP),
     [AP_TIME] = CHOICE("time", "Time", DIVISION_NAMES, 5, AL_TIME),
     [AP_PACE] = AROUND("pace", "Pace", AL_PACE),
-    [AP_VOICING] = AROUND("voicing", "Voicing", -1),
-    [AP_STYLE] = CHOICE("style", "Style", STYLE_NAMES, 0, -1),
-    [AP_RANGE] = PLAIN("range", "Range", 0, 15, 0, -1, "", UPTO16),
+    [AP_VOICING] = AROUND("voicing", "Voicing", AL_VOICING),
+    [AP_STYLE] = CHOICE("style", "Style", STYLE_NAMES, 0, AL_STYLE),
+    [AP_RANGE] = FAR("range", "Range", 15, AL_RANGE, {-14, -9, -7, -5, -3, -2, -1, 0, 1, 2, 3, 4, 5, 7, 9, 14}),
     [AP_PHRASE] = CHOICE("phrase", "Phrase", PHRASE_NAMES, 4, -1),
     [AP_VELOCITY] = PLAIN("velocity", "Velocity", 1, 127, 95, AL_VELOCITY, "", {7, 15, 23, 31, 39, 47, 55, 63, 71, 79, 87, 95, 103, 111, 119, 127}),
     [AP_PROBABILITY] = AROUND("probability", "Probability", AL_PROBABILITY),
     [AP_SUSTAIN] = PLAIN("sustain", "Sustain", 5, 400, 100, AL_SUSTAIN, "%", {10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200, 250, 300, 400}),
-    [AP_ACCENT] = PLAIN("accent", "Accent", 0, 15, 0, -1, "", UPTO16),
+    [AP_ACCENT] = FAR("accent", "Accent", 15, AL_ACCENT, {-15, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14, 15}),
     [AP_GROOVE] = CHOICE("groove", "Groove", GROOVE_NAMES, 0, -1),
-    [AP_TIMING] = AROUND("timing", "Timing", -1),
-    [AP_DELAY] = AROUND("delay", "Delay", -1),
+    [AP_TIMING] = AROUND("timing", "Timing", AL_TIMING),
+    [AP_DELAY] = FAR("delay", "Delay", 96, -1, {-96, -48, -24, -12, -6, -3, -1, 0, 1, 3, 6, 12, 24, 48, 72, 96}),
     [AP_PITCH] = AROUND("pitch", "Transpose", AL_PITCH),
     [AP_SCALE] = CHOICE("scale", "Scale", SCALE_NAMES, 2, -1),
     [AP_ROOT] = CHOICE("root", "Root", AGAR_NOTE_NAMES, 9, -1),
     [AP_CHANNEL] = PLAIN("channel", "MIDI channel", 1, 16, 1, -1, "", ONETO16),
     [AP_RANDOM] = PLAIN("random", "Random", 0, 15, 2, -1, "", UPTO16),
-    [AP_LENGTH] = CHOICE("length", "Length", LENGTH_NAMES, 0, -1),
+    [AP_LENGTH] = CHOICE("length", "Length", LENGTH_NAMES, 8, -1),
     [AP_PHRASE_LENGTH] = CHOICE("phraselength", "Phrase length", BAR_NAMES, 2, -1),
     [AP_GROOVE_LENGTH] = CHOICE("groovelength", "Groove length", BAR_NAMES, 2, -1),
     [AP_TIMING_SPREAD] = CHOICE("timingspread", "Timing spread", SPREAD_NAMES, 0, -1),
     [AP_TAIL] = CHOICE("tail", "Repeats", TAIL_NAMES, 0, -1),
+    [AP_ORDER] = CHOICE("order", "Notes run", ORDER_NAMES, 0, -1),
 };
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -72,6 +75,14 @@ void agar_format(int param, int value, char *out, size_t size) {
     if (param == AP_PROBABILITY) {
         if (!value) snprintf(out, size, "All play");
         else snprintf(out, size, "%s %d%%", value > 0 ? "All" : "Pls", (int)lround((1 - abs(value) / (value > 0 ? 8. : 7.)) * 100));
+    } else if (param == AP_REPEATS && value == AGAR_ENDLESS) {
+        snprintf(out, size, "Endless");
+    } else if (param == AP_DELAY && value) {  // note values where there is one, else parts of a 1/16
+        static const struct { int is; const char *name; } NAMES[] = {{96, "1/4"}, {72, "3/16"}, {48, "1/8"}, {24, "1/16"}, {12, "1/32"}, {6, "1/64"}};
+        const char *name = NULL;
+        for (int i = 0; i < 6; i++) if (NAMES[i].is == abs(value)) name = NAMES[i].name;
+        if (name) snprintf(out, size, "%c%s", value < 0 ? '-' : '+', name);
+        else snprintf(out, size, "%+d%%", (int)lround(value * 100 / 24.));
     } else if (p->kind == AGAR_CHOICE) {
         snprintf(out, size, "%s", p->choices[clamp(value, 0, p->hi)]);
     } else {
@@ -79,12 +90,14 @@ void agar_format(int param, int value, char *out, size_t size) {
     }
 }
 
+int agar_home(const agar_track *t) { return 60 + mod(t->v[AP_ROOT] + 6, 12) - 6; }
+
 void agar_track_reset(agar_track *t, int index) {
     memset(t, 0, sizeof *t);
     for (int i = 0; i < AP_COUNT; i++) t->v[i] = (int16_t)AGAR_PARAMS[i].normal;
     t->v[AP_CHANNEL] = (int16_t)(index + 1);
     t->user_scale = SCALES[3];
-    t->notes[0] = 60;
+    t->notes[0] = (uint8_t)agar_home(t);
     t->note_count = 1;
 }
 
@@ -112,7 +125,7 @@ int agar_get(const agar_track *t, int param, int step) {
 void agar_set(agar_track *t, int param, int step, int value) {
     const agar_param *p = &AGAR_PARAMS[param];
     value = clamp(value, p->lo, p->hi);
-    if (param == AP_PULSES)  // generated hits that were taken out come back
+    if (param == AP_PULSES || param == AP_STEPS)  // generated hits that were taken out come back
         for (int i = 0; i < AGAR_STEPS; i++) if (t->hand[i] < 0) t->hand[i] = 0;
     if (step >= 0 && p->lock >= 0) {
         t->locked[step] |= (uint16_t)(1u << p->lock);
@@ -122,12 +135,19 @@ void agar_set(agar_track *t, int param, int step, int value) {
     }
 }
 
+static int taken_out(const agar_track *t) {
+    int n = 0;
+    for (int i = 0; i < t->v[AP_STEPS]; i++) n += t->hand[i] < 0;
+    return n;
+}
+
 bool agar_hit(const agar_track *t, int step) {
-    int n = t->v[AP_STEPS], q = t->v[AP_PULSES] < n ? t->v[AP_PULSES] : n;
+    int n = t->v[AP_STEPS];
     if (step < 0 || step >= n) return false;
     int j = mod(step - t->v[AP_ROTATE], n);
     if (t->hand[j]) return t->hand[j] > 0;
-    return q > 0 && j * q % n < q;  // spread as evenly as possible
+    int q = clamp(t->v[AP_PULSES] + taken_out(t), 0, n);  // the others stay where they are when one is taken out
+    return q > 0 && j * q % n < q;                        // spread as evenly as possible
 }
 
 uint16_t agar_scale(const agar_track *t) {
@@ -229,7 +249,7 @@ static void put(writer *w, const char *format, ...) {
 
 int agar_save(const agar_song *s, char *out, int size) {
     writer w = {out, size, 0, size < 1};
-    put(&w, "agar 2\ncurrent %d lights %d\n", s->cur, s->lights);
+    put(&w, "agar 3\ncurrent %d lights %d\n", s->cur, s->lights);
     for (int i = 0; i < AGAR_TRACKS; i++) {
         const agar_track *t = &s->p.t[i];
         put(&w, "track %d", i);
@@ -283,9 +303,14 @@ static int read_notes(reader *r, uint8_t *notes) {
 bool agar_load(agar_song *s, const char *text, int length) {
     reader r = {text, text + length};
     char w[24];
-    if (!word(&r, w) || strcmp(w, "agar") || number(&r) < 2) return false;
+    if (!word(&r, w) || strcmp(w, "agar")) return false;
+    int version = number(&r);
+    if (version < 2) return false;
     agar_song_reset(s);
-    for (int i = 0; i < AGAR_TRACKS; i++) agar_track_reset(&s->p.t[i], i);
+    for (int i = 0; i < AGAR_TRACKS; i++) {
+        agar_track_reset(&s->p.t[i], i);
+        if (version < 3) s->p.t[i].v[AP_LENGTH] = 0;  // 1 bar was the normal length
+    }
     agar_track *t = &s->p.t[0], spare;  // tracks we don't have are read, but not kept
     int step = -1;
     while (word(&r, w) && strcmp(w, "end")) {
@@ -319,7 +344,13 @@ bool agar_load(agar_song *s, const char *text, int length) {
     }
     for (int i = 0; i < AGAR_TRACKS; i++) {  // a track always has a note
         agar_track *q = &s->p.t[i];
-        if (!q->note_count) { q->notes[0] = 60; q->note_count = 1; }
+        if (!q->note_count) { q->notes[0] = (uint8_t)agar_home(q); q->note_count = 1; }
+        if (version < 3) {  // Pulses counted hits that were taken out, Delay went by the step, Length cut every track at a bar
+            double step = AGAR_DIVISIONS[q->v[AP_DIVISION]];
+            q->v[AP_PULSES] = (int16_t)clamp(q->v[AP_PULSES] - taken_out(q), 0, AGAR_STEPS);
+            q->v[AP_DELAY] = (int16_t)clamp((int)lround(q->v[AP_DELAY] * .05 * step * 24), -96, 96);
+            if (!q->v[AP_LENGTH] && q->v[AP_STEPS] * step == 16) q->v[AP_LENGTH] = 8;
+        }
         for (int j = 0; j < AGAR_STEPS; j++) if (!q->lock_note_count[j]) q->locked[j] &= (uint16_t)~(1u << AL_NOTES);
     }
     s->title[0] = s->detail[0] = 0;

@@ -183,7 +183,11 @@ static void place_hand(agar_lesson *l, int root, int place) {
         }
     if (!count) return;
     int from = spots[(middle + place) % count];
-    for (int i = 0; i < h.count; i++) l->finger[from - 16 * h.found[i].row + h.found[i].col] = (int8_t)h.found[i].finger;
+    for (int i = 0; i < h.count; i++) {
+        int key = from - 16 * h.found[i].row + h.found[i].col;
+        l->finger[key] = (int8_t)h.found[i].finger;
+        l->order[key] = (int8_t)i;
+    }
 }
 
 void agar_teach(const agar_song *s, agar_lesson *l) {
@@ -191,6 +195,7 @@ void agar_teach(const agar_song *s, agar_lesson *l) {
     int scale = t->v[AP_SCALE], root = t->v[AP_ROOT], kinds[12];
     memset(l, 0, sizeof *l);
     memset(l->finger, -1, sizeof l->finger);
+    memset(l->order, -1, sizeof l->order);
     if (SCALES[scale].notes[0] != END) {
         while (SCALES[scale].notes[l->count] != END) { kinds[l->count] = SCALES[scale].notes[l->count]; l->count++; }
     } else {  // chromatic or the user's own: named by distance alone
