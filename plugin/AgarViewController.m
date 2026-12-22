@@ -275,7 +275,7 @@ static void SetText(UILabel *label, NSString *text) {
     memset(cells, 0, sizeof cells);
     agar_read(&st->core, &_song);
     agar_view(&st->core, &_song, cells);
-    _grid.upper = _song.view == AV_TRACKS || _song.view == AV_KEYS ? 7 : 4;
+    _grid.upper = agar_view_rows(&_song);
     [_grid show:cells];
     SetText(_title, @(_song.title));
     SetText(_detail, _song.detail[0] ? @(_song.detail) : @" ");
@@ -290,11 +290,11 @@ static void SetText(UILabel *label, NSString *text) {
         NSArray<NSString *> *devices = link.devices;
         grid = [@"Looking for the grid. MIDI devices this iPad sees: " stringByAppendingString:devices.count ? [devices componentsJoinedByString:@", "] : @"none"];
     } else {
-        grid = [NSString stringWithFormat:@"Grid connected%@%@%@, reply %.1f ms", route == AgarRouteDirect ? @"" : @" through the host",
-                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)",
-                                          atomic_load(&st->core.old_script) ? @", older grid script (a new one is ready)" : @"", link.replyMs];
+        grid = [NSString stringWithFormat:@"Grid connected%@%@, reply %.1f ms", route == AgarRouteDirect ? @"" : @" through the host",
+                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs];
     }
-    SetText(_status, [NSString stringWithFormat:@"%@.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", grid, atomic_load(&st->core.tempo_x100) / 100.,
+    NSString *version = [NSBundle bundleForClass:AgarViewController.class].infoDictionary[@"CFBundleShortVersionString"];
+    SetText(_status, [NSString stringWithFormat:@"Agar %@.  %@.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", version, grid, atomic_load(&st->core.tempo_x100) / 100.,
                                                 atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.]);
     _status.textColor = route == AgarRouteNone ? [UIColor colorWithRed:1 green:.7 blue:.35 alpha:1] : [UIColor colorWithWhite:.78 alpha:1];
 }

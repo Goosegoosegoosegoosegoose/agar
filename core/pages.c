@@ -7,7 +7,8 @@
 //   row 7     the tracks on the left, their mutes on the right
 //   row 8     control keys: tap to switch, or hold while pressing something else
 //
-// Two views use rows 1-7: all tracks at once, and the Keys page for playing notes. Row 8 always stays.
+// Two views take more room: all tracks at once has rows 1-7, the Keys page for playing notes has rows 1-6.
+// The rows below a view always keep their meaning.
 #include "agar.h"
 #include <math.h>
 #include <stdio.h>
@@ -558,8 +559,9 @@ static cell view_tracks(ctx *x) {
     return playhead(x, k, s);
 }
 
-// Notes laid out like a LinnStrument: a semitone per column, a fourth per row, F#1 at the bottom left.
-// Its lowest row is ours for the control keys. The other seven match key for key.
+// Notes laid out like a LinnStrument: a semitone per column, a fourth per row, F#1 at its bottom left.
+// Its two lowest rows are ours, for the tracks and the control keys. The other six match key for key.
+// They start on E2 A2 D3 G3 C4 F4, like a guitar tuned in fourths all the way.
 static int key_note(const agar_song *s, int key) { return 30 + 5 * (7 - key / 16) + key % 16 + 12 * s->keys_octave; }
 
 static cell view_keys(ctx *x) {
@@ -638,7 +640,7 @@ static ctx context(agar_core *c, agar_song *s, int key, bool tap) {
     return (ctx){c, s, &s->p.t[s->cur], s->cur, tap, key / 16, key % 16};
 }
 
-static bool wide(const agar_song *s) { return s->view == AV_TRACKS || s->view == AV_KEYS; }  // seven rows
+int agar_view_rows(const agar_song *s) { return s->view == AV_TRACKS ? 7 : s->view == AV_KEYS ? 6 : 4; }
 
 static void home(agar_song *s) {
     s->view = AV_STEPS;
@@ -788,13 +790,13 @@ static void control(agar_core *c, int x) {
             if (s->view == AV_KEYS) { home(s); break; }
             s->view = AV_KEYS;
             s->step = -1;
-            SAY(s, "In fourths, like a LinnStrument. Ctrl shows the track's scale", "Keys, playing track %d", s->cur + 1);
+            SAY(s, "The track keys choose the synth. Ctrl shows the track's scale", "Keys, playing track %d", s->cur + 1);
             break;
         case K_PREV: case K_NEXT:
             if (s->view == AV_KEYS) {
                 s->keys_octave = clamp(s->keys_octave + (x == K_NEXT ? 1 : -1), -2, 3);
                 char low[6], high[6];
-                note_name(key_note(s, 96), low);
+                note_name(key_note(s, 80), low);
                 note_name(key_note(s, 15), high);
                 SAY(s, "Right where a LinnStrument has them", "Keys from %s to %s", low, high);
                 if (s->keys_octave) DETAIL(s, "%d octave%s %s than on a LinnStrument", abs(s->keys_octave), abs(s->keys_octave) > 1 ? "s" : "", s->keys_octave > 0 ? "higher" : "lower");
@@ -836,9 +838,9 @@ static void tap(agar_core *c, int key) {
     if (s->latch == LATCH_CLEAR) {
         bool done = clear_key(s, x.r, x.x);
         if (done && !atomic_load(&c->down[112 + K_CLEAR])) s->latch = LATCH_NONE;
-        if (done || x.r != 4 || wide(s)) return;
+        if (done || x.r != 4 || x.r < agar_view_rows(s)) return;
     }
-    if (x.r < 4 || wide(s)) {
+    if (x.r < agar_view_rows(s)) {
         top(&x);
     } else if (x.r == 4) {
         const par_info *p = &PARS[s->par];
@@ -900,7 +902,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
         c->down_at[key] = c->now;
         c->used[key] = 0;
         for (int k = 112 + K_TEMP; k <= 112 + K_CTRL; k++) if (k != key && atomic_load(&c->down[k])) c->used[k] = 1;
-        if (r >= 4 && r < 7 && !wide(s))  // a step held down, then something else pressed: that step is meant, no need to wait
+        if (r >= agar_view_rows(s) && r < 7)  // a step held down, then something else pressed: that step is meant, no need to wait
             for (int k = 0; k < 64; k++) {
                 if (c->pending[k] && r < 6 && view == AV_STEPS && s->step != k) pick_step(s, k);
                 c->pending[k] = 0;
@@ -908,7 +910,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
             }
         c->pending[key] = holdable(s, key);
         bool waits = c->pending[key] && (view == AV_TRACKS || r < 4);  // letting go decides between tap and hold
-        if (view == AV_KEYS && r < 7) {
+        if (view == AV_KEYS && r < agar_view_rows(s)) {
             int note = key_note(s, key);
             if (note >= 0 && note < 128) { c->live = key + 1; c->live_new = note; say_keys(c, note); }
         } else if (!waits) {
@@ -992,7 +994,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
         ctx x = context(c, s, key, false);
         const par_info *p = &PARS[s->par];
         cell k = dark();
-        if (x.r < 4 || (x.r < 7 && wide(s))) {
+        if (x.r < agar_view_rows(s)) {
             k = top(&x);
         } else if (x.r == 4) {
             if (s->latch == LATCH_CTRL && s->par == P_PITCH) k = lit(x.x == 0 ? "Harm -" : x.x == 15 ? "Harm +" : "", .45, x.x > 7 ? 7 : 5);

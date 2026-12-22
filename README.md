@@ -27,7 +27,7 @@ The grid needs the RGB firmware from the Petri repository (`FP-Grid-260826-rgb.u
 2. Upload `grid/agar.lua`.
 3. Run `first("agar.lua")`, then unplug and replug. One orange key blinks at the bottom right: it is waiting for the iPad.
 
-To put a newer `agar.lua` on the grid, do the same three steps again. Agar's window says when the grid runs an older one.
+To put a newer `agar.lua` on the grid, do the same three steps again. Older ones keep working.
 
 To get Petri back: `first("petri.lua")`, then unplug and replug. Nothing of Petri is changed.
 
@@ -50,10 +50,10 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | 7 | The 7 tracks on the left, a mute key for each on the right |
 | 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Tracks, Keys, two free keys, Prev, Next |
 
-Two keys turn rows 1-7 into something else. Tap them again to go back; row 8 always stays.
+Two keys in the bottom row open something bigger. Tap them again to go back.
 
-- **Tracks** shows all 7 tracks at once, a row each. Tap to add or remove a hit in any of them. Hold a key to open its track.
-- **Keys** is for playing. The notes lie exactly where a LinnStrument has them, without its lowest row: a semitone per key, a fourth per row, C red and the other naturals blue. It plays the chosen track's channel, and the notes the track plays light up too. Ctrl shows the track's scale instead: root yellow, third and fifth green, the rest white. The window names the notes, intervals and chords you hold.
+- **Tracks** shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
+- **Keys** is for playing, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a semitone per key, a fourth per row, C red and the other naturals blue. It plays the chosen track's channel, and row 7 still chooses the track. The notes the track plays light up too. Ctrl shows the track's scale instead: root yellow, third and fifth green, the rest white. The window names the notes, intervals and chords you hold.
 
 Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else.
 
@@ -82,7 +82,7 @@ The manual gives no numbers for how far Range, Accent, Timing, Pace and Ramp go.
 
 While AUM is stopped, the Pitch page plays the note or chord you pick, on purpose. The Keys page always plays.
 
-The last line of the window shows the connection. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
+The last line of the window shows which version of Agar is running and the connection to the grid. AUM keeps a plugin until you close AUM completely, so an update may still show the old number. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
 
 ## How it is put together
 

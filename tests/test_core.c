@@ -239,24 +239,27 @@ static void all_tracks(void) {
 
 static void fingers(void) {
     reset(); tap(CTL + 11); CHECK(c->song.view == AV_KEYS); look(); n_got = 0;
-    for (int k = 0; k < 112; k++) {  // the LinnStrument's own sum: 30 + 5 per row from the bottom + the column
+    for (int k = 0; k < 96; k++) {  // the LinnStrument's own sum: 30 + 5 per row from the bottom + the column
         int row = 7 - k / 16, want = 30 + row * 5 + k % 16; key(k, 1); CHECK(got[n_got - 1].b[0] == 0x90 && got[n_got - 1].b[1] == want && got[n_got - 1].b[2] == 95); block(500); key(k, 0); CHECK(got[n_got - 1].b[0] == 0x80 && got[n_got - 1].b[1] == want);
         int pc = want % 12, natural = pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11; CHECK(seen[k].color / 8 == (pc == 0 ? 1 : natural ? 11 : 0) && !seen[k].color == !natural);
     }
-    CHECK(n_got == 224 && !unbalanced() && !c->song.undos);
+    CHECK(n_got == 192 && !unbalanced() && !c->song.undos);
     // the same note in two places: it lasts until both are let go, and lights up in both
-    n_got = 0; press(96 + 6); look(); CHECK(seen[96 + 6].color == 7 && seen[80 + 1].color == 7 && seen[80 + 2].color != 7); press(80 + 1); let(96 + 6); CHECK(c->voice_count == 1); let(80 + 1); CHECK(c->voice_count == 0 && !unbalanced());
+    n_got = 0; press(80 + 6); look(); CHECK(seen[80 + 6].color == 7 && seen[64 + 1].color == 7 && seen[64 + 2].color != 7); press(64 + 1); let(80 + 6); CHECK(c->voice_count == 1); let(64 + 1); CHECK(c->voice_count == 0 && !unbalanced());
     // names: one note, an interval, chords in any order
-    press(96 + 10); CHECK(!strcmp(c->song.title, "A2") && !strcmp(c->song.detail, "The root of A Minor")); press(80 + 8); CHECK(!strcmp(c->song.title, "A2 C3: minor 3rd")); press(80 + 12); CHECK(!strcmp(c->song.title, "A minor: A2 C3 E3")); let(96 + 10); let(80 + 8); let(80 + 12);
-    press(80 + 12); press(64 + 10); press(64 + 15); CHECK(!strcmp(c->song.title, "C major: E3 G3 C4") && !strcmp(c->song.detail, "With E in the bass")); let(80 + 12); let(64 + 10); let(64 + 15); press(96 + 7); CHECK(!strcmp(c->song.detail, "Not in A Minor")); let(96 + 7);
+    press(80 + 5); CHECK(!strcmp(c->song.title, "A2") && !strcmp(c->song.detail, "The root of A Minor")); press(80 + 8); CHECK(!strcmp(c->song.title, "A2 C3: minor 3rd")); press(80 + 12); CHECK(!strcmp(c->song.title, "A minor: A2 C3 E3")); let(80 + 5); let(80 + 8); let(80 + 12);
+    press(80 + 12); press(64 + 10); press(64 + 15); CHECK(!strcmp(c->song.title, "C major: E3 G3 C4") && !strcmp(c->song.detail, "With E in the bass")); let(80 + 12); let(64 + 10); let(64 + 15); press(80 + 2); CHECK(!strcmp(c->song.detail, "Not in A Minor")); let(80 + 2);
     // octaves, also while a key is down; the pitch of a held note never changes
-    n_got = 0; press(96); tap(CTL + 15); CHECK(c->song.keys_octave == 1 && c->song.window == 0); let(96); CHECK(!unbalanced()); press(96); CHECK(got[n_got - 1].b[1] == 47); let(96); for (int i = 0; i < 9; i++) tap(CTL + 15); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 14); press(96); CHECK(got[n_got - 1].b[1] == 11); let(96); tap(CTL + 15); tap(CTL + 15); CHECK(c->song.keys_octave == 0 && !unbalanced());
+    n_got = 0; press(80); tap(CTL + 15); CHECK(c->song.keys_octave == 1 && c->song.window == 0 && !strcmp(c->song.title, "Keys from E3 to Ab6")); let(80); CHECK(!unbalanced()); press(80); CHECK(got[n_got - 1].b[1] == 52); let(80); for (int i = 0; i < 9; i++) tap(CTL + 15); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 14); press(80); CHECK(got[n_got - 1].b[1] == 16); let(80); tap(CTL + 15); tap(CTL + 15); CHECK(c->song.keys_octave == 0 && !unbalanced());
+    // the track row stays: it picks the synth, also while a key is down, and its mutes work
+    n_got = 0; press(20); tap(TRK + 2); CHECK(c->song.cur == 2 && c->song.view == AV_KEYS && c->voice_count == 1); let(20); CHECK(c->voice_count == 0 && !unbalanced()); press(20); CHECK(got[n_got - 1].b[0] == 0x92); let(20); tap(TRK + 8 + 2); CHECK(T(2).mute); press(20); CHECK(c->voice_count == 1); let(20); tap(TRK + 8 + 2); CHECK(!T(2).mute && !unbalanced());
+    look(); CHECK(seen[TRK + 2].color / 8 == 2 && !strcmp(seen[TRK + 3].label, "4") && !strcmp(seen[TRK + 8].label, "Mute 1")); key(CTL + 5, 1); tap(TRK + 1); key(CTL + 5, 0); CHECK(!strcmp(c->song.title, "Track 2 cleared") || c->song.latch == LATCH_NONE); tap(TRK); CHECK(c->song.cur == 0);
     // Ctrl shows the scale: roots yellow, thirds and fifths green, the rest white, nothing else
-    for (int sc = 1; sc < 3; sc++) { T(0).v[AP_SCALE] = (int16_t)sc; T(0).v[AP_ROOT] = 2; key(CTL + 6, 1); look(); for (int k = 0; k < 112; k++) { int up = (30 + (7 - k / 16) * 5 + k % 16 + 10) % 12, hue = seen[k].color / 8; bool in = agar_scale(&T(0)) >> (up + 2) % 12 & 1; CHECK(in == !!seen[k].color); if (in) CHECK(hue == (up == 0 ? 3 : up == 7 || up == (sc == 1 ? 4 : 3) ? 6 : 0)); } tap(100); key(CTL + 6, 0); CHECK(c->song.latch == LATCH_NONE); }
+    for (int sc = 1; sc < 3; sc++) { T(0).v[AP_SCALE] = (int16_t)sc; T(0).v[AP_ROOT] = 2; key(CTL + 6, 1); look(); for (int k = 0; k < 96; k++) { int up = (30 + (7 - k / 16) * 5 + k % 16 + 10) % 12, hue = seen[k].color / 8; bool in = agar_scale(&T(0)) >> (up + 2) % 12 & 1; CHECK(in == !!seen[k].color); if (in) CHECK(hue == (up == 0 ? 3 : up == 7 || up == (sc == 1 ? 4 : 3) ? 6 : 0)); } tap(84); key(CTL + 6, 0); CHECK(c->song.latch == LATCH_NONE); }
     // over a running track: stopping the host leaves the finger's note alone
-    reset(); tap(CTL + 11); host = true; seconds(1); press(96 + 10); seconds(3); host = false; block(256); CHECK(c->voice_count == 1); seconds(1); CHECK(c->voice_count == 1); let(96 + 10); CHECK(c->voice_count == 0 && !unbalanced());
+    reset(); tap(CTL + 11); host = true; seconds(1); press(80 + 5); seconds(3); host = false; block(256); CHECK(c->voice_count == 1); seconds(1); CHECK(c->voice_count == 1); let(80 + 5); CHECK(c->voice_count == 0 && !unbalanced());
     // the track plays the very note that is held: it comes again, and stays until the finger goes
-    reset(); solo(16, 4); T(0).notes[0] = 45; tap(CTL + 11); press(96 + 10); host = true; seconds(1.9); CHECK(ons(0, 0, 0, 0) == 5 && c->voice_count == 1); let(96 + 10); CHECK(c->voice_count == 0); host = false; block(64); CHECK(!unbalanced());
+    reset(); solo(16, 4); T(0).notes[0] = 45; tap(CTL + 11); press(80 + 5); host = true; seconds(1.9); CHECK(ons(0, 0, 0, 0) == 5 && c->voice_count == 1); let(80 + 5); CHECK(c->voice_count == 0); host = false; block(64); CHECK(!unbalanced());
     // leaving the page with a key down, extra channels, a very short tap, a grid that is unplugged
     reset(); T(0).more_channels = 4; tap(CTL + 11); press(40); tap(CTL + 11); CHECK(c->song.view == AV_STEPS && c->voice_count == 2); let(40); CHECK(c->voice_count == 0 && !unbalanced() && c->song.cur == 0); tap(CTL + 11);
     n_got = 0; agar_key(&c->from_link, 40, 1); agar_key(&c->from_link, 40, 0); block(256); CHECK(c->voice_count == 2); block(256); block(256); CHECK(c->voice_count == 0 && !unbalanced() && got[2].at - got[0].at > 400);

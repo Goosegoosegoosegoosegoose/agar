@@ -119,7 +119,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];
     for (NSNumber *page in pages) {
         if (page.intValue) [self tap:page.intValue on:unit for:.5];
-        if (page == pages.lastObject) for (NSNumber *key in @[ @106, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, true);  // A C E
+        if (page == pages.lastObject) for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, true);  // A C E
         [self render:unit seconds:.05];
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
