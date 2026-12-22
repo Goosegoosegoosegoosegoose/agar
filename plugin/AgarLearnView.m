@@ -325,7 +325,10 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 
 #pragma mark What the keys do
 
-- (void)send:(int)command value:(int)value { if (_unit) agar_do(&_unit.state->core.from_screen, command, value); }
+- (void)send:(int)command value:(int)value {
+    _brought = NO;  // someone is working here, so the tab stays
+    if (_unit) agar_do(&_unit.state->core.from_screen, command, value);
+}
 - (void)open:(int)mode item:(int)item { [self send:AGAR_DO_LEARN value:AGAR_OPEN(mode, item)]; }
 - (void)back { [self open:LEARN_OFF item:0]; }
 - (void)showMe { [self send:AGAR_DO_SHOW value:-1]; }

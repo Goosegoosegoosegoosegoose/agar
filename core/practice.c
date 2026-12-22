@@ -1026,7 +1026,13 @@ static void fade_words(const agar_song *s, agar_words *w) {
     else if (l->turn == TURN_RIGHT) TELL("Clean, %s seconds. %d note%s still lit. Go on", now, l->lights, l->lights > 1 ? "s" : "");
     else if (l->turn == TURN_YOURS) TELL("%s", l->slips ? "Go on to the end" : "Up and back down");
     else TELL("Start on any %s, up to %s and back down", root, n < t.count ? t.note[4].name : "the next one");
-    if (l->tenths && l->before && l->tenths < l->before) FACTS("%d.%d seconds faster than before. Clean in a row: %d", (l->before - l->tenths) / 10, (l->before - l->tenths) % 10, l->streak);
+    if (dark && l->in_dark > 2 && t.count == 7) {  // time for the next key: a 5th up
+        agar_home_key k = agar_key_of(s, l->track);
+        char key[16];
+        k.root = agar_best_name(mod(agar_pitch_class(k.root) + 7, 12), k.minor);
+        agar_key_name(k, key);
+        FACTS("You know this one by hand. Next on the circle of fifths: %s", key);
+    } else if (l->tenths && l->before && l->tenths < l->before) FACTS("%d.%d seconds faster than before. Clean in a row: %d", (l->before - l->tenths) / 10, (l->before - l->tenths) % 10, l->streak);
     else if (l->tenths || l->before) FACTS("Fastest: %s seconds. Clean in a row: %d", best, l->streak);
     else FACTS("Clean in a row: %d", l->streak);
 }
