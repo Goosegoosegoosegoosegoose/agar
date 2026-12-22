@@ -475,7 +475,7 @@ static void silence(void) {
 static void tidy(agar_pattern *p) {  // what a step's locks hold when they are off doesn't matter
     for (int i = 0; i < AGAR_TRACKS; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
         if (!(t->locked[s] >> AL_NOTES & 1)) t->lock_note_count[s] = 0;
-        for (int k = t->lock_note_count[s]; k < 8; k++) t->lock_notes[s][k] = 0; } }
+        for (int k = t->lock_note_count[s]; k < 8; k++) t->lock_notes[s][k] = (agar_note){0}; } }
 }
 static char text[400000], text2[400000];
 static int biggest;

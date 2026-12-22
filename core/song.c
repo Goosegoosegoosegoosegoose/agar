@@ -117,9 +117,16 @@ void agar_song_reset(agar_song *s) {
     snprintf(s->detail, sizeof s->detail, "Press play in AUM, or the Play key when AUM is stopped");
 }
 
+int agar_slot(const agar_track *t, int step) {
+    int n = t->v[AP_STEPS];
+    return step < n ? mod(step - t->v[AP_ROTATE], n) : step;
+}
+
+bool agar_own(const agar_track *t, int step) { return step >= 0 && t->locked[agar_slot(t, step)] >> AL_NOTES & 1; }
+
 int agar_get(const agar_track *t, int param, int step) {
-    int lock = AGAR_PARAMS[param].lock;
-    return step >= 0 && lock >= 0 && t->locked[step] >> lock & 1 ? t->lock[step][lock] : t->v[param];
+    int lock = AGAR_PARAMS[param].lock, j = step < 0 || lock < 0 ? -1 : agar_slot(t, step);
+    return j >= 0 && t->locked[j] >> lock & 1 ? t->lock[j][lock] : t->v[param];
 }
 
 void agar_set(agar_track *t, int param, int step, int value) {
@@ -128,8 +135,9 @@ void agar_set(agar_track *t, int param, int step, int value) {
     if (param == AP_PULSES || param == AP_STEPS)  // generated hits that were taken out come back
         for (int i = 0; i < AGAR_STEPS; i++) if (t->hand[i] < 0) t->hand[i] = 0;
     if (step >= 0 && p->lock >= 0) {
-        t->locked[step] |= (uint16_t)(1u << p->lock);
-        t->lock[step][p->lock] = (int16_t)value;
+        int j = agar_slot(t, step);
+        t->locked[j] |= (uint16_t)(1u << p->lock);
+        t->lock[j][p->lock] = (int16_t)value;
     } else {
         t->v[param] = (int16_t)value;
     }
@@ -144,7 +152,7 @@ static int taken_out(const agar_track *t) {
 bool agar_hit(const agar_track *t, int step) {
     int n = t->v[AP_STEPS];
     if (step < 0 || step >= n) return false;
-    int j = mod(step - t->v[AP_ROTATE], n);
+    int j = agar_slot(t, step);
     if (t->hand[j]) return t->hand[j] > 0;
     int q = clamp(t->v[AP_PULSES] + taken_out(t), 0, n);  // the others stay where they are when one is taken out
     return q > 0 && j * q % n < q;                        // spread as evenly as possible
@@ -180,28 +188,43 @@ int agar_shift(int n, int d, uint16_t s) {
 }
 
 int agar_pool(const agar_track *t, int step, int out[AGAR_POOL]) {
-    bool own = step >= 0 && t->locked[step] >> AL_NOTES & 1;
-    const uint8_t *notes = own ? t->lock_notes[step] : t->notes;
-    int n = own ? t->lock_note_count[step] : t->note_count, up = agar_get(t, AP_PITCH, step);
+    int j = agar_own(t, step) ? agar_slot(t, step) : -1;
+    int n = j >= 0 ? t->lock_note_count[j] : t->note_count, up = agar_get(t, AP_PITCH, step);
     uint16_t s = agar_scale(t);
-    for (int i = 0; i < n; i++) out[i] = agar_shift(notes[i], up, s);
+    for (int i = 0; i < n; i++) out[i] = agar_shift(j >= 0 ? t->lock_notes[j][i].pitch : t->notes[i], up, s);
     return n;
+}
+
+// The length and loudness of a step's new note. The notes that stay keep theirs. A chord that changes note by note
+// keeps them in order, and a note that is added gets as long as the longest one.
+static agar_note alike(const agar_note *old, int was, int count, int i, int pitch) {
+    agar_note like = {.steps = 1};
+    if (was == count) like = old[i];
+    else for (int k = 0; k < was; k++) {
+        if (old[k].pitch == pitch) { like = old[k]; break; }
+        if (old[k].steps > like.steps) like.steps = old[k].steps;
+    }
+    like.pitch = (uint8_t)pitch;
+    return like;
 }
 
 void agar_set_pool(agar_track *t, int step, const int *heard, int count) {
     int up = agar_get(t, AP_PITCH, step);
     uint16_t s = agar_scale(t);
-    uint8_t *notes = step >= 0 ? t->lock_notes[step] : t->notes;
+    int j = step >= 0 ? agar_slot(t, step) : -1, was = agar_own(t, step) ? t->lock_note_count[j] : 0;
+    agar_note old[AGAR_POOL];
+    if (j >= 0) memcpy(old, t->lock_notes[j], sizeof old);
     if (count > AGAR_POOL) count = AGAR_POOL;
     for (int i = 0; i < count; i++) {
         int n = agar_shift(heard[i], -up, s);
         while (n > 127) n -= 12;
         while (n < 0) n += 12;
-        notes[i] = (uint8_t)n;
+        if (j >= 0) t->lock_notes[j][i] = alike(old, was, count, i, n);
+        else t->notes[i] = (uint8_t)n;
     }
-    if (step >= 0) {
-        t->locked[step] |= 1u << AL_NOTES;
-        t->lock_note_count[step] = (uint8_t)count;
+    if (j >= 0) {
+        t->locked[j] |= 1u << AL_NOTES;
+        t->lock_note_count[j] = (uint8_t)count;
     } else {
         t->note_count = (uint8_t)count;
         t->harmony_at = 0;
@@ -247,9 +270,17 @@ static void put(writer *w, const char *format, ...) {
     else w->at += n;
 }
 
+static void put_notes(writer *w, const agar_note *q, int n) {  // lengths and velocities only if there is something to tell
+    bool lasts = false, louder = false;
+    put(w, " notes %d", n);
+    for (int k = 0; k < n; k++) { put(w, " %d", q[k].pitch); lasts |= q[k].steps > 1; louder |= q[k].louder != 0; }
+    if (lasts) { put(w, " long %d", n); for (int k = 0; k < n; k++) put(w, " %d", q[k].steps); }
+    if (louder) { put(w, " louder %d", n); for (int k = 0; k < n; k++) put(w, " %d", q[k].louder); }
+}
+
 int agar_save(const agar_song *s, char *out, int size) {
     writer w = {out, size, 0, size < 1};
-    put(&w, "agar 3\ncurrent %d lights %d\n", s->cur, s->lights);
+    put(&w, "agar 4\ncurrent %d lights %d\n", s->cur, s->lights);
     for (int i = 0; i < AGAR_TRACKS; i++) {
         const agar_track *t = &s->p.t[i];
         put(&w, "track %d", i);
@@ -268,10 +299,7 @@ int agar_save(const agar_song *s, char *out, int size) {
                 int l = AGAR_PARAMS[k].lock;
                 if (l >= 0 && t->locked[j] >> l & 1) put(&w, " %s %d", AGAR_PARAMS[k].id, t->lock[j][l]);
             }
-            if (t->locked[j] >> AL_NOTES & 1) {
-                put(&w, " notes %d", t->lock_note_count[j]);
-                for (int k = 0; k < t->lock_note_count[j]; k++) put(&w, " %d", t->lock_notes[j][k]);
-            }
+            if (t->locked[j] >> AL_NOTES & 1) put_notes(&w, t->lock_notes[j], t->lock_note_count[j]);
             put(&w, "\n");
         }
     }
@@ -298,6 +326,35 @@ static int read_notes(reader *r, uint8_t *notes) {
     int n = clamp(number(r), 0, AGAR_POOL);
     for (int i = 0; i < n; i++) notes[i] = (uint8_t)clamp(number(r), 0, 127);
     return n;
+}
+
+static void read_own(reader *r, const char *what, agar_track *t, int step) {  // one step's notes, then how long and how loud they are
+    agar_note *q = t->lock_notes[step];
+    if (!strcmp(what, "notes")) {
+        uint8_t pitch[AGAR_POOL];
+        int n = read_notes(r, pitch);
+        for (int i = 0; i < n; i++) q[i] = (agar_note){pitch[i], 1, 0};
+        t->lock_note_count[step] = (uint8_t)n;
+        t->locked[step] |= 1u << AL_NOTES;
+        return;
+    }
+    for (int i = 0, n = clamp(number(r), 0, AGAR_POOL); i < n; i++) {
+        int v = number(r);
+        if (!strcmp(what, "long")) q[i].steps = (uint8_t)clamp(v, 1, AGAR_STEPS);
+        else q[i].louder = (int8_t)clamp(v, -126, 126);
+    }
+}
+
+// Before version 4 Rotate moved the hits, but not what a step had for itself. Everything stays where it was heard.
+static void by_slot(agar_track *t) {
+    const agar_track was = *t;
+    for (int i = 0; i < AGAR_STEPS; i++) {
+        int j = agar_slot(t, i);
+        t->locked[j] = was.locked[i];
+        memcpy(t->lock[j], was.lock[i], sizeof t->lock[j]);
+        memcpy(t->lock_notes[j], was.lock_notes[i], sizeof t->lock_notes[j]);
+        t->lock_note_count[j] = was.lock_note_count[i];
+    }
 }
 
 bool agar_load(agar_song *s, const char *text, int length) {
@@ -328,12 +385,9 @@ bool agar_load(agar_song *s, const char *text, int length) {
         if (!strcmp(w, "mute")) { t->mute = number(&r) != 0; continue; }
         if (!strcmp(w, "morechannels")) { t->more_channels = (uint16_t)number(&r); continue; }
         if (!strcmp(w, "userscale")) { t->user_scale = (uint16_t)(number(&r) & 0xFFF); continue; }
-        if (!strcmp(w, "harmonyat")) { t->harmony_at = (uint8_t)clamp(number(&r), 0, AGAR_POOL - 1); continue; }
-        if (!strcmp(w, "notes")) {
-            if (step < 0) t->note_count = (uint8_t)read_notes(&r, t->notes);
-            else { t->lock_note_count[step] = (uint8_t)read_notes(&r, t->lock_notes[step]); t->locked[step] |= 1u << AL_NOTES; }
-            continue;
-        }
+        if (!strcmp(w, "harmonyat")) { t->harmony_at = (uint8_t)clamp(number(&r), 0, 127); continue; }
+        if (!strcmp(w, "notes") && step < 0) { t->note_count = (uint8_t)read_notes(&r, t->notes); continue; }
+        if (step >= 0 && (!strcmp(w, "notes") || !strcmp(w, "long") || !strcmp(w, "louder"))) { read_own(&r, w, t, step); continue; }
         for (int k = 0; k < AP_COUNT; k++) {
             if (strcmp(w, AGAR_PARAMS[k].id)) continue;
             int v = clamp(number(&r), AGAR_PARAMS[k].lo, AGAR_PARAMS[k].hi);
@@ -352,6 +406,7 @@ bool agar_load(agar_song *s, const char *text, int length) {
             if (!q->v[AP_LENGTH] && q->v[AP_STEPS] * step == 16) q->v[AP_LENGTH] = 8;
         }
         for (int j = 0; j < AGAR_STEPS; j++) if (!q->lock_note_count[j]) q->locked[j] &= (uint16_t)~(1u << AL_NOTES);
+        if (version < 4) by_slot(q);
     }
     s->title[0] = s->detail[0] = 0;
     snprintf(s->title, sizeof s->title, "Track %d", s->cur + 1);

@@ -5,6 +5,7 @@
 //   theory.c  what there is to learn about a scale
 //   engine.c  turns tracks into notes, in time with the host
 //   pages.c   what every key does and shows
+//   roll.c    Biblion, the piano roll: notes drawn on a track
 //
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
 // Everyone else reads a published copy (agar_read), so nobody waits for anybody.
@@ -84,15 +85,19 @@ extern const agar_param AGAR_PARAMS[AP_COUNT];
 enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_ACCENT, AL_TIMING, AL_VALUES, AL_NOTES = AL_VALUES };
 #define AGAR_ENDLESS 49  // repeats without end
 
+typedef struct { uint8_t pitch, steps; int8_t louder; } agar_note;  // a step's own note: how many steps it lasts, and its velocity next to the step's
+
 typedef struct {
     int16_t v[AP_COUNT];
     uint16_t user_scale;     // 12 bits, counted from the root
     uint16_t more_channels;  // bit 0 = channel 1. AP_CHANNEL always plays as well
     uint8_t notes[AGAR_POOL], note_count, harmony_at, mute;
-    int8_t hand[AGAR_STEPS];  // before rotation: 1 placed by hand, -1 a generated hit taken out (Pulses no longer counts it), 0 untouched
+    // What a step has for itself goes by its place before rotation (agar_slot), so Rotate takes all of it along.
+    int8_t hand[AGAR_STEPS];  // 1 placed by hand, -1 a generated hit taken out (Pulses no longer counts it), 0 untouched
     uint16_t locked[AGAR_STEPS];  // which AL_* are set for this step alone
     int16_t lock[AGAR_STEPS][AL_VALUES];
-    uint8_t lock_notes[AGAR_STEPS][AGAR_POOL], lock_note_count[AGAR_STEPS];
+    agar_note lock_notes[AGAR_STEPS][AGAR_POOL];
+    uint8_t lock_note_count[AGAR_STEPS];
 } agar_track;
 
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
@@ -118,6 +123,8 @@ typedef struct {
 
 void agar_track_reset(agar_track *t, int index);
 void agar_song_reset(agar_song *s);
+int agar_slot(const agar_track *t, int step);  // where this step's own things are kept
+bool agar_own(const agar_track *t, int step);  // does it have notes of its own?
 int agar_get(const agar_track *t, int param, int step);  // step -1 = the track's own value
 void agar_set(agar_track *t, int param, int step, int value);
 bool agar_hit(const agar_track *t, int step);
@@ -162,7 +169,11 @@ void agar_spelled(const agar_lesson *l, int note, char out[8]);
 #define AGAR_ECHOES 96
 #define AGAR_UNDO 50
 
-typedef struct { uint8_t channel, note, track; double on, off; } agar_voice;
+typedef struct {
+    uint8_t channel, note, track, drawn;
+    int8_t slot;            // a long note of this step's own, drawn as this pitch. -1: anything else
+    double on, off, began;  // began: its pulse
+} agar_voice;
 typedef struct {  // a pulse and the repeats it still has to play
     bool active;
     uint8_t track, step;
@@ -188,6 +199,8 @@ typedef struct {
     _Atomic int old_script;                  // the grid runs version 1 of its script
     _Atomic int let_go;                      // set it to release every key, for a grid that was unplugged
     _Atomic double place;                    // song position in 16ths
+    _Atomic double pass_start[AGAR_TRACKS];  // where each track's pass through its steps began,
+    _Atomic int pass_walk[AGAR_TRACKS];      // and where Style was then
     _Atomic uint32_t published_seq;
     agar_song published;
     _Atomic int incoming_state;              // 0 empty, 1 ready, 2 in use
@@ -209,6 +222,7 @@ typedef struct {
     agar_echo echoes[AGAR_ECHOES];
     float chance[AGAR_TRACKS][16];
     uint32_t walk[AGAR_TRACKS];              // how many times a track has played: Style goes by it
+    bool pass_known[AGAR_TRACKS];            // pass_walk is exact: a pulse of this pass has been played
     bool panic;                              // end every note there is
     uint32_t rng;
     double down_at[AGAR_KEYS];
@@ -232,6 +246,14 @@ void agar_render(agar_core *c, uint32_t frames, double sample_rate, double tempo
 bool agar_host_midi(agar_core *c, const uint8_t *b, int len);
 // Audio thread: stop everything that sounds.
 void agar_silence(agar_core *c, agar_emit emit, void *ctx);
+
+// Any thread. What one pass through a track's steps plays, if Probability leaves nothing out. Returns how many notes.
+typedef struct {
+    uint8_t step, done, from, pitch, velocity;  // done: which repeat, 0 = the pulse. from: which of the step's notes
+    int k;                                      // how often the track had played
+    float at, length;                           // in 16ths. at is counted from the start of the pass
+} agar_heard;
+int agar_pass(const agar_track *t, double start, int walk, bool repeats, agar_heard *out, int max);
 
 // Any one thread per queue.
 bool agar_key(agar_ring *r, int key, bool is_down);

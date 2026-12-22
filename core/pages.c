@@ -131,7 +131,7 @@ static void unset(agar_song *s, int param) {
     for (int i = 0; i < AGAR_TRACKS; i++) {
         if (!chosen(s, i)) continue;
         agar_track *t = &s->p.t[i];
-        if (lock >= 0) for (int j = 0; j < AGAR_STEPS; j++) if (s->step < 0 || chosen_step(s, j)) t->locked[j] &= (uint16_t)~(1u << lock);
+        if (lock >= 0) for (int j = 0; j < AGAR_STEPS; j++) if (s->step < 0 || chosen_step(s, j)) t->locked[agar_slot(t, j)] &= (uint16_t)~(1u << lock);
         if (s->step < 0 || lock < 0) agar_set(t, param, -1, normal(param, i));
     }
 }
@@ -335,12 +335,12 @@ static cell per_step(ctx *x, int param, int hue) {
     if (x->tap) {
         char v[16];
         x->did = true;
-        if (x->clear) x->t->locked[s] &= (uint16_t)~(1u << lock); else agar_set(x->t, param, s, levels[x->r]);
+        if (x->clear) x->t->locked[agar_slot(x->t, s)] &= (uint16_t)~(1u << lock); else agar_set(x->t, param, s, levels[x->r]);
         agar_format(param, agar_get(x->t, param, s), v, sizeof v);
         SAY(x->s, x->clear ? "Like the rest of the track again" : hit_at(x, s) ? "For this step only. Clear and a key here takes it away" : "This step has no hit yet", "Step %d %s %s", s + 1, AGAR_PARAMS[param].name, v);
         return dark();
     }
-    bool own = x->t->locked[s] >> lock & 1, high = agar_get(x->t, param, s) >= levels[x->r] * .8;
+    bool own = x->t->locked[agar_slot(x->t, s)] >> lock & 1, high = agar_get(x->t, param, s) >= levels[x->r] * .8;
     cell k = num(s + 1, hit_at(x, s) ? (high ? (own ? 1 : .6) : .13) : own && high ? .27 : .06, hue);
     if (x->r != 2) k.own[0] = 0;
     return x->r == 2 ? playhead(x, k, s) : k;
@@ -649,8 +649,6 @@ static cell view_mix(ctx *x) {
     return k;
 }
 
-static int hand_index(const agar_track *t, int step) { return mod(step - t->v[AP_ROTATE], t->v[AP_STEPS]); }
-
 static void say_steps(agar_song *s) {
     int n = steps_chosen(s);
     if (!n) SAY(s, "Changes apply to every step", "Whole track %d", s->cur + 1);
@@ -677,7 +675,7 @@ static void pick_more(agar_song *s, int step) {  // in or out, next to the other
 static void flip(ctx *x, int s) {  // adds or takes out a hit
     agar_track *t = x->t;
     bool hit = hit_at(x, s);
-    int j = hand_index(t, s), was = t->hand[j];
+    int j = agar_slot(t, s), was = t->hand[j];
     t->hand[j] = 0;  // back to what Pulses made, or by hand if that isn't it
     if (was < 0) t->v[AP_PULSES]++;
     else if (agar_hit(t, s) == hit) {
@@ -694,7 +692,7 @@ static bool heard(const agar_track *t, int step) {  // Length can start the trac
 static cell step_key(ctx *x, int s) {
     if (s >= x->t->v[AP_STEPS]) return dark();
     bool hit = hit_at(x, s);
-    cell k = lit(x->t->locked[s] ? "*" : "", hit ? .35 + .65 * agar_get(x->t, AP_VELOCITY, s) / 127 : .13, x->t->hand[hand_index(x->t, s)] > 0 ? 2 : 9);
+    cell k = lit(x->t->locked[agar_slot(x->t, s)] ? "*" : "", hit ? .35 + .65 * agar_get(x->t, AP_VELOCITY, s) / 127 : .13, x->t->hand[agar_slot(x->t, s)] > 0 ? 2 : 9);
     if (!heard(x->t, s)) k.on = hit ? .27 : .06;
     return k;
 }
@@ -872,10 +870,10 @@ static void apply_mutes(agar_song *s) {
 
 static void reset_step(agar_song *s, int track, int step) {
     agar_track *t = &s->p.t[track];
-    int j = hand_index(t, step);
+    int j = agar_slot(t, step);
     if (t->hand[j] < 0) t->v[AP_PULSES]++;  // a generated hit comes back
     t->hand[j] = 0;
-    t->locked[step] = 0;
+    t->locked[j] = 0;
     SAY(s, "What you placed or set by hand is gone", "Track %d, step %d reset", track + 1, step + 1);
 }
 
@@ -888,7 +886,7 @@ static void reset_param(agar_song *s, int par) {
         if (!chosen(s, i)) continue;
         agar_track *t = &s->p.t[i];
         if (par == P_PITCH) {
-            for (int j = 0; j < AGAR_STEPS; j++) if (s->step < 0 || chosen_step(s, j)) t->locked[j] &= (uint16_t)~(1u << AL_NOTES);
+            for (int j = 0; j < AGAR_STEPS; j++) if (s->step < 0 || chosen_step(s, j)) t->locked[agar_slot(t, j)] &= (uint16_t)~(1u << AL_NOTES);
             if (s->step < 0) { t->notes[0] = (uint8_t)agar_home(t); t->note_count = 1; t->harmony_at = 0; }
         }
         if (s->step >= 0) continue;
@@ -918,17 +916,17 @@ static bool clear_key(agar_song *s, int r, int x) {  // on the parameter row and
 
 static void copy_step(agar_track *to, int b, const agar_track *from, int a) {
     bool hit = agar_hit(from, a);
-    int j = hand_index(to, b);
+    int j = agar_slot(to, b), i = agar_slot(from, a);
     if (to->hand[j] < 0) { to->hand[j] = 0; to->v[AP_PULSES]++; }
     if (agar_hit(to, b) != hit) {
         if (hit) to->hand[j] = 1;
         else if (to->hand[j] > 0) to->hand[j] = 0;
         if (agar_hit(to, b) != hit) { to->hand[j] = -1; to->v[AP_PULSES]--; }
     }
-    to->locked[b] = from->locked[a];
-    memcpy(to->lock[b], from->lock[a], sizeof to->lock[b]);
-    memcpy(to->lock_notes[b], from->lock_notes[a], sizeof to->lock_notes[b]);
-    to->lock_note_count[b] = from->lock_note_count[a];
+    to->locked[j] = from->locked[i];
+    memcpy(to->lock[j], from->lock[i], sizeof to->lock[j]);
+    memcpy(to->lock_notes[j], from->lock_notes[i], sizeof to->lock_notes[j]);
+    to->lock_note_count[j] = from->lock_note_count[i];
 }
 
 static void copy_param(agar_track *to, const agar_track *from, int par) {
@@ -938,8 +936,9 @@ static void copy_param(agar_track *to, const agar_track *from, int par) {
         int lock = AGAR_PARAMS[all[i]].lock;
         to->v[all[i]] = from->v[all[i]];
         if (lock >= 0) for (int j = 0; j < AGAR_STEPS; j++) {
-            to->locked[j] = (uint16_t)((to->locked[j] & ~(1u << lock)) | (from->locked[j] & 1u << lock));
-            to->lock[j][lock] = from->lock[j][lock];
+            int a = agar_slot(from, j), b = agar_slot(to, j);
+            to->locked[b] = (uint16_t)((to->locked[b] & ~(1u << lock)) | (from->locked[a] & 1u << lock));
+            to->lock[b][lock] = from->lock[a][lock];
         }
     }
     if (par == P_PULSES) memcpy(to->hand, from->hand, sizeof to->hand);
@@ -949,9 +948,12 @@ static void copy_param(agar_track *to, const agar_track *from, int par) {
     memcpy(to->notes, from->notes, sizeof to->notes);
     to->note_count = from->note_count;
     to->harmony_at = from->harmony_at;
-    for (int j = 0; j < AGAR_STEPS; j++) to->locked[j] = (uint16_t)((to->locked[j] & ~(1u << AL_NOTES)) | (from->locked[j] & 1u << AL_NOTES));
-    memcpy(to->lock_notes, from->lock_notes, sizeof to->lock_notes);
-    memcpy(to->lock_note_count, from->lock_note_count, sizeof to->lock_note_count);
+    for (int j = 0; j < AGAR_STEPS; j++) {
+        int a = agar_slot(from, j), b = agar_slot(to, j);
+        to->locked[b] = (uint16_t)((to->locked[b] & ~(1u << AL_NOTES)) | (from->locked[a] & 1u << AL_NOTES));
+        memcpy(to->lock_notes[b], from->lock_notes[a], sizeof to->lock_notes[b]);
+        to->lock_note_count[b] = from->lock_note_count[a];
+    }
 }
 
 // First what, then where to, as often as you like.
