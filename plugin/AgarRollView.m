@@ -126,6 +126,7 @@ static UIColor *Paint(uint32_t c) {
 
 - (void)finger:(int)finger phase:(int)phase at:(CGPoint)place {
     if (!self.unit) return;
+    if (phase == AGAR_FINGER_DOWN) [self refresh];  // it has to land on what is there now
     agar_biblion_finger(_big, &self.unit.state->core, phase, finger, place.x, place.y, CACurrentMediaTime());
     [self refresh];
 }
