@@ -765,7 +765,7 @@ static cell view_keys(ctx *x) {
     int finger = x->l->finger[key];
     bool natural = 0xAB5 >> pc & 1;
     cell k = dark();
-    if (atomic_load(&x->c->sounding[n]) >> x->track & 1) {
+    if (!x->s->learn.mode && atomic_load(&x->c->sounding[n]) >> x->track & 1) {
         k = lit("", 1, 0);
     } else if (x->s->latch == LATCH_CTRL) {  // the steps: root yellow, 3rd and 5th green, the rest white
         if (d) k = !d->up ? lit("", .85, 3) : d->shortname[1] == '3' || d->shortname[1] == '5' ? lit("", .7, 6) : lit("", .42, 0);
@@ -1072,6 +1072,7 @@ static void control(agar_core *c, int x) {
         if (!atomic_load(&c->down[112 + K_CLEAR])) end_latch(s);
         return;
     }
+    if (s->view == AV_KEYS && agar_practice_control(c, x)) return;  // Learn, Next, Show me
     switch (x) {
         case K_PLAY: {
             bool on = !atomic_load(&c->running), host = atomic_load(&c->host_playing);
@@ -1263,7 +1264,8 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
         bool waits = c->pending[key] && (view == AV_TRACKS || r < 4);  // letting go decides between tap and hold
         if (view == AV_KEYS && r < agar_view_rows(s)) {
             int note = key_note(s, key);
-            if (note >= 0 && note < 128) { c->live = key + 1; c->live_new = note; say_keys(c, note); }
+            if (agar_practice_key(c, key, note)) {}  // a choice from its list
+            else if (note >= 0 && note < 128) { c->live = key + 1; c->live_new = note; if (s->learn.mode <= LEARN_PAGE) say_keys(c, note); }
         } else if (!waits) {
             tap(c, key);
             if (s->view != view) {
@@ -1291,6 +1293,7 @@ void agar_pages_do(agar_core *c, int command, int value) {  // buttons on the sc
     agar_song *s = &c->song;
     agar_track *t = &s->p.t[s->cur];
     c->dirty = true;
+    if (agar_practice_do(c, command, value)) return;
     if (command == AGAR_DO_LIGHTS) s->lights = clamp(value, 0, LIGHTS_COUNT - 1);
     if (command == AGAR_DO_MOVE) s->place = (s->place + 1) % 1000;
     if (s->latch == LATCH_CTRL && s->view == AV_KEYS) s->latch = LATCH_NONE;
@@ -1313,6 +1316,7 @@ void agar_pages_tick(agar_core *c) {
         hold(c, k);
         if (c->song.view != view) memset(c->pending, 0, sizeof c->pending);  // the other keys mean something else now
     }
+    agar_practice_tick(c);
 }
 
 void agar_pages_loaded(agar_core *c) {
@@ -1320,6 +1324,7 @@ void agar_pages_loaded(agar_core *c) {
     memset(c->opened, 0, sizeof c->opened);
     c->history_at = 0;
     c->knob_open = false;
+    agar_practice_loaded(c);
     c->dirty = true;
 }
 
@@ -1433,4 +1438,5 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
         snprintf(out[key].under, sizeof out[key].under, "%s", k.under ? k.under : "");
         out[key].finger = (int8_t)k.finger;
     }
+    if (s->view == AV_KEYS) agar_practice_view(c, s, &lesson, out);
 }

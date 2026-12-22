@@ -1,0 +1,201 @@
+// Learning: theory pages with examples, and practice games. Both use rows 1-6 of the Keys page.
+//
+//   lessons.c    what the pages say, and which keys and notes their examples are. Only looks things up: any thread
+//   practice.c   what is open now: plays the examples, runs the games, remembers what you miss. Audio thread
+//
+// On the grid, while the Keys page is open:
+//   key 2, Learn     opens the list, and goes back to it. From the list it closes
+//   key 3, Next      the next example, question, phrase or chords
+//   key 9, Show me   plays it
+//
+// agar.h includes this file, so it can't use anything from there.
+#ifndef AGAR_LEARN_H
+#define AGAR_LEARN_H
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+struct agar_song;
+struct agar_core;
+
+#define LEARN_KEYS 96  // rows 1-6
+#define NO_KEY 255
+#define AGAR_LANES 5
+
+enum { LEARN_OFF, LEARN_LIST, LEARN_PAGE, LEARN_FADE, LEARN_FIND, LEARN_ECHO, LEARN_FOLLOW };
+#define AGAR_GAMES 4  // the last four
+#define AGAR_KINDS 8  // of a game: what Find it asks about, which chords to follow
+
+enum { TURN_WAIT, TURN_LISTEN, TURN_YOURS, TURN_RIGHT, TURN_WRONG };
+enum { ASK_NOTE, ASK_EVERY, ASK_INTERVAL, ASK_CHORD, ASK_NUMERAL, ASK_SIGNATURE, ASK_RELATIVE, ASK_NAME };
+
+typedef struct { int8_t letter, shift; } agar_name;  // C D E F G A B = 0-6, sharps up, flats down
+
+typedef struct {  // what is open, for the lights and the screen. It travels with the song, but isn't saved with it
+    uint8_t mode, item, kind;       // LEARN_*. item: which page. kind: which sort of question or chords
+    uint8_t back, track;            // the view to go back to. The track it plays on
+    uint8_t example, turn;
+    int8_t now;                     // the note or chord of the example that sounds, -1 for none
+    uint32_t now_ms, wave_ms, shake_ms;
+    uint8_t wave, shake, blink;     // keys or NO_KEY. A wave means right. A shaking key was wrong, a blinking one was meant
+    uint16_t streak, best;
+
+    uint16_t dark;                  // Fade: which notes have gone out, one bit per pitch class
+    uint8_t lights, slips, in_dark; // how many are still lit, slips in this run, clean runs in the dark
+    uint8_t back_on;                // lights came back
+    uint16_t tenths, before;        // seconds times ten: the last clean run, and the fastest before it
+
+    uint8_t ask, what, from_key;    // Find it: ASK_*, what about it, the key it counts from
+    uint8_t minor;                  // the key or chord in the question
+    agar_name from, wanted;
+    uint32_t found[3];              // keys, one bit each
+    uint8_t found_count, every;
+    uint8_t runs, misses;           // of this very question: right in a row, and missed before
+
+    uint8_t phrase[12], count, done;  // Echo: its keys
+    uint16_t known;                 // which of them are lit
+
+    uint16_t notes, fits, last_notes, last_fits;  // Follow the chords: this time round, and the one before
+    uint8_t line;                   // the key of the line Agar plays over them
+    uint32_t line_ms;
+} agar_learn;
+
+// ---------------------------------------------------------------- the pages (lessons.c)
+
+typedef struct { const char *name; uint8_t hue; int first, count; } agar_chapter;  // hue: its color on the grid and in the list
+int agar_chapters(void);
+const agar_chapter *agar_chapter_at(int i);
+int agar_pages(void);
+const char *agar_page_title(int page);
+const char *agar_page_label(int page);  // at most 10 letters
+int agar_page_chapter(int page);
+int agar_page_examples(const struct agar_song *s, int page);
+// The words, in the chosen key. Example -1 is the page itself. False if there is no such thing.
+bool agar_page_words(const struct agar_song *s, int page, int example, char title[48], char text[400]);
+
+enum { SHOWN_NOTES, SHOWN_CHORDS, SHOWN_RHYTHM };
+enum { JOB_ROOT, JOB_3RD, JOB_5TH, JOB_7TH, JOB_NONE };
+#define AGAR_EVENTS 32
+typedef struct {
+    uint8_t keys, key[4], job[4], finger[4];
+    uint8_t group;          // events of one group are lit together
+    float at, length;       // in seconds, or in 16ths for a rhythm
+    char name[10], numeral[8];  // of a chord
+} agar_event;
+typedef struct {  // one row of a rhythm
+    uint16_t hits, loud;
+    uint8_t length;         // steps before it starts over
+    float step, from, to;   // in 16ths
+} agar_lane;
+typedef struct {
+    int kind;               // SHOWN_*
+    int root;               // pitch class of the root, which is yellow
+    int count;
+    agar_event event[AGAR_EVENTS];
+    char note[12][5], part[12][5];  // per pitch class: how it is spelled, its interval from the root
+    int lanes;
+    agar_lane lane[AGAR_LANES];
+    bool swing;
+    int scale;              // -1 if it isn't a scale
+    float length;           // of all of it
+} agar_example;
+bool agar_page_example(const struct agar_song *s, int page, int example, agar_example *out);
+
+typedef struct { agar_name root; bool minor; } agar_home_key;
+agar_home_key agar_key_of(const struct agar_song *s, int track);  // the major or minor key nearest to a track's scale
+agar_home_key agar_relative(agar_home_key k);
+int agar_pitch_class(agar_name n);
+agar_name agar_above(agar_name n, int half_steps, int letters);
+void agar_spell(agar_name n, char out[5]);
+void agar_key_name(agar_home_key k, char out[16]);  // "D major"
+int agar_accidentals(agar_home_key k);              // sharps, or flats below 0
+void agar_shape(int half_steps, char out[32]);      // "1 row up, 2 keys right"
+int agar_shape_key(int key, int half_steps);        // the key there, or -1 if it is beside the grid
+agar_name agar_best_name(int pitch_class, bool minor);  // of a key, with the fewest sharps or flats
+agar_name agar_degree_name(agar_home_key k, int i);     // its notes, counted from 0
+int agar_learn_note(const struct agar_song *s, int key);
+
+// One chord by its numeral, such as "ii7". up: half steps from the key's root to the chord's.
+typedef struct { int up, count, inversion; agar_name root, note[4]; int from_root[4], job[4]; char name[10], numeral[8]; } agar_chord;
+int agar_read_chords(agar_home_key k, const char *numerals, agar_chord *out, int most);
+const char *agar_chords_to_follow(agar_home_key k, int kind);  // numerals, one or two bars each
+bool agar_twelve_bars(agar_home_key k, int kind);
+
+// ---------------------------------------------------------------- what is remembered
+
+// What Agar keeps count of. The order is used in the saved text: only add at the end.
+enum { MEM_INTERVAL = 0, MEM_NOTE = 12, MEM_MAJOR = 24, MEM_MINOR = 36, MEM_NAME = 48, MEM_NUMERAL = 55, MEM_ITEMS = 62 };
+#define MEM_SCALES 32
+typedef struct {
+    struct { uint8_t need, right, wrong, run; } item[MEM_ITEMS];  // need: how much it wants practice, 0-255
+    uint16_t fastest[MEM_SCALES][12];                             // Fade, by scale and root, in tenths of a second
+    uint8_t in_dark[MEM_SCALES][12];                              // most clean runs in a row in the dark
+    uint16_t find_best, echo_best, follow_best;
+    uint8_t last_page;
+} agar_memory;
+
+// Any thread. A small text block, for the plugin to keep outside the song.
+int agar_memory_save(struct agar_core *c, char *out, int size);  // its length, or -1 if it doesn't fit
+bool agar_memory_load(struct agar_core *c, const char *text, int length);
+uint32_t agar_memory_changes(struct agar_core *c);               // goes up when there is something new to keep
+void agar_memory_read(struct agar_core *c, agar_memory *out);
+bool agar_memory_weak(const agar_memory *m, char *out, size_t size);  // "P4, Eb, F minor". False if there is nothing to tell
+
+// ---------------------------------------------------------------- what is running (practice.c)
+
+#define AGAR_CUES 128
+typedef struct { double at; float length; int16_t note; uint8_t velocity, track; int8_t event; } agar_cue;  // note below 0: only the lights change
+
+typedef struct {
+    agar_memory memory;                  // audio thread
+    agar_memory kept, brought;           // the copy others read, and one that is being opened
+    _Atomic uint32_t kept_seq, changes;
+    _Atomic int bringing;
+    _Atomic int beats_left;              // until the next chord
+    _Atomic uint8_t column[AGAR_LANES];  // where each row of a rhythm is, NO_KEY for nowhere
+
+    // Audio thread only.
+    agar_cue cue[AGAR_CUES];             // notes to come, in order
+    int cues, cue_at;
+    bool hush;                           // end every note of ours
+    double after; int then;              // something to do at this time
+    uint32_t rng;
+    agar_lane lane[AGAR_LANES];
+    int lanes;
+    double rhythm_from;
+    int basis[7];                        // the scale and layout a game was started with
+    // Fade
+    uint8_t drop[12]; int drops, stage;      // the notes in the order they go out
+    int at, base; double began, pressed;
+    // Find it
+    int thing; bool missed;              // what in the memory the question is about
+    // Echo
+    int shift, tries, wins;
+    // Follow the chords
+    double change_at;
+    int line, last_line; bool landed;
+} agar_practice;
+
+// Buttons on the screen, next to AGAR_DO_*.
+enum { AGAR_DO_LEARN = 32, AGAR_DO_SHOW, AGAR_DO_NEXT };  // LEARN: AGAR_OPEN(mode, item), 0 closes. SHOW: which example, -1 for the same
+#define AGAR_OPEN(mode, item) ((mode) << 8 | (item))
+
+typedef struct { char ask[64], tell[160], facts[160]; } agar_words;
+void agar_practice_words(const struct agar_song *s, agar_words *out);  // any thread
+const char *agar_game_name(int mode);
+const char *agar_game_about(int mode);
+int agar_game_hue(int mode);
+const char *agar_kind_name(const struct agar_song *s, int mode, int kind, char out[40]);
+int agar_job_color(int job);  // a color of the grid for the root, 3rd, 5th and 7th of a chord
+
+// Hooks for engine.c and pages.c, audio thread.
+bool agar_practice_key(struct agar_core *c, int key, int note);  // true if the key is not a note now
+bool agar_practice_control(struct agar_core *c, int x);          // false if the key means nothing to us
+bool agar_practice_do(struct agar_core *c, int command, int value);
+void agar_practice_tick(struct agar_core *c);
+void agar_practice_loaded(struct agar_core *c);                  // another song was opened
+void agar_practice_stop(struct agar_core *c);                    // nothing of ours sounds any more
+double agar_practice_next(struct agar_core *c);                  // when something is due, or INFINITY
+bool agar_practice_cue(struct agar_core *c, double at, agar_cue *out);
+#endif

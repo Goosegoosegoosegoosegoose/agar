@@ -108,7 +108,7 @@ static void voice_start(agar_core *c, sink *o, int track, int channel, int note,
     // Ends a hair early, so a note is always over before the next one starts.
     double off = at + fmax(length - JUST_BEFORE, JUST_BEFORE);
     c->voice_at[channel][note] = (int16_t)c->voice_count;
-    c->voices[c->voice_count++] = (agar_voice){(uint8_t)channel, (uint8_t)note, (uint8_t)track, at, off};
+    c->voices[c->voice_count++] = (agar_voice){(uint8_t)channel, (uint8_t)note, (uint8_t)track, at, off, false};
     atomic_fetch_or(&c->sounding[note], (uint16_t)(1u << track));
     atomic_fetch_add(&c->notes, 1);
     send_note(o, at, channel, note, velocity);
@@ -127,6 +127,16 @@ static void all_off(agar_core *c, sink *o, bool fingers_too) {
     for (int i = c->voice_count - 1; i >= 0; i--)
         if (fingers_too || !isinf(c->voices[i].off)) voice_end(c, o, i, o->start);
     for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
+}
+
+// Notes from a theory page or a game. They go the way of all live notes, but can be ended on their own.
+static void play_taught(agar_core *c, sink *o, const agar_cue *q, double at) {
+    track_note(c, o, q->track, q->note, q->velocity, at, q->length);
+    for (int i = 0; i < c->voice_count; i++) if (c->voices[i].on == at && c->voices[i].note == q->note && c->voices[i].track == q->track) c->voices[i].taught = true;
+}
+static void end_taught(agar_core *c, sink *o) {
+    for (int i = c->voice_count - 1; i >= 0; i--) if (c->voices[i].taught && !isinf(c->voices[i].off)) voice_end(c, o, i, c->clock);
+    c->practice.hush = false;
 }
 
 // The Keys page: a note lasts as long as its key is down.
@@ -300,9 +310,12 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     while (agar_ring_pop(&c->from_link, &v)) take(c, &o, v);
     while (agar_ring_pop(&c->from_screen, &v)) take(c, &o, v);
     while (agar_ring_pop(&c->from_host, &v)) take(c, &o, v);
-    if (atomic_exchange(&c->let_go, 0))
+    if (atomic_exchange(&c->let_go, 0)) {
         for (uint32_t k = 0; k < AGAR_KEYS; k++) if (atomic_load(&c->down[k])) take(c, &o, k);
+        agar_practice_stop(c);
+    }
     agar_pages_tick(c);
+    if (c->practice.hush) end_taught(c, &o);
     bool running = atomic_load(&c->running);
 
     double pos = playing ? beat * 4 : c->free_pos;
@@ -344,8 +357,12 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         }
         for (int i = 0; i < AGAR_ECHOES; i++)
             if (c->echoes[i].active && c->echoes[i].next < best) { best = c->echoes[i].next; kind = 3; which = i; }
+        if (agar_practice_next(c) < best) { best = fmax(agar_practice_next(c), c->clock); kind = 4; }
         if (!kind) break;
-        if (kind == 1) {
+        if (kind == 4) {
+            agar_cue q;
+            while (agar_practice_cue(c, best, &q)) play_taught(c, &o, &q, best);
+        } else if (kind == 1) {
             voice_end(c, &o, which, best);
         } else if (kind == 2) {
             spot *p = &next[which];

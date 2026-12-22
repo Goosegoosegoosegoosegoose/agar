@@ -5,6 +5,7 @@
 //   theory.c  what there is to learn about a scale
 //   engine.c  turns tracks into notes, in time with the host
 //   pages.c   what every key does and shows
+//   learn.h   theory pages and practice games on the Keys page: lessons.c and practice.c
 //
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
 // Everyone else reads a published copy (agar_read), so nobody waits for anybody.
@@ -54,6 +55,8 @@ typedef struct {
 bool agar_ring_push(agar_ring *r, uint32_t v);
 bool agar_ring_pop(agar_ring *r, uint32_t *v);
 
+#include "learn.h"
+
 // ---------------------------------------------------------------- the song
 
 #define AGAR_TRACKS 7  // one per row, with the bottom row left for the control keys
@@ -102,7 +105,7 @@ enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl a
 enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM };
 enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_ROOTS, LIGHTS_USUAL, LIGHTS_COUNT };  // in the order you practice them
 
-typedef struct {
+typedef struct agar_song {
     agar_pattern p;
     int view, par, cur, step, window, latch, octave, chord;  // step -1 = the whole track
     uint64_t more_steps;                                     // chosen together with step
@@ -113,6 +116,7 @@ typedef struct {
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp;
     int undos;
+    agar_learn learn;                                        // the theory page or game that is open. Not saved
     char title[48], detail[128];
 } agar_song;
 
@@ -151,6 +155,7 @@ typedef struct {
     int8_t order[AGAR_KEYS];   // and which note of the scale that is, counted from 0
 } agar_lesson;
 void agar_teach(const agar_song *s, agar_lesson *out);  // the chosen track's scale
+void agar_teach_scale(int scale, int root, unsigned notes, int place, agar_lesson *out);  // any scale. notes: pitch classes, for scales without a list
 const agar_degree *agar_find_degree(const agar_lesson *l, int pc);  // NULL if it isn't in the scale
 const char *agar_scale_name(int scale);
 void agar_interval(int half_steps, const char **name, const char **about);
@@ -162,7 +167,7 @@ void agar_spelled(const agar_lesson *l, int note, char out[8]);
 #define AGAR_ECHOES 96
 #define AGAR_UNDO 50
 
-typedef struct { uint8_t channel, note, track; double on, off; } agar_voice;
+typedef struct { uint8_t channel, note, track; double on, off; bool taught; } agar_voice;  // taught: from a theory page or a game
 typedef struct {  // a pulse and the repeats it still has to play
     bool active;
     uint8_t track, step;
@@ -172,7 +177,7 @@ typedef struct {  // a pulse and the repeats it still has to play
     double began, next, gap;
 } agar_echo;
 
-typedef struct {
+typedef struct agar_core {
     // Queues in, one per thread that presses keys. from_host belongs to the audio thread itself.
     agar_ring from_link, from_screen, from_host;
     // Bytes for the grid when it is reached through the host instead of directly.
@@ -221,6 +226,8 @@ typedef struct {
     // Lights thread only.
     uint8_t shown[AGAR_KEYS];
     bool shown_valid;
+
+    agar_practice practice;                  // see learn.h
 } agar_core;
 
 void agar_init(agar_core *c);
@@ -266,4 +273,5 @@ void agar_pages_knob(agar_core *c, int which, int phase, int value);
 void agar_pages_do(agar_core *c, int command, int value);
 void agar_pages_tick(agar_core *c);
 void agar_pages_loaded(agar_core *c);
+void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *l, agar_cell out[AGAR_KEYS]);  // the rest is in learn.h
 #endif
