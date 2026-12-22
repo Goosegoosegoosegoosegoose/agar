@@ -44,7 +44,7 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 
 | Row | What it does |
 | --- | --- |
-| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone, or hold several |
+| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone. Tap others while you hold it, to change them together |
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
@@ -58,7 +58,7 @@ Two keys in the bottom row open something bigger. Tap them again to go back.
   - **Layout** steps through five pictures: the first five notes, one hand position with finger numbers, the full scale, only C and the root, and what a LinnStrument shows by itself. **Move** puts the hand position somewhere else.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 
-Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else.
+Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else. A tapped Clear switches itself off after one reset.
 
 | Key | What it does |
 | --- | --- |

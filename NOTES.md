@@ -4,8 +4,10 @@ Written on December 22, 2026, so a new chat can continue without the old one. Th
 
 ## Where it stands
 
-- Agar runs in AUM on a real iPad with a real FREEPOET Grid, installed through AltStore with a free Apple ID. Version 0.1.8 worked as intended.
-- Built: 7 tracks, a page for every parameter except Cycles and Random, step locks, mutes, Temp, Clear, Undo, Length, all tracks at once, a Keys page, saving with the AUM session.
+- Agar runs in AUM on a real iPad with a real FREEPOET Grid, installed through AltStore with a free Apple ID. Version 0.1.10 worked as intended.
+- Built: 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, a Keys page that teaches scales, saving with the AUM session.
+- On December 22 every key on every page was compared with the T-1's manual, and what was off got fixed (see the audit below). None of that has been tried on the real grid yet.
+- The manual is the Claude doc "Agar manual". `tools/pictures.py FOLDER` draws its pictures from the real core, so run it again when keys or colors change.
 - Dark keys, because nothing is behind them yet: Cycles, Random, Bank, Pattern. Tempo only says that AUM sets it.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
@@ -14,9 +16,23 @@ Written on December 22, 2026, so a new chat can continue without the old one. Th
 - **A plugin inside AUM,** not a web page or a separate app. The grid script decides nothing: it sends keys and shows colors.
 - **7 tracks,** not the T-1's 16, so all of them fit on the grid with the control row still there.
 - **The T-1's rules** come from its manual. They are written out in the Claude doc "T-1 manual readout and grid port plan", and the first layout is the page "T-1 grid mockup". Both still say 16 tracks.
-- **The Keys page matches a LinnStrument 200** key for key: fourths, F#1 at its bottom left, C red, other naturals blue. Rows 1-6 are notes; the track row stays, because losing it was confusing. Ctrl shows the scale in the colors of the linnscale script: root yellow, third and fifth green, the rest white.
+- **The Keys page matches a LinnStrument 200** key for key: fourths, F#1 at its bottom left. Rows 1-6 are notes; the track row stays, because losing it was confusing.
+- **Note colors:** C is always red, in every scale and layout, as a landmark for the fingers. The root is yellow unless it is C, other naturals are blue, sharps and flats green, sounding notes white. The colors differ by hue, not by brightness, because the user needs that. Ctrl shows the steps in the colors of the linnscale script: root yellow, third and fifth green, the rest white.
+- **Five layouts to learn with,** each with a little less help: Five notes (the pentascales of eNovativePiano, the user's course), One position, Full scale, C and root, Usual layout.
+- **The grid's layout stays as it is.** New things from Petri come as extra pages and as the look on the iPad.
 - **Undo** and the circle of fifths are ours. The T-1 has neither.
-- **Guesses, to be tuned by ear:** how far Range, Accent, Timing, Pace and Ramp go (top of `core/engine.c`), and how long a hold is (`HOLD_SECONDS` in `core/pages.c`, 0.34 s).
+- **Guesses, to be tuned by ear:** how strong Accent, Pace and Ramp are and how Probability is shared out (top of `core/engine.c`), and how long a hold is (`HOLD_SECONDS` in `core/pages.c`, 0.34 s).
+
+## The audit against the T-1
+
+Fixed on December 22: steps above 16 were silent, because Length was 1 bar (it is Endless now). Style moves with every note and has a direction. Sustain, Phrase and Groove reach the repeats too. Range and Accent go below 0. Delay counts in note values, up to a quarter. Timing +8 is a triplet swing. Taking out a hit lowers Pulses. Clear resets what the next key sets, wherever that key is. New: several tracks or steps together, Copy (Ctrl and Clear), endless repeats, Voicing, Style, Range, Accent and Timing for single steps.
+
+Still different:
+
+- **Not built:** Cycles, Random and Rate, Bank, Pattern and Quantize, FX tracks with Hold, CC tracks, Output (one track driving another), retrigger steps, free Division and Time, CV.
+- **On purpose:** 7 tracks, Pulses can be 0, a single tap keeps Temp, Mute, Clear and Ctrl on, holding a parameter opens a page, tempo from AUM.
+- **Unclear in the manual:** the normal Length (the website says 1 bar, the guidebook for OS 2.0 says infinite), what Timing x2 and x4 mean exactly, how the 16 values of a groove fit its length.
+- A step's own settings stay where they are when Rotate moves the hits.
 
 ## Next
 
@@ -44,6 +60,14 @@ Draw notes on a track, then use everything else on them.
 ### 3. Patterns and banks
 
 16 banks of 16 patterns as on the T-1, changes waiting for Quantize, Temp saved into a pattern slot, copy. The saved song format needs a line that says which pattern the tracks belong to.
+
+### 4. Theory pages and games
+
+For the user's piano course: short pages with a "Show me" button that lights the grid and plays, and games that ask for notes, intervals and chords and remember what gets missed.
+
+### 5. An Experimental section
+
+Asked for on December 22: a place to try new ideas once the features above have been checked. The first ones come from the way Caterina Barbieri builds pieces out of one pattern.
 
 ### Later
 
