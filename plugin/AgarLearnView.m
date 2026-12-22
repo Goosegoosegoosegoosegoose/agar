@@ -458,9 +458,15 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _text.text = @"Pick a game or a page. On the grid: Keys, then Learn. Everything follows the key of the track you are on. Tap the circle for another one.";
     }
     [self listRows];
-    NSUInteger here = [_rows indexOfObject:@(page ? l->item : self.opened ? ROW_GAME + l->mode - LEARN_FADE : -1)];
-    if (here != NSNotFound) [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)here inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
     if (!samePage) _right.contentOffset = CGPointZero;
+}
+
+- (void)findInList {
+    const agar_learn *l = &_song.learn;
+    NSUInteger here = [_rows indexOfObject:@(l->mode == LEARN_PAGE ? l->item : self.opened ? ROW_GAME + l->mode - LEARN_FADE : -1)];
+    if (here == NSNotFound) return;
+    [_list layoutIfNeeded];
+    [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)here inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
 }
 
 // One below the other. Texts first, so that nothing is cut off in any window.
@@ -624,6 +630,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         SetText(_weak, agar_memory_weak(&memory, weak, sizeof weak) ? [NSString stringWithFormat:@"You miss these most, so they come up more often: %s", weak] : @"");
     }
     if (turned) [self place];
+    if (other) [self findInList];
     [_shape show:cells];
     int hue = l->mode == LEARN_PAGE ? agar_chapter_at(agar_page_chapter(l->item))->hue : 9;
     for (AgarExample *e in _examples) [e open:e.tag == l->example playing:e.tag == l->example && l->now >= 0 hue:hue];
