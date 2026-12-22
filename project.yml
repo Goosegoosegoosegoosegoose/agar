@@ -64,7 +64,7 @@ targets:
   AgarTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [tests/AgarTests.m, { path: plugin, includes: [AgarAudioUnit.*, AgarLink.*, AgarState.h] }, core]
+    sources: [tests/AgarTests.m, { path: plugin, excludes: [Info.plist] }, core]
     dependencies:
       - target: Agar
       - sdk: AudioToolbox.framework

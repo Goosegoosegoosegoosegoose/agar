@@ -1,93 +1,254 @@
+// The sequencer without hardware: rhythm, timing, notes, keys, undo, saving, and a lot of random key presses.
 #include "../core/agar.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct { uint64_t at; int cable; uint8_t b[3]; } ev;
-static ev log_[200000]; static int nlog; static uint64_t now_;
+static ev got[400000]; static int n_got; static uint64_t now_; static uint32_t last_frame, block_frames;
 static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) {
-    (void)x; assert(nlog < 200000); assert(f < 4096);
-    log_[nlog].at = now_ + f; log_[nlog].cable = cable; memcpy(log_[nlog].b, b, 3); nlog++;
+    (void)x; assert(n_got < 400000); assert(f < block_frames); assert(b[1] < 128 && b[2] < 128);
+    if (!cable) { assert(f >= last_frame); last_frame = f; }  // in order
+    got[n_got].at = now_ + f; got[n_got].cable = cable; memcpy(got[n_got].b, b, 3); n_got++;
 }
-static agar_core c;
-static void reset(void) { agar_init(&c); nlog = 0; now_ = 0; }
-static void run(int blocks, int frames, double sr, double tempo, double *beat, bool playing) {
-    for (int i = 0; i < blocks; i++) {
-        agar_render(&c, (uint32_t)frames, sr, tempo, *beat, playing, emit, NULL);
-        now_ += (uint64_t)frames;
-        if (playing) *beat += frames * tempo / 60 / sr;
-    }
+static agar_core *c;
+static double beat, sr = 48000, tempo = 120; static bool host;
+static void reset(void) { agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; sr = 48000; tempo = 120; }
+static void block(uint32_t frames) {
+    last_frame = 0; block_frames = frames;
+    agar_render(c, frames, sr, tempo, beat, host, emit, NULL);
+    now_ += frames; if (host) beat += frames * tempo / 60 / sr;
 }
-static int balance(void) {  // every note on has its off
-    int on[128] = {0}, bad = 0;
-    for (int i = 0; i < nlog; i++) {
-        if (log_[i].cable) continue;
-        if (log_[i].b[0] == 0x90) on[log_[i].b[1]]++;
-        else { on[log_[i].b[1]]--; if (on[log_[i].b[1]] < 0) bad++; }
+static void seconds(double s) { for (uint64_t end = now_ + (uint64_t)(s * sr); now_ < end;) block(end - now_ < 256 ? (uint32_t)(end - now_) : 256); }
+static int unbalanced(void) {
+    static int on[16][128]; memset(on, 0, sizeof on); int bad = 0;
+    for (int i = 0; i < n_got; i++) {
+        if (got[i].cable) continue;
+        int *q = &on[got[i].b[0] & 15][got[i].b[1]];
+        if ((got[i].b[0] & 0xF0) == 0x90) { if ((*q)++) bad++; } else if (--*q < 0) bad++;
     }
-    for (int i = 0; i < 128; i++) bad += abs(on[i]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 128; k++) bad += abs(on[i][k]);
     return bad;
 }
+static int ons(int channel, uint64_t *at, int *note, int *vel) {
+    int n = 0;
+    for (int i = 0; i < n_got; i++) if (!got[i].cable && got[i].b[0] == (0x90 | channel) && got[i].at + 2 < now_) { if (at) at[n] = got[i].at; if (note) note[n] = got[i].b[1]; if (vel) vel[n] = got[i].b[2]; n++; }
+    return n;
+}
+#define T(i) (c->song.p.t[i])
+static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
+static void tap(int k) { key(k, 1); block(480); key(k, 0); }
+static void hold(int k) { key(k, 1); seconds(.4); key(k, 0); }
+enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112 };
 static int sent; static void count_send(void *x, const uint8_t b[3]) { (void)x; assert(b[1] < 128 && b[2] < 128); sent++; }
+static void solo(int steps, int pulses) { agar_track_reset(&T(0), 0); T(0).v[AP_STEPS] = (int16_t)steps; T(0).v[AP_PULSES] = (int16_t)pulses; }
+#define CHECK(...) do { if (!(__VA_ARGS__)) { printf("line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
+
+static uint64_t at[100000]; static int note[100000], vel[100000];
+
+static void rhythm(void) {
+    agar_track t;
+    for (int n = 1; n <= 64; n++) for (int p = 0; p <= n; p++) {
+        agar_track_reset(&t, 0); t.v[AP_STEPS] = (int16_t)n; t.v[AP_PULSES] = (int16_t)p;
+        int count = 0, prev = -1, first = -1, small = 99, big = 0;
+        for (int i = 0; i < n; i++) if (agar_hit(&t, i)) { count++; if (prev >= 0) { int g = i - prev; if (g < small) small = g; if (g > big) big = g; } else first = i; prev = i; }
+        CHECK(count == p);
+        if (p) { int g = first + n - prev; if (g < small) small = g; if (g > big) big = g; CHECK(big - small <= 1 && first == 0); }  // as even as it gets, starting on 1
+        for (int r = 0; r < n; r += 5) { t.v[AP_ROTATE] = (int16_t)r; int k = 0; for (int i = 0; i < n; i++) k += agar_hit(&t, i); CHECK(k == p); if (p) CHECK(agar_hit(&t, r)); }
+    }
+}
+
+static void timing(void) {
+    int sizes[] = {64, 256, 441, 1024, 4096}; double tempos[] = {60, 119.97, 174, 280};
+    for (int si = 0; si < 5; si++) for (int ti = 0; ti < 4; ti++) for (int h = 0; h < 2; h++) for (int d = 0; d < 12; d++) {
+        reset(); solo(16, 16); T(0).v[AP_DIVISION] = (int16_t)d; T(0).v[AP_LENGTH] = 8; sr = 44100; tempo = tempos[ti]; host = h; beat = h ? 7.3 : 0;
+        double from = h ? 7.3 * 4 : 0, len = AGAR_DIVISIONS[d];
+        if (!h) { agar_key(&c->from_screen, CTL, 1); agar_key(&c->from_screen, CTL, 0); }
+        while (now_ < 30 * sr) block((uint32_t)sizes[si]);
+        int n = ons(0, at, NULL, NULL); double first = ceil(from / len - 1e-6) * len, worst = 0;
+        for (int i = 0; i < n; i++) worst = fmax(worst, fabs((double)at[i] - (first + i * len - from) * 15 / tempo * sr));
+        int want = (int)floor((from + now_ / sr * tempo / 15 - first) / len + 1);
+        if (worst > 1.01 || abs(n - want) > 1) { printf("timing: size %d tempo %.2f host %d div %d: %d notes (want %d), worst %.2f samples\n", sizes[si], tempo, h, d, n, want, worst); exit(1); }
+        if (!h) { agar_key(&c->from_screen, CTL, 1); block(64); } else { host = false; block(64); }
+        CHECK(!unbalanced());
+    }
+    // 5 steps against 4 beats, starting over every bar; then endless
+    reset(); solo(5, 1); host = true; seconds(4); int n = ons(0, at, NULL, NULL);
+    CHECK(n == 8); for (int i = 0; i < 8; i++) CHECK(llabs((long long)at[i] - (long long)((i / 4) * 96000 + i % 4 * 5 * 6000)) <= 1);
+    reset(); solo(5, 1); T(0).v[AP_LENGTH] = 8; host = true; seconds(4); n = ons(0, at, NULL, NULL);
+    CHECK(n == 7); for (int i = 0; i < n; i++) CHECK(llabs((long long)at[i] - i * 30000LL) <= 1);
+    // swing and delay, early ones too: nothing lost, nothing twice
+    for (int tim = -7; tim <= 8; tim++) for (int del = -7; del <= 8; del += 3) for (int sp = 0; sp < 3; sp++) {
+        reset(); solo(16, 16); T(0).v[AP_TIMING] = (int16_t)tim; T(0).v[AP_DELAY] = (int16_t)del; T(0).v[AP_TIMING_SPREAD] = (int16_t)sp; host = true; seconds(2); n = ons(0, at, NULL, NULL);
+        CHECK(n >= 15 && n <= 17);
+        for (int i = 1; i < n && i < 16; i++) CHECK(fabs((double)at[i] - (i + ((i >> sp) & 1) * tim * .04 + del * .05) * 6000) <= 1.01);
+    }
+    // the host jumps back, forward and stops
+    reset(); solo(16, 16); host = true; seconds(1); beat = 0; seconds(1); beat = 64.1; seconds(1); host = false; seconds(1);
+    CHECK(!unbalanced()); n = ons(0, at, NULL, NULL); CHECK(n >= 24 && n <= 25);
+    CHECK(atomic_load(&c->at_step[0]) == -1 && !atomic_load(&c->running));
+    // the Play key pauses and rejoins while the host runs
+    reset(); solo(16, 16); host = true; seconds(1); tap(CTL); n_got = 0; seconds(1); CHECK(!ons(0, 0, 0, 0)); tap(CTL); seconds(1); CHECK(ons(0, at, 0, 0) >= 7);
+}
+
+static void repeats(void) {
+    // 3 repeats at 1/32 after each of 4 pulses
+    reset(); solo(16, 4); T(0).v[AP_REPEATS] = 3; T(0).v[AP_TIME] = 5; T(0).v[AP_RAMP] = -4; host = true; seconds(2);
+    int n = ons(0, at, note, vel); CHECK(n == 16);
+    for (int i = 0; i < 16; i++) { CHECK(llabs((long long)at[i] - (i / 4 * 24000 + i % 4 * 3000)) <= 1); CHECK(vel[i] == 95 - i % 4 * 20); }
+    // choke: many repeats never pass the next pulse and never double it
+    reset(); solo(16, 4); T(0).v[AP_REPEATS] = 48; T(0).v[AP_TIME] = 5; host = true; seconds(4); n = ons(0, at, NULL, NULL); CHECK(n == 64);
+    for (int i = 1; i < n; i++) CHECK(llabs((long long)(at[i] - at[i - 1]) - 3000) <= 1);
+    // tail: repeats of one pulse run on under the next
+    reset(); solo(16, 2); T(0).v[AP_REPEATS] = 12; T(0).v[AP_TIME] = 4; T(0).v[AP_TAIL] = 1; T(0).v[AP_PHRASE] = 1; T(0).v[AP_PHRASE_LENGTH] = 0; T(0).v[AP_RANGE] = 4; host = true; seconds(2);
+    n = ons(0, at, NULL, NULL); CHECK(n == 16 + 5);
+    // pace: slower to the right, faster to the left
+    for (int p = -7; p <= 8; p += 15) { reset(); solo(16, 1); T(0).v[AP_REPEATS] = 4; T(0).v[AP_TIME] = 4; T(0).v[AP_PACE] = (int16_t)p; host = true; seconds(1.9); n = ons(0, at, NULL, NULL); CHECK(n == 5);
+        for (int i = 2; i < 5; i++) CHECK(p > 0 ? at[i] - at[i - 1] > at[i - 1] - at[i - 2] : at[i] - at[i - 1] < at[i - 1] - at[i - 2]); }
+    // probability: nothing at the far ends, repeats survive on the left side
+    reset(); solo(16, 16); T(0).v[AP_PROBABILITY] = 8; host = true; seconds(8); CHECK(ons(0, 0, 0, 0) == 0);
+    reset(); solo(16, 16); T(0).v[AP_PROBABILITY] = -7; host = true; seconds(8); CHECK(ons(0, 0, 0, 0) == 0);
+    reset(); solo(16, 16); T(0).v[AP_PROBABILITY] = 4; host = true; seconds(60); n = ons(0, 0, 0, 0); CHECK(n > 150 && n < 340);
+}
+
+static void pitches(void) {
+    CHECK(agar_shift(60, 1, 0xFFF) == 61);
+    agar_track t; agar_track_reset(&t, 0); uint16_t s = agar_scale(&t);  // A minor
+    CHECK(s == (1 << 0 | 1 << 2 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9 | 1 << 11));
+    CHECK(agar_shift(57, 2, s) == 60 && agar_shift(57, 4, s) == 64 && agar_shift(64, -4, s) == 57 && agar_shift(61, 0, s) == 62);
+    for (int sc = 0; sc < 8; sc++) for (int root = 0; root < 12; root++) for (int up = -7; up <= 8; up++) {
+        t.v[AP_SCALE] = (int16_t)sc; t.v[AP_ROOT] = (int16_t)root; t.v[AP_PITCH] = (int16_t)up; s = agar_scale(&t); int want[8], heard[8], n = 0;
+        for (int k = 48; k < 84 && n < 8; k++) if (s >> k % 12 & 1) want[n++] = k;
+        agar_set_pool(&t, -1, want, n); CHECK(agar_pool(&t, -1, heard) == n); for (int i = 0; i < n; i++) CHECK(heard[i] == want[i]);  // what you press is what you hear
+    }
+    // every style and phrase stays in the scale
+    for (int st = 0; st < 10; st++) for (int ph = 0; ph < 8; ph++) {
+        reset(); solo(16, 11); T(0).v[AP_STYLE] = (int16_t)st; T(0).v[AP_PHRASE] = (int16_t)ph; T(0).v[AP_RANGE] = 9; T(0).v[AP_VOICING] = (int16_t)(st % 2 ? -5 : 6); T(0).v[AP_PHRASE_LENGTH] = 0; T(0).v[AP_REPEATS] = 2;
+        T(0).v[AP_SCALE] = 3; T(0).notes[0] = 57; T(0).notes[1] = 60; T(0).notes[2] = 64; T(0).note_count = 3; host = true; seconds(4);
+        int n = ons(0, at, note, NULL); CHECK(n > 40); s = agar_scale(&T(0)); int low = 127, high = 0;
+        for (int i = 0; i < n; i++) { CHECK(s >> note[i] % 12 & 1); if (note[i] < low) low = note[i]; if (note[i] > high) high = note[i]; }
+        CHECK(high - low >= 12); host = false; block(64); CHECK(!unbalanced());
+    }
+    // mono fixed walks through the notes; poly plays them together
+    reset(); host = true; seconds(2); int n = ons(0, at, note, NULL); CHECK(n == 7); for (int i = 0; i < 7; i++) CHECK(note[i] == (int[]){57, 60, 64}[i % 3]);
+    reset(); T(0).v[AP_STYLE] = 0; host = true; seconds(2); CHECK(ons(0, at, note, NULL) == 21);
+    // sustain 100%: over just before the next step
+    reset(); solo(16, 16); host = true; seconds(2);
+    for (int i = 1; i < n_got; i++) CHECK((got[i].b[0] >> 4) == (i % 2 ? 8 : 9));
+    // extra channels
+    reset(); solo(16, 4); T(0).more_channels = 1 << 4; host = true; seconds(2); CHECK(ons(0, 0, 0, 0) == 4 && ons(4, 0, 0, 0) == 4);
+}
+
+static void keys(void) {
+    // tap and hold
+    reset(); solo(16, 4);
+    tap(PAR + 8); CHECK(c->song.view == AV_MIX && c->song.par == 8); tap(PAR + 8); CHECK(c->song.view == AV_STEPS);
+    hold(PAR + 12); CHECK(c->song.view == AV_PAGE && c->song.par == 12); tap(PAR + 12); CHECK(c->song.view == AV_STEPS);
+    tap(PAR + 3); CHECK(c->song.par == 12);  // Cycles: later
+    // steps by hand: sticky when placed, back again when taken out
+    tap(1); CHECK(agar_hit(&T(0), 1)); tap(0); CHECK(!agar_hit(&T(0), 0));
+    tap(PAR + 1); tap(PAR + 1); tap(VAL + 4); CHECK(T(0).v[AP_PULSES] == 5 && agar_hit(&T(0), 1) && agar_hit(&T(0), 0)); tap(1); CHECK(!T(0).hand[1]);
+    tap(20); CHECK(c->song.view == AV_STEPS);  // past the end: nothing
+    // two steps at once
+    key(2, 1); key(3, 1); key(2, 0); key(3, 0); CHECK(agar_hit(&T(0), 2) && agar_hit(&T(0), 3) != 0);
+    // undo all of it
+    reset(); agar_pattern *start = malloc(sizeof *start); memcpy(start, &c->song.p, sizeof *start); tap(3); tap(PAR + 8); tap(VAL); tap(0); tap(PAR + 9); tap(VAL + 3); CHECK(c->song.undos == 4);
+    while (c->song.undos) tap(CTL + 9);
+    CHECK(!memcmp(start, &c->song.p, sizeof *start)); tap(CTL + 9); CHECK(!strcmp(c->song.title, "Nothing to undo")); free(start);
+    // a held step: only that one changes. Kept when just held, let go when used
+    reset(); solo(16, 4); hold(4); CHECK(c->song.step == 4); tap(PAR + 8); CHECK(c->song.view == AV_STEPS); tap(VAL + 15); CHECK(agar_get(&T(0), AP_VELOCITY, 4) == 127 && T(0).v[AP_VELOCITY] == 95); tap(4); CHECK(c->song.step == -1 && agar_hit(&T(0), 4));
+    key(8, 1); tap(PAR + 9); tap(VAL + 0); key(8, 0); CHECK(c->song.step == -1 && agar_get(&T(0), AP_SUSTAIN, 8) == 10 && agar_get(&T(0), AP_SUSTAIN, 0) == 100 && agar_hit(&T(0), 8));
+    // its own chord
+    hold(4); hold(PAR + 12); CHECK(c->song.step == 4 && c->song.view == AV_PAGE); tap(9 + 2); int own[8]; CHECK(agar_pool(&T(0), 4, own) == 3 && T(0).note_count == 1); tap(PAR + 12); tap(4); CHECK(c->song.step == -1);
+    // values
+    tap(VAL + 0); reset(); solo(16, 4); tap(PAR + 0); tap(PAR + 0); tap(VAL + 15); CHECK(T(0).v[AP_STEPS] == 64); tap(VAL + 1); CHECK(T(0).v[AP_STEPS] == 8);
+    tap(PAR + 1); tap(PAR + 1); for (int i = 0; i < 16; i++) { tap(VAL + i); CHECK(T(0).v[AP_PULSES] == (i < 8 ? i + 1 : 8)); } tap(VAL); tap(VAL); CHECK(T(0).v[AP_PULSES] == 0);
+    // second functions: switched on, or held
+    tap(PAR + 8); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_PROBABILITY] == -7); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_VELOCITY] == 7);
+    key(CTL + 6, 1); tap(VAL + 15); key(CTL + 6, 0); CHECK(T(0).v[AP_PROBABILITY] == 8 && c->song.latch == LATCH_NONE);
+    // compare tracks: every key gives its own level
+    reset(); for (int p = 0; p < 16; p++) { if (p == 3 || p == 15) continue; tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p); for (int r = 0; r < 4; r++) { tap(r * 16 + 5); agar_cell v[128]; agar_song s; agar_read(c, &s); agar_view(c, &s, v); if (p > 1) for (int q = 0; q < 4; q++) CHECK((v[q * 16 + 5].color % 8 > 1) == (q >= r)); } }
+    CHECK(T(5).v[AP_VELOCITY] != 95 && T(0).v[AP_VELOCITY] == 95);
+    // mutes land together
+    reset(); tap(CTL + 4); tap(TRK + 1); tap(TRK + 2); CHECK(!T(1).mute && c->song.staged == 6); tap(CTL + 4); CHECK(T(1).mute && T(2).mute && !c->song.staged && c->song.latch == LATCH_NONE);
+    key(CTL + 4, 1); tap(TRK + 1); CHECK(T(1).mute); key(CTL + 4, 0); CHECK(!T(1).mute && T(2).mute && c->song.cur == 0);
+    // Temp: tapped, held, undone, and mutes that wait for it
+    reset(); agar_pattern was = c->song.p; tap(CTL + 3); CHECK(c->song.temp); tap(PAR + 8); tap(VAL + 0); hold(PAR + 1); tap(3); CHECK(memcmp(&was, &c->song.p, sizeof was)); tap(CTL + 3); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
+    key(CTL + 3, 1); tap(VAL + 9); CHECK(memcmp(&was, &c->song.p, sizeof was)); key(CTL + 3, 0); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
+    tap(CTL + 3); tap(CTL + 4); tap(TRK + 3); tap(CTL + 4); CHECK(!T(3).mute && c->song.staged); tap(CTL + 3); CHECK(T(3).mute && !c->song.staged);
+    // Clear
+    reset(); hold(PAR + 12); CHECK(c->song.octave == 3); tap(48 + 1); CHECK(T(0).note_count == 4); tap(CTL + 5); tap(PAR + 12); CHECK(T(0).note_count == 1 && c->song.latch == LATCH_NONE);
+    key(CTL + 5, 1); tap(PAR + 9); tap(TRK + 0); key(CTL + 5, 0); CHECK(T(0).v[AP_PULSES] == 0 && c->song.latch == LATCH_NONE); tap(CTL + 9); CHECK(T(0).v[AP_PULSES] == 7);
+    // Pitch: chords on the ring, harmony forward and back, keys in and out
+    reset(); hold(PAR + 12); int p[8]; tap(7);
+    tap(16 + 12); CHECK(agar_pool(&T(0), -1, p) == 3 && p[0] == 57 && p[1] == 60 && p[2] == 64); CHECK(!strcmp(c->song.title, "A minor: A3 C4 E4"));
+    tap(9 + 1); CHECK(!strcmp(c->song.title, "C major: C4 E4 G4")); tap(48 + 12); CHECK(strstr(c->song.title, "B diminished"));
+    tap(9 + 1); tap(15); agar_pool(&T(0), -1, p); CHECK(p[0] == 62 && p[1] == 64); tap(15); tap(15); agar_pool(&T(0), -1, p); CHECK(p[0] == 62 && p[1] == 65 && p[2] == 69); tap(47); tap(47); tap(47); agar_pool(&T(0), -1, p); CHECK(p[0] == 60 && p[1] == 64 && p[2] == 67); c->song.octave = 4;
+    tap(14); agar_pool(&T(0), -1, p); CHECK(p[0] == 62 && T(0).v[AP_PITCH] == 1); tap(16 + 14); CHECK(T(0).v[AP_PITCH] == 0);
+    tap(33); CHECK(T(0).note_count == 3 && strstr(c->song.title, "outside")); tap(49); CHECK(T(0).note_count == 4); tap(49); CHECK(T(0).note_count == 3);
+    // heard once while stopped
+    seconds(1); n_got = 0; tap(50); seconds(1); int one = ons(0, 0, 0, 0); CHECK(one == 0 && !unbalanced()); tap(50); seconds(1); CHECK(ons(0, 0, 0, 0) == 1 && !unbalanced());
+    // user scale
+    reset(); hold(PAR + 13); tap(48 + 1); CHECK(T(0).v[AP_SCALE] == 7 && agar_scale(&T(0)) >> 1 & 1); for (int i = 0; i < 12; i++) { while (agar_scale(&T(0)) >> i & 1 && agar_scale(&T(0)) != 1 << i) tap(48 + i); }
+    CHECK(__builtin_popcount(agar_scale(&T(0))) == 1); host = true; seconds(2); host = false; block(64); CHECK(!unbalanced());
+    // knobs: one undo for a whole turn
+    reset(); tap(PAR + 8); int u = c->song.undos; agar_knob(&c->from_screen, 0, AGAR_KNOB_START, 0); for (int i = 1; i < 100; i++) { agar_knob(&c->from_screen, 0, AGAR_KNOB_TURN, i); block(64); } agar_knob(&c->from_screen, 0, AGAR_KNOB_END, 0); agar_knob(&c->from_screen, 1, AGAR_KNOB_TURN, -3); block(64);
+    CHECK(T(0).v[AP_VELOCITY] == 99 && T(0).v[AP_PROBABILITY] == -3 && c->song.undos == u + 2); tap(CTL + 9); tap(CTL + 9); CHECK(T(0).v[AP_VELOCITY] == 95);
+    // through the host
+    reset(); uint8_t on[3] = {0x9F, PAR + 8, 127}, off[3] = {0x8F, PAR + 8, 0}, other[3] = {0x90, 60, 100}, cmd[3] = {0xAE, 3, 65};
+    CHECK(agar_host_midi(c, on, 3) && agar_host_midi(c, off, 3) && agar_host_midi(c, cmd, 3) && !agar_host_midi(c, other, 3) && !agar_host_midi(c, on, 1)); block(64); CHECK(c->song.view == AV_MIX);
+}
+
+static void tidy(agar_pattern *p) {  // what a step's locks hold when they are off doesn't matter
+    for (int i = 0; i < 16; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
+        if (!(t->locked[s] >> AL_NOTES & 1)) t->lock_note_count[s] = 0;
+        for (int k = t->lock_note_count[s]; k < 8; k++) t->lock_notes[s][k] = 0; } }
+}
+static char text[400000], text2[400000];
+static int biggest;
+static void saving(void) {
+    int n = agar_store(c, text, sizeof text); CHECK(n > 0); if (n > biggest) biggest = n;
+    agar_song *s = calloc(1, sizeof *s); CHECK(agar_load(s, text, n)); int m = agar_save(s, text2, sizeof text2); CHECK(m == n && !memcmp(text, text2, (size_t)n));
+    agar_pattern *a = malloc(sizeof *a), *b = malloc(sizeof *b); memcpy(a, &c->song.p, sizeof *a); memcpy(b, &s->p, sizeof *b); tidy(a); tidy(b); CHECK(!memcmp(a, b, sizeof *a)); free(a); free(b);
+    for (int i = 0; i < 20; i++) { memcpy(text2, text, (size_t)n); for (int k = 0; k < 30; k++) text2[rand() % n] = (char)(rand() % 256); agar_load(s, text2, rand() % n); }  // damaged: no crash
+    free(s);
+}
+
+static void mashing(void) {
+    srand(11);
+    for (int round = 0; round < 12; round++) {
+        reset(); int down[128] = {0};
+        for (int i = 0; i < 12000; i++) {
+            for (int j = rand() % 3; j > 0; j--) { int k = rand() % 128; if (k == CTL + 5 && rand() % 4) continue; down[k] = !down[k]; agar_key(k % 2 ? &c->from_link : &c->from_screen, k, down[k]); }
+            if (rand() % 200 == 0) agar_knob(&c->from_screen, rand() % 2, rand() % 3, rand() % 700 - 100);
+            if (rand() % 400 == 0) host = !host;
+            if (rand() % 600 == 0) beat = rand() % 640 / 7. - 4;
+            if (rand() % 300 == 0) tempo = 20 + rand() % 280;
+            block(32u << rand() % 7);
+            for (int t = 0; t < 16; t++) { agar_track *q = &T(t); CHECK(q->note_count >= 1 && q->note_count <= 8); for (int p = 0; p < AP_COUNT; p++) CHECK(q->v[p] >= AGAR_PARAMS[p].lo && q->v[p] <= AGAR_PARAMS[p].hi); }
+            if (i % 50 == 0) { agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); for (int k = 0; k < 128; k++) CHECK(v[k].color < 128 && strlen(v[k].label) < 11);
+                for (int w = 0; w < 2; w++) if (agar_knob_param(&s, w) >= 0) { int lo, hi, x; agar_knob_range(&s, w, &lo, &hi, &x); CHECK(lo <= x && x <= hi); } }
+            if (i % 1500 == 0) saving();
+            if (n_got > 300000) { agar_silence(c, emit, NULL); CHECK(!unbalanced()); n_got = 0; }
+        }
+        saving(); last_frame = 0; block_frames = 1; agar_silence(c, emit, NULL); CHECK(!unbalanced());
+    }
+    // opening a saved song while playing
+    reset(); host = true; seconds(1); solo(7, 3); c->song.p.t[4].v[AP_TIMING] = 1; c->dirty = true; block(64); int n = agar_store(c, text, sizeof text); reset(); host = true; seconds(1.03);
+    CHECK(agar_restore(c, text, n)); CHECK(agar_store(c, text2, sizeof text2) == n && !memcmp(text, text2, (size_t)n)); block(64); CHECK(T(0).v[AP_STEPS] == 7 && !unbalanced()); CHECK(!agar_restore(c, "rubbish", 7) && !agar_restore(c, "", 0));
+}
 
 int main(void) {
-    double beat = 0;
-    // keys
-    reset();
-    agar_key(&c.from_link, 5, true); run(1, 256, 48000, 120, &beat, false);
-    assert(nlog == 1 && log_[0].b[0] == 0x90 && log_[0].b[1] == agar_note_for_key(5));
-    agar_key(&c.from_link, 5, false); run(1, 256, 48000, 120, &beat, false);
-    assert(nlog == 2 && log_[1].b[0] == 0x80 && balance() == 0);
-    for (int k = 0; k < 112; k++) { int n = agar_note_for_key(k); assert(n >= 21 && n <= 127); }
-    assert(agar_note_for_key(112) == -1 && agar_note_for_key(127) == -1 && agar_note_for_key(200) == -1);
-
-    // free-running beat: exact spacing for one minute, across odd block sizes
-    int sizes[] = {64, 256, 441, 1024, 4096};
-    double tempos[] = {60, 119.97, 174, 280};
-    for (int si = 0; si < 5; si++) for (int ti = 0; ti < 4; ti++) for (int host = 0; host < 2; host++) {
-        reset(); beat = host ? 7.3 : 0;
-        agar_key(&c.from_screen, 112, true); agar_key(&c.from_screen, 112, false);
-        double sr = 44100, tempo = tempos[ti];
-        run((int)(60 * sr / sizes[si]), sizes[si], sr, tempo, &beat, host);
-        double want = sr * 60 / tempo / 4; uint64_t last = 0; int ons = 0; double worst = 0;
-        for (int i = 0; i < nlog; i++) if (log_[i].b[0] == 0x90) {
-            if (ons++) { double e = fabs((double)(log_[i].at - last) - want); if (e > worst) worst = e; }
-            last = log_[i].at;
-        }
-        int expect = (int)((int)(60 * sr / sizes[si]) * (double)sizes[si] / sr / 60 * tempo * 4);
-        if (abs(ons - expect) > 1 || worst > 1.01) { printf("beat: size %d tempo %.2f host %d: %d ons (want %d) worst %.2f\n", sizes[si], tempo, host, ons, expect, worst); return 1; }
-    }
-    // host transport: start, stop, jump back, loop
-    reset(); beat = 0; atomic_store(&c.beat_on, 1);
-    run(200, 512, 48000, 120, &beat, true); double was = beat; beat = 0; run(100, 512, 48000, 120, &beat, true);
-    run(50, 512, 48000, 120, &beat, false); beat = was; run(50, 512, 48000, 120, &beat, true);
-    int before = nlog; agar_key(&c.from_link, 112, true); run(100, 512, 48000, 120, &beat, true);
-    (void)before; assert(balance() == 0);
-    // silence stops held notes
-    reset(); beat = 0; for (int k = 0; k < 40; k++) agar_key(&c.from_link, k, true);
-    atomic_store(&c.beat_on, 1); run(3, 512, 48000, 120, &beat, false); agar_silence(&c, emit, NULL); assert(balance() == 0);
-    // host MIDI: grid messages are eaten, others are not
-    reset(); uint8_t on[3] = {0x9F, 3, 127}, off[3] = {0x8F, 3, 0}, other[3] = {0x90, 60, 100}, cmd[3] = {0xAE, 3, 65};
-    assert(agar_host_midi(&c, on, 3, 0, emit, NULL) && agar_host_midi(&c, off, 3, 9, emit, NULL) && agar_host_midi(&c, cmd, 3, 0, emit, NULL));
-    assert(!agar_host_midi(&c, other, 3, 0, emit, NULL) && !agar_host_midi(&c, on, 1, 0, emit, NULL) && nlog == 2 && balance() == 0);
-    // random hammering
-    srand(7); reset(); beat = 0; bool pl = false;
-    for (int i = 0; i < 40000; i++) {
-        for (int j = rand() % 4; j > 0; j--) agar_key(rand() % 2 ? &c.from_link : &c.from_screen, rand() % 140 - 6, rand() % 2);
-        if (rand() % 300 == 0) pl = !pl;
-        if (rand() % 500 == 0) beat = rand() % 64;
-        run(1, 32 << (rand() % 7), 48000, 20 + rand() % 280, &beat, pl);
-        if (nlog > 150000) { agar_silence(&c, emit, NULL); assert(balance() == 0); nlog = 0; }
-    }
-    agar_silence(&c, emit, NULL); assert(balance() == 0);
-    // lights: first frame is all 128, then only changes; unchanged picture sends nothing
-    reset(); uint8_t pic[128]; agar_picture(&c, 0, pic); sent = 0;
-    assert(agar_lights(&c, pic, count_send, NULL) == 128 && sent == 129);
-    sent = 0; assert(agar_lights(&c, pic, count_send, NULL) == 0 && sent == 0);
-    int total = 0; for (int i = 1; i <= 300; i++) { agar_picture(&c, i / 30.0, pic); for (int k = 0; k < 128; k++) assert(pic[k] < 128); total += agar_lights(&c, pic, count_send, NULL); }
-    printf("lights: %.0f of 128 keys change per frame, %.0f messages a second\n", total / 300.0, total / 10.0);
+    c = malloc(sizeof *c);
+    rhythm(); timing(); repeats(); pitches(); keys(); mashing();
+    // lights: the first picture is all 128 keys, then only changes; an unchanged picture sends nothing
+    reset(); agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); sent = 0;
+    CHECK(agar_lights(c, v, count_send, NULL) == 128 && sent == 129); sent = 0; CHECK(agar_lights(c, v, count_send, NULL) == 0 && sent == 0);
+    host = true; int total = 0; for (int i = 0; i < 300; i++) { for (int k = 0; k < 6; k++) block(256); agar_read(c, &s); agar_view(c, &s, v); total += agar_lights(c, v, count_send, NULL); }
+    printf("lights while playing: %.1f keys change per picture. Biggest saved song %d bytes\n", total / 300.0, biggest);
     printf("core: all checks pass\n");
+    free(c);
     return 0;
 }

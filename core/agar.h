@@ -1,4 +1,12 @@
-// Agar core: everything that doesn't need an iPad. Plain C, so it can be tested on any computer.
+// Agar core: the sequencer without the iPad. Plain C, so it can be tested on any computer.
+//
+//   agar.c    link to the grid, colors, lock-free queues
+//   song.c    tracks and parameters: names, ranges, scales, saving
+//   engine.c  turns tracks into notes, in time with the host
+//   pages.c   what every key does and shows
+//
+// Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
+// Everyone else reads a published copy (agar_read), so nobody waits for anybody.
 //
 // Link between the plugin and the grid (three-byte MIDI messages, harmless if they reach a synth):
 //   grid -> plugin   9F key 7F / 8F key 00   key down / up        (channel 16, key = row*16 + column, 0-127)
@@ -9,9 +17,10 @@
 #define AGAR_H
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
-#define AGAR_VERSION 1
+#define AGAR_VERSION 1  // of the link, not of the plugin
 #define AGAR_KEYS 128
 
 #define AGAR_ST_KEYON 0x9F
@@ -41,25 +50,128 @@ typedef struct {
 bool agar_ring_push(agar_ring *r, uint32_t v);
 bool agar_ring_pop(agar_ring *r, uint32_t *v);
 
+// ---------------------------------------------------------------- the song
+
+#define AGAR_TRACKS 16
+#define AGAR_STEPS 64
+#define AGAR_POOL 8  // notes in a track
+
+enum {
+    AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
+    AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_ACCENT, AP_GROOVE, AP_TIMING, AP_DELAY, AP_PITCH,
+    AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_GROOVE_LENGTH, AP_TIMING_SPREAD, AP_TAIL,
+    AP_COUNT
+};
+enum { AGAR_PLAIN, AGAR_TWO_SIDED, AGAR_CHOICE };
+
 typedef struct {
-    // Key presses, one ring per thread that can press keys.
-    agar_ring from_link, from_screen;
+    const char *id, *name;       // id is used in saved sessions: never change one
+    int kind, lo, hi, normal;
+    int lock;                    // place in a step's locks, -1 if it can't be set per step
+    int key_count;
+    int16_t keys[16];            // the values on the grid's Values row
+    const char *const *choices;  // names, for AGAR_CHOICE
+    const char *unit;
+} agar_param;
+extern const agar_param AGAR_PARAMS[AP_COUNT];
+
+enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VALUES, AL_NOTES = AL_VALUES };
+
+typedef struct {
+    int16_t v[AP_COUNT];
+    uint16_t user_scale;     // 12 bits, counted from the root
+    uint16_t more_channels;  // bit 0 = channel 1. AP_CHANNEL always plays as well
+    uint8_t notes[AGAR_POOL], note_count, harmony_at, mute;
+    int8_t hand[AGAR_STEPS];  // before rotation: 1 placed by hand, -1 a generated hit taken out, 0 untouched
+    uint16_t locked[AGAR_STEPS];  // which AL_* are set for this step alone
+    int16_t lock[AGAR_STEPS][AL_VALUES];
+    uint8_t lock_notes[AGAR_STEPS][AGAR_POOL], lock_note_count[AGAR_STEPS];
+} agar_track;
+
+typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
+
+enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH };
+enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL };
+
+typedef struct {
+    agar_pattern p;
+    int view, par, cur, step, window, latch, octave, chord;  // step -1 = the whole track
+    uint16_t staged;                                         // mutes that wait for the Mute key
+    bool temp;
+    int undos;
+    char title[48], detail[80];
+} agar_song;
+
+void agar_track_reset(agar_track *t, int index);
+void agar_song_reset(agar_song *s);
+int agar_get(const agar_track *t, int param, int step);  // step -1 = the track's own value
+void agar_set(agar_track *t, int param, int step, int value);
+bool agar_hit(const agar_track *t, int step);
+int agar_pool(const agar_track *t, int step, int out[AGAR_POOL]);  // the notes, transposed and in the scale
+void agar_set_pool(agar_track *t, int step, const int *heard, int count);
+uint16_t agar_scale(const agar_track *t);              // pitch classes, bit 0 = C
+int agar_nearest(int note, uint16_t scale);
+int agar_shift(int note, int scale_steps, uint16_t scale);
+void agar_format(int param, int value, char *out, size_t size);
+extern const char *const AGAR_NOTE_NAMES[12];
+extern const double AGAR_DIVISIONS[12], AGAR_LENGTHS[16];  // in 16ths
+double agar_phrase(int shape, double x);  // x 0-1 over the whole length, result -1 to 1
+double agar_groove(int shape, double x);
+int agar_save(const agar_song *s, char *out, int size);     // returns the length, or -1 if it doesn't fit
+bool agar_load(agar_song *s, const char *text, int length);  // leaves s alone if it isn't a saved song
+
+// ---------------------------------------------------------------- the running sequencer
+
+#define AGAR_VOICES 256
+#define AGAR_ECHOES 96
+#define AGAR_UNDO 50
+
+typedef struct { uint8_t channel, note, track; double on, off; } agar_voice;
+typedef struct {  // a pulse that still has repeats to play
+    bool active, mono;
+    uint8_t track, count, first, notes[AGAR_POOL];
+    int velocity, ramp, chance, done, repeats;
+    int64_t at;             // where in the track's chance sequence it started
+    double next, gap, pace, sustain;
+} agar_echo;
+
+typedef struct {
+    // Queues in, one per thread that presses keys. from_host belongs to the audio thread itself.
+    agar_ring from_link, from_screen, from_host;
     // Bytes for the grid when it is reached through the host instead of directly.
     agar_ring to_grid;
 
-    // Shared with the lights and the screen.
+    // Readable from any thread.
+    _Atomic uint32_t tempo_x100, notes, blocks, now_ms;
+    _Atomic int host_playing, running;
+    _Atomic int at_step[AGAR_TRACKS];        // -1 when stopped
+    _Atomic uint32_t hit_ms[AGAR_TRACKS];
+    _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
-    _Atomic int beat_on, lights_mode, step;
-    _Atomic uint32_t notes, beats, blocks;
-    _Atomic uint32_t tempo_x100;
-    _Atomic int host_playing;
+    _Atomic double place;                    // song position in 16ths
+    _Atomic uint32_t published_seq;
+    agar_song published;
+    _Atomic int incoming_state;              // 0 empty, 1 ready, 2 in use
+    agar_song incoming;
 
     // Audio thread only.
-    int held_note[AGAR_KEYS];
-    struct { int note; double left; } ringing[32];
-    double free_pos;     // 16ths, when the host is stopped
-    int64_t last_step;
-    bool was_playing;
+    agar_song song;
+    agar_pattern before, original;           // for Undo, for Temp
+    agar_pattern history[AGAR_UNDO];
+    int history_at;
+    double clock;                            // 16ths since the start, never jumps
+    double now;                              // seconds
+    double free_pos, expected, last[AGAR_TRACKS];
+    bool was_playing, dirty, knob_open;
+    agar_voice voices[AGAR_VOICES];
+    int voice_count;
+    int16_t voice_at[16][128];
+    agar_echo echoes[AGAR_ECHOES];
+    float chance[AGAR_TRACKS][16];
+    uint32_t rng;
+    double down_at[AGAR_KEYS];
+    uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];
+    int preview[AGAR_POOL], preview_count;   // notes to play once, because a key asked for it
 
     // Lights thread only.
     uint8_t shown[AGAR_KEYS];
@@ -72,19 +184,36 @@ void agar_init(agar_core *c);
 void agar_render(agar_core *c, uint32_t frames, double sample_rate, double tempo, double beat, bool playing,
                  agar_emit emit, void *ctx);
 // Audio thread: a message that came in through the host. Returns true if it was a grid message.
-bool agar_host_midi(agar_core *c, const uint8_t *b, int len, uint32_t frame, agar_emit emit, void *ctx);
+bool agar_host_midi(agar_core *c, const uint8_t *b, int len);
 // Audio thread: stop everything that sounds.
 void agar_silence(agar_core *c, agar_emit emit, void *ctx);
 
-// Any one thread per ring.
+// Any one thread per queue.
 bool agar_key(agar_ring *r, int key, bool is_down);
+enum { AGAR_KNOB_TURN, AGAR_KNOB_START, AGAR_KNOB_END };
+bool agar_knob(agar_ring *r, int which, int phase, int value);
 
-// Lights thread: the picture for time t (seconds), then only the changes since last time.
-void agar_picture(agar_core *c, double t, uint8_t out[AGAR_KEYS]);
-int agar_lights(agar_core *c, const uint8_t want[AGAR_KEYS], agar_send send, void *ctx);
+// Any thread.
+void agar_read(agar_core *c, agar_song *out);
+int agar_store(agar_core *c, char *out, int size);
+bool agar_restore(agar_core *c, const char *text, int length);
+
+typedef struct { uint8_t color; char label[11]; } agar_cell;
+void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
+int agar_knob_param(const agar_song *s, int which);  // -1 if this parameter has no second function
+void agar_knob_range(const agar_song *s, int which, int *lo, int *hi, int *value);
+
+// Lights thread: only what changed since last time.
+int agar_lights(agar_core *c, const agar_cell want[AGAR_KEYS], agar_send send, void *ctx);
 void agar_lights_forget(agar_core *c);
 
-int agar_note_for_key(int key);  // -1 for the bottom row
 void agar_color_rgb(uint8_t color, uint8_t rgb[3]);
 #define AGAR_COLOR(hue, level) ((uint8_t)((hue) * 8 + (level)))  // hue 0 = white, 1-15 round the wheel; level 0-7
+
+// ---------------------------------------------------------------- between the files
+
+void agar_pages_key(agar_core *c, int key, bool is_down);
+void agar_pages_knob(agar_core *c, int which, int phase, int value);
+void agar_pages_tick(agar_core *c);
+void agar_pages_loaded(agar_core *c);
 #endif

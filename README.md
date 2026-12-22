@@ -2,12 +2,9 @@
 
 A S.C.I.E.N.C.E. lab project. Agar is what grows inside the Petri dish.
 
-Agar is a MIDI plugin (AUv3) for AUM on the iPad. It links a FREEPOET Grid to the iPad: key presses go in, colors come back. This first version is a test. It answers four questions before the real sequencer gets built:
+Agar is a sequencer for the FREEPOET Grid that runs as a MIDI plugin (AUv3) in AUM on the iPad. It follows the rules of the Torso T-1, as its manual describes them: a track is a rhythm plus a few notes, and everything else reshapes that pair.
 
-1. Does a plugin built without a Mac of our own install and show up in AUM?
-2. Can it light all 128 keys in different colors?
-3. Do keys play notes through AUM without a noticeable delay?
-4. Does the beat keep going when AUM is not on the screen?
+![The Pitch page in the plugin's window](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
 
 ## Install
 
@@ -32,29 +29,55 @@ The grid needs the RGB firmware from the Petri repository (`FP-Grid-260826-rgb.u
 
 To get Petri back: `first("petri.lua")`, then unplug and replug. Nothing of Petri is changed.
 
-## Try it
+## Play
 
 1. Plug the grid into the iPad's hub.
-2. In AUM, add a MIDI track and pick **Agar**. The grid should fill with moving color.
+2. In AUM, add a MIDI track and pick **Agar**. The grid lights up by itself, and Agar's window in AUM shows the same keys with names on them.
 3. In AUM's MIDI routing, connect **Agar notes** to a synth. Leave **Agar grid lights** alone; it is only a second way to reach the grid.
-4. Press keys. They turn white and play A minor pentatonic.
-5. Bottom row: the first key starts and stops a beat, the second changes the lights (moving rainbow, all colors at once, dark).
-6. With the beat running, go to another app for a minute, then lock the screen for a minute.
+4. Press play in AUM. Track 1 starts with a small arpeggio in A minor.
 
-Then open Agar in AUM and read the numbers at the top.
+Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each synth its own track, open the synth's MIDI connections in AUM and set the Channel filter at the bottom of the list.
 
-| Number | Good | Worth a look |
-| --- | --- | --- |
-| Grid reply | under 10 ms | over 20 ms |
-| Longest audio pause | under 50 ms | over 200 ms |
+### The keys
 
-If the top line stays on "Looking for the grid", the last line lists the MIDI devices the iPad sees.
+| Row | What it does |
+| --- | --- |
+| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone |
+| 5 | 16 values for the chosen parameter |
+| 6 | The parameters. **Tap** to see one on all 16 tracks, **hold** for its own page, tap again to go back |
+| 7 | The 16 tracks |
+| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, four free keys, Prev, Next |
+
+Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else.
+
+| Key | What it does |
+| --- | --- |
+| Play | Stops and restarts Agar while AUM plays. Runs Agar on its own when AUM is stopped |
+| Temp | Change anything. Letting go, or tapping it again, brings everything back |
+| Mute | Pick tracks. They drop out or come back together when you let go or tap it again |
+| Clear | Resets the next parameter, track or step you tap |
+| Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity |
+| Length | When the track starts over |
+| Undo | Takes back the last 50 changes, one at a time |
+| Prev, Next | Which 16 steps the pages with one column per step show |
+
+The song is saved with the AUM session.
+
+### Not in yet
+
+Cycles, Random, Bank and Pattern stay dark for now. FX tracks, track-to-track Output and CC tracks come later too. Tempo is set in AUM.
+
+The manual gives no numbers for how far Range, Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
+
+### If something is off
+
+The last line of the window shows the connection. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
 
 ## How it is put together
 
 | Folder | What |
 | --- | --- |
-| `core/` | Everything that doesn't need an iPad, in plain C: keys, notes, beat, colors |
+| `core/` | The sequencer in plain C, without anything that needs an iPad: `song.c` tracks and parameters, `engine.c` notes and timing, `pages.c` keys and lights, `agar.c` the link to the grid |
 | `grid/` | `agar.lua`, the script for the grid |
 | `plugin/` | The AUv3 plugin around the core: link to the grid, link to the host, the window |
 | `app/` | The small app that carries the plugin |

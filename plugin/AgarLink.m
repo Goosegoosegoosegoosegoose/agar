@@ -28,7 +28,8 @@ static char kOnQueue;
     MIDIEndpointRef _grid;                                     // destination, once it has answered
     uint8_t _batch[AGAR_KEYS * 3 + 16];
     int _batchLength;
-    uint64_t _started, _pingAt, _heardAt;
+    agar_song _song;  // this thread's copy
+    uint64_t _pingAt, _heardAt;
     int _tick, _pingValue;
 
     // Written by CoreMIDI's thread, read on _queue.
@@ -74,7 +75,6 @@ static char kOnQueue;
         });
 #pragma clang diagnostic pop
     }
-    _started = mach_absolute_time();
     _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _queue);
     dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 30, NSEC_PER_MSEC * 2);
     dispatch_source_set_event_handler(_timer, ^{ [weakSelf tick]; });
@@ -168,8 +168,9 @@ static char kOnQueue;
         }
     }
     if (route != AgarRouteNone) {
-        uint8_t picture[AGAR_KEYS];
-        agar_picture(&st->core, MsSince(_started) / 1000, picture);
+        agar_cell picture[AGAR_KEYS];
+        agar_read(&st->core, &_song);
+        agar_view(&st->core, &_song, picture);
         agar_lights(&st->core, picture, QueueForGrid, (__bridge void *)self);
         [self flush];
     }

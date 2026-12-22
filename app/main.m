@@ -14,7 +14,8 @@
         @"1.  Plug the grid into the iPad, running agar.lua.\n\n"
         @"2.  Open AUM, add a MIDI track and pick Agar.\n\n"
         @"3.  In AUM's MIDI routing, connect \"Agar notes\" to a synth.\n\n"
-        @"The grid should light up by itself. If it doesn't, open Agar in AUM and see what the top line says.\n\n"
+        @"4.  Press play in AUM.\n\n"
+        @"The grid should light up by itself. If it doesn't, open Agar in AUM and see what the last line says.\n\n"
         @"Version %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
     steps.font = [UIFont systemFontOfSize:19];
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[ title, steps ]];

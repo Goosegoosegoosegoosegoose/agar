@@ -1,9 +1,9 @@
 """Runs grid/agar.lua under the grid's own iii library, wired to the real C core. No hardware needed."""
-import ctypes as C, os, subprocess, sys, tempfile
+import ctypes as C, glob, os, subprocess, sys, tempfile
 from lupa import LuaRuntime
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
 so = os.path.join(tempfile.mkdtemp(), "agar.so")
-subprocess.check_call(["cc", "-std=c11", "-O1", "-fPIC", "-shared", f"{root}/core/agar.c", f"{here}/shim.c", "-lm", "-o", so])
+subprocess.check_call(["cc", "-std=gnu11", "-O1", "-fPIC", "-shared", "-w", *sorted(glob.glob(f"{root}/core/*.c")), f"{here}/shim.c", "-lm", "-o", so])
 L = C.CDLL(so); SEND = C.CFUNCTYPE(None, C.c_void_p, C.POINTER(C.c_uint8))
 
 class Grid:
@@ -44,20 +44,27 @@ for x in range(1, 17):
     for y in range(1, 9): g.key(x, y, 1); g.key(x, y, 0)
 t = g.take(); assert t[0::2] == [(0x9F, k, 127) for k in sorted(range(128), key=lambda k: (k % 16, k // 16))] and all(m[0] == 0x8F for m in t[1::2])
 
-# whole loop: C core paints, the grid shows it, a key press comes back and turns its key white
+# whole loop: the core paints, the grid shows it, a key press comes back and changes the picture
 r0 = g.refreshes
 cb = SEND(lambda _, b: g.midi(b[0], b[1], b[2]))
-def frame(t): L.shim_lights(core, C.c_double(t), cb)
-def picture(t): b = (C.c_uint8 * 128)(); L.shim_picture(core, C.c_double(t), b); return list(b)
 L.shim_new.restype = C.c_void_p
-core = C.c_void_p(L.shim_new())
+core, beat = C.c_void_p(L.shim_new()), C.c_double(0)
+def frame(): L.shim_render(core, C.c_double(1 / 30), C.byref(beat), 1); L.shim_lights(core, cb)
+def picture(): b = (C.c_uint8 * 128)(); L.shim_view(core, b, C.create_string_buffer(128 * 11)); return list(b)
+def same(): p = picture(); return all(g.live[(k % 16 + 1, k // 16 + 1)] == rgb_c(p[k]) for k in range(128))
+seen = set()
 for i in range(90):
-    frame(i / 30); p = picture(i / 30)
-    assert all(g.live[(k % 16 + 1, k // 16 + 1)] == rgb_c(p[k]) for k in range(128)), i
+    frame(); assert same(), i
+    seen.add(tuple(g.live[(x, 1)] for x in range(1, 17)))
+assert len(seen) >= 16, "the playhead moves"
 assert g.refreshes - r0 <= 90, "one refresh per picture"
-g.take(); g.key(4, 3, 1)
-for m in g.take(): L.shim_key(core, m[1], m[0] == 0x9F)
-n = L.shim_render(core); frame(3.1); assert n == 1 and g.live[(4, 3)] == rgb_c(7)
+def press(x, y):
+    for z in (1, 0):
+        g.take(); g.key(x, y, z)
+        for m in g.take(): L.shim_key(core, m[1], m[0] == 0x9F)
+        frame()
+was = picture(); press(9, 6); frame(); assert same() and picture()[:64] != was[:64], "Velocity on all tracks"
+press(9, 6); press(2, 1); frame(); assert same() and picture()[1] != was[1], "a step placed by hand"
 # old firmware: brightness only, no crash
 o = Grid(rgb=False); assert o.take() == [(0xAE, 3, 1)]
 for c in range(128): o.midi(0xAF, c, c)

@@ -3,6 +3,7 @@
 #import <CoreAudioKit/CoreAudioKit.h>
 #import <XCTest/XCTest.h>
 #import "../plugin/AgarAudioUnit.h"
+#import "../plugin/AgarViewController.h"
 
 static const AudioComponentDescription kAgar = {.componentType = 'aumi', .componentSubType = 'agar', .componentManufacturer = 'Scnc'};
 
@@ -10,35 +11,113 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
 @end
 @implementation AgarTests
 
-// The code itself: allocate, render, play a key, hear it come out on the notes cable.
-- (void)testRender {
+- (AgarAudioUnit *)unit {
+    static dispatch_once_t once;
     AudioComponentDescription d = kAgar;
     d.componentSubType = 'agrt';
-    [AUAudioUnit registerSubclass:AgarAudioUnit.class asComponentDescription:d name:@"Test: Agar" version:1];
+    dispatch_once(&once, ^{ [AUAudioUnit registerSubclass:AgarAudioUnit.class asComponentDescription:d name:@"Test: Agar" version:1]; });
     NSError *error = nil;
     AgarAudioUnit *unit = [[AgarAudioUnit alloc] initWithComponentDescription:d options:0 error:&error];
     XCTAssertNotNil(unit, @"%@", error);
-    XCTAssertEqual(unit.MIDIOutputNames.count, 2u);
-    NSMutableArray<NSString *> *sent = [NSMutableArray array];
-    unit.MIDIOutputEventBlock = ^OSStatus(AUEventSampleTime t, uint8_t cable, NSInteger length, const uint8_t *b) {
-        [sent addObject:[NSString stringWithFormat:@"%d:%02X %02X", cable, b[0], b[1]]];
-        return noErr;
-    };
-    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    return unit;
+}
+
+- (void)render:(AgarAudioUnit *)unit seconds:(double)seconds {
     AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:unit.outputBusses[0].format frameCapacity:512];
     buffer.frameLength = 512;
-    buffer.floatChannelData[0][7] = 1;
     AURenderBlock render = unit.renderBlock;
-    for (int i = 0; i < 20; i++) {
-        if (i == 3) agar_key(&unit.state->core.from_screen, 5, true);
-        if (i == 9) agar_key(&unit.state->core.from_screen, 5, false);
+    static double at = 0;
+    for (int i = 0; i < seconds * 48000 / 512; i++, at += 512) {
+        buffer.floatChannelData[0][7] = 1;
         AudioUnitRenderActionFlags flags = 0;
-        AudioTimeStamp t = {.mSampleTime = i * 512, .mFlags = kAudioTimeStampSampleTimeValid};
+        AudioTimeStamp t = {.mSampleTime = at, .mFlags = kAudioTimeStampSampleTimeValid};
         XCTAssertEqual(render(&flags, &t, 512, 0, buffer.mutableAudioBufferList, nil), noErr);
+        XCTAssertEqual(buffer.floatChannelData[0][7], 0.f, @"it must be silent");
     }
-    XCTAssertEqual(buffer.floatChannelData[0][7], 0.f, @"it must be silent");
-    NSString *on = [NSString stringWithFormat:@"0:90 %02X", agar_note_for_key(5)], *off = [NSString stringWithFormat:@"0:80 %02X", agar_note_for_key(5)];
-    XCTAssertTrue([sent containsObject:on] && [sent containsObject:off], @"%@", sent);
+}
+
+- (void)tap:(int)key on:(AgarAudioUnit *)unit for:(double)seconds {
+    agar_key(&unit.state->core.from_screen, key, true);
+    [self render:unit seconds:seconds];
+    agar_key(&unit.state->core.from_screen, key, false);
+    [self render:unit seconds:.05];
+}
+
+// The code itself: it plays when its Play key is pressed, follows the host, and the host can save and reopen its song.
+- (void)testRender {
+    AgarAudioUnit *unit = [self unit];
+    XCTAssertEqual(unit.MIDIOutputNames.count, 2u);
+    NSMutableArray<NSNumber *> *notes = [NSMutableArray array];
+    __block int balance = 0;
+    unit.MIDIOutputEventBlock = ^OSStatus(AUEventSampleTime t, uint8_t cable, NSInteger length, const uint8_t *b) {
+        if (cable == 0 && b[0] >> 4 == 9) { [notes addObject:@(b[1])]; balance++; }
+        if (cable == 0 && b[0] >> 4 == 8) balance--;
+        return noErr;
+    };
+    __block double beat = 0;
+    __block BOOL playing = NO;
+    unit.musicalContextBlock = ^BOOL(double *tempo, double *a, NSInteger *b, double *position, NSInteger *c, double *d) {
+        if (tempo) *tempo = 120;
+        if (position) { *position = beat; if (playing) beat += 512 * 2. / 48000; }
+        return YES;
+    };
+    unit.transportStateBlock = ^BOOL(AUHostTransportStateFlags *flags, double *a, double *b, double *c) {
+        if (flags) *flags = playing ? AUHostTransportStateMoving : 0;
+        return YES;
+    };
+    NSError *error = nil;
+    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    [self render:unit seconds:.5];
+    XCTAssertEqual(notes.count, 0u);
+    [self tap:112 on:unit for:.05];
+    [self render:unit seconds:1.98];
+    XCTAssertEqual(notes.count, 8u, @"%@", notes);  // 7 in the first bar, 1 in the next
+    [self tap:112 on:unit for:.05];
+    XCTAssertEqual(balance, 0);
+    [notes removeAllObjects];
+    playing = YES;
+    [self render:unit seconds:1.98];
+    XCTAssertEqual(notes.count, 7u, @"%@", notes);
+    playing = NO;
+    [self render:unit seconds:.1];
+    XCTAssertEqual(balance, 0);
+
+    [self tap:3 on:unit for:.05];
+    NSDictionary *saved = unit.fullState;
+    XCTAssertTrue([saved[@"agar"] isKindOfClass:NSData.class]);
+    AgarAudioUnit *other = [self unit];
+    XCTAssertNotEqualObjects(other.fullState[@"agar"], saved[@"agar"]);
+    other.fullState = saved;
+    XCTAssertEqualObjects(other.fullState[@"agar"], saved[@"agar"]);
+    [unit deallocateRenderResources];
+}
+
+// A picture of the window, for a look by eye.
+- (void)testWindow {
+    AgarAudioUnit *unit = [self unit];
+    NSData *song = [NSData dataWithContentsOfFile:[@(__FILE__).stringByDeletingLastPathComponent stringByAppendingPathComponent:@"song.txt"]];
+    XCTAssertTrue(agar_restore(&unit.state->core, song.bytes, (int)song.length));
+    NSError *error = nil;
+    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    [self tap:112 on:unit for:.05];
+    [self render:unit seconds:.6];
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 900, 620)];
+    window.rootViewController = controller;
+    window.hidden = NO;
+    NSArray *pages = @[ @0, @(80 + 12), @(80 + 8) ];
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
+    format.scale = 1.5;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];
+    for (NSNumber *page in pages) {
+        if (page.intValue) [self tap:page.intValue on:unit for:.5];
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
+        UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
+        NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
+        if (folder) XCTAssertTrue([UIImagePNGRepresentation(image) writeToFile:[folder stringByAppendingFormat:@"/window%lu.png", (unsigned long)[pages indexOfObject:page]] atomically:YES]);
+    }
+    window.hidden = YES;
     [unit deallocateRenderResources];
 }
 
