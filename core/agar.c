@@ -20,7 +20,8 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v) {
     return true;
 }
 
-// Queue entries: a key is key | 0x100 if down. A knob has the top bit set, a button on the screen the one below it.
+// Queue entries: a key is key | 0x100 if down. A knob has the top bit set, a button on the screen the one below it,
+// the roll on the screen the one below that (see agar_roll in roll.c).
 bool agar_key(agar_ring *r, int key, bool is_down) {
     if (key < 0 || key >= AGAR_KEYS) return false;
     return agar_ring_push(r, (uint32_t)key | (is_down ? 0x100u : 0));

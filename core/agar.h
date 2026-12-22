@@ -102,7 +102,7 @@ typedef struct {
 
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
 
-enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS };
+enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL };
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
 enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM };
 enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_ROOTS, LIGHTS_USUAL, LIGHTS_COUNT };  // in the order you practice them
@@ -115,6 +115,8 @@ typedef struct {
     int copy, copy_track, copy_what;                         // COPY_*, and the step or parameter
     int keys_octave;                                         // the Keys page, 0 = like a LinnStrument
     int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
+    int roll_low;                                            // the roll's lowest row, as a pitch
+    int meter, meter_value;                                  // while a drawn note is held: the row that shows its velocity, from 1
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp;
     int undos;
@@ -183,6 +185,16 @@ typedef struct {  // a pulse and the repeats it still has to play
     double began, next, gap;
 } agar_echo;
 
+// What is going on in the roll. Audio thread only.
+typedef struct {
+    struct { uint8_t state, track, step, pitch; } key[AGAR_KEYS];  // the note a grid key holds
+    bool one;                                // everything until the keys are let go is one Undo
+    bool open;                               // a finger on the screen has a note,
+    uint8_t track, step, pitch;              // this one,
+    agar_track was;                          // and this is what the track looked like before
+    double scrolled_at;
+} agar_roll_state;
+
 typedef struct {
     // Queues in, one per thread that presses keys. from_host belongs to the audio thread itself.
     agar_ring from_link, from_screen, from_host;
@@ -227,6 +239,7 @@ typedef struct {
     uint32_t rng;
     double down_at[AGAR_KEYS];
     uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];
+    agar_roll_state roll;
     int preview[AGAR_POOL], preview_count;   // notes to play once, because a key asked for it
     int live, live_new;                      // the Keys page: key + 1 pressed with this note, -(key + 1) let go, 0 nothing
     int8_t live_note[AGAR_KEYS];             // the note each key holds, -1 for none
@@ -263,6 +276,20 @@ bool agar_knob(agar_ring *r, int which, int phase, int value);
 enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE };  // buttons that only the screen has
 bool agar_do(agar_ring *r, int command, int value);
 
+// The roll on the screen, in its own messages. A gesture is a START on a note, any number of changes, and an END: one Undo
+// takes all of it back. Steps and notes are the ones you see. MOVE says where the note starts now.
+enum { AGAR_ROLL_TAP, AGAR_ROLL_START, AGAR_ROLL_MOVE, AGAR_ROLL_LONG, AGAR_ROLL_LOUD, AGAR_ROLL_END, AGAR_ROLL_CANCEL, AGAR_ROLL_HEAR, AGAR_ROLL_FREEZE, AGAR_ROLL_WIPE };
+bool agar_roll(agar_ring *r, int command, int track, int step, int note, int value);
+
+// Any thread. What the roll shows of a track.
+typedef struct {
+    uint8_t step, pitch, steps, velocity;
+    bool made;     // by Pulses, not drawn
+    float length;  // how long it sounds, in steps
+} agar_rolled;
+#define AGAR_ROLLED (AGAR_STEPS * AGAR_POOL)
+int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rolled out[AGAR_ROLLED]);
+
 // Any thread.
 void agar_read(agar_core *c, agar_song *out);
 int agar_store(agar_core *c, char *out, int size);
@@ -288,4 +315,19 @@ void agar_pages_knob(agar_core *c, int which, int phase, int value);
 void agar_pages_do(agar_core *c, int command, int value);
 void agar_pages_tick(agar_core *c);
 void agar_pages_loaded(agar_core *c);
+void agar_remember(agar_core *c);  // after a change to the song: one more step for Undo
+
+void agar_roll_open(agar_core *c);  // the page opens, or another track or other steps come into view
+void agar_roll_find(agar_song *s, bool all);
+void agar_roll_press(agar_core *c, int row, int x);
+void agar_roll_release(agar_core *c, int key);
+bool agar_roll_other(agar_core *c, int key);  // another key goes down. True if that ends an open Undo
+void agar_roll_tick(agar_core *c);
+void agar_roll_rows(agar_core *c, int by);
+void agar_roll_freeze(agar_core *c, int track);
+void agar_roll_wipe(agar_core *c, int track);
+bool agar_roll_harmony(agar_core *c, int up);  // false if the track has no drawn notes
+bool agar_roll_octave(agar_core *c, int up);
+void agar_roll_do(agar_core *c, uint32_t v);
+void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 #endif
