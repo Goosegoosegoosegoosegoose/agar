@@ -221,8 +221,10 @@ static cell page_accent(ctx *x) {
     if (x->r == 1) return x->x < 8 ? bar(x, AP_GROOVE, 3) : bars(x, AP_GROOVE_LENGTH, "Groove", 2);
     if (x->tap) return dark();
     double v = agar_groove(x->t->v[AP_GROOVE], x->x / 16.), at = shape_place(x, AP_GROOVE_LENGTH);
-    if (x->t->v[AP_GROOVE] < 4) v = (v + 1) * 2 - (x->r == 2 ? 2 : 0), v = v >= 1.2 ? 1 : v > .3 ? .5 : .06;  // a bar from the bottom
-    else v = fabs(v) < .05 ? .25 : (v > 0) == (x->r == 2) ? .3 + .7 * fabs(v) : .05;
+    if (x->t->v[AP_GROOVE] < 4) {  // a bar from the bottom
+        double height = (v + 1) * 2 - (x->r == 2 ? 2 : 0);
+        v = height >= 1.2 ? 1 : height > .3 ? .5 : .06;
+    } else v = fabs(v) < .05 ? .25 : (v > 0) == (x->r == 2) ? .3 + .7 * fabs(v) : .05;
     cell k = lit("", v, 4);
     if (at >= 0 && (int)(at * 16) == x->x && k.on > .07) k.hue = 0;
     return k;

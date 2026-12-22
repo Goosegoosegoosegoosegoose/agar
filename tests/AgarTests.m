@@ -115,7 +115,9 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
         NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
-        if (folder) XCTAssertTrue([UIImagePNGRepresentation(image) writeToFile:[folder stringByAppendingFormat:@"/window%lu.png", (unsigned long)[pages indexOfObject:page]] atomically:YES]);
+        if (!folder) continue;
+        NSString *file = [folder stringByAppendingFormat:@"/window%lu.png", (unsigned long)[pages indexOfObject:page]];
+        XCTAssertTrue([UIImagePNGRepresentation(image) writeToFile:file atomically:YES]);
     }
     window.hidden = YES;
     [unit deallocateRenderResources];
