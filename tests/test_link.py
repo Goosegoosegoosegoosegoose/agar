@@ -30,7 +30,7 @@ def rgb_c(c):
     b = (C.c_uint8 * 3)(); L.agar_color_rgb(C.c_uint8(c), b); return tuple(b)
 
 g = Grid()
-assert g.take() == [(0xAE, 3, 65)], "says hello at start"
+assert g.take() == [(0xAE, 3, 66)], "says hello at start: version 2, with color"
 g.second(); g.second(); assert g.live[(16, 8)] != (0, 0, 0), "blinks while alone"
 g.midi(0xAE, 5, 0); g.take(); assert all(v == (0, 0, 0) for v in g.live.values()), "clears when the iPad is back"
 # the two color tables agree
@@ -42,7 +42,8 @@ assert len({rgb_c(c) for c in range(128)}) >= 126, "colors are distinct"
 g.midi(0xAE, 4, 77); assert g.take() == [(0xAE, 4, 77)], "ping"
 for x in range(1, 17):
     for y in range(1, 9): g.key(x, y, 1); g.key(x, y, 0)
-t = g.take(); assert t[0::2] == [(0x9F, k, 127) for k in sorted(range(128), key=lambda k: (k % 16, k // 16))] and all(m[0] == 0x8F for m in t[1::2])
+t = g.take(); keys = sorted(range(128), key=lambda k: (k % 16, k // 16))
+assert t[0::2] == [(0xAD, k, 127) for k in keys] and t[1::2] == [(0xAD, k, 0) for k in keys]
 
 # whole loop: the core paints, the grid shows it, a key press comes back and changes the picture
 r0 = g.refreshes
@@ -61,12 +62,20 @@ assert g.refreshes - r0 <= 90, "one refresh per picture"
 def press(x, y):
     for z in (1, 0):
         g.take(); g.key(x, y, z)
-        for m in g.take(): L.shim_key(core, m[1], m[0] == 0x9F)
+        for m in g.take(): assert L.shim_message(core, bytes(m)) == 1
         frame()
 was = picture(); press(9, 6); frame(); assert same() and picture()[:64] != was[:64], "Velocity on all tracks"
 press(9, 6); press(2, 1); frame(); assert same() and picture()[1] != was[1], "a step placed by hand"
 # old firmware: brightness only, no crash
-o = Grid(rgb=False); assert o.take() == [(0xAE, 3, 1)]
+o = Grid(rgb=False); assert o.take() == [(0xAE, 3, 2)]
 for c in range(128): o.midi(0xAF, c, c)
 o.midi(0xAE, 1, 127); o.second()
+# nothing the grid or the plugin sends can make a synth sound: no notes, controllers, programs or bends
+everything = []
+g.midi(0xAE, 3, 0); g.midi(0xAE, 4, 9)
+for x in range(1, 17): g.key(x, 8, 1); g.key(x, 8, 0)
+everything += g.take()
+loud = SEND(lambda _, b: everything.append((b[0], b[1], b[2])))
+L.shim_forget(core); L.shim_lights(core, loud)
+assert len(everything) > 160 and all(m[0] >> 4 == 0xA for m in everything)
 print("link: all checks pass")

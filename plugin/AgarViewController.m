@@ -290,8 +290,9 @@ static void SetText(UILabel *label, NSString *text) {
         NSArray<NSString *> *devices = link.devices;
         grid = [@"Looking for the grid. MIDI devices this iPad sees: " stringByAppendingString:devices.count ? [devices componentsJoinedByString:@", "] : @"none"];
     } else {
-        grid = [NSString stringWithFormat:@"Grid connected%@%@, reply %.1f ms", route == AgarRouteDirect ? @"" : @" through the host",
-                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs];
+        grid = [NSString stringWithFormat:@"Grid connected%@%@%@, reply %.1f ms", route == AgarRouteDirect ? @"" : @" through the host",
+                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)",
+                                          atomic_load(&st->core.old_script) ? @", older grid script (a new one is ready)" : @"", link.replyMs];
     }
     SetText(_status, [NSString stringWithFormat:@"%@.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", grid, atomic_load(&st->core.tempo_x100) / 100.,
                                                 atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.]);

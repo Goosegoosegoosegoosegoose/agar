@@ -115,8 +115,9 @@ static char kOnQueue;
         } else if (s == AGAR_ST_CMD && a == AGAR_CMD_PING) {
             atomic_store(&_pongAt, mach_absolute_time());
             atomic_store(&_pong, b + 1);
-        } else if ((s == AGAR_ST_KEYON || s == AGAR_ST_KEYOFF) && atomic_load(&_state->route) == AgarRouteDirect) {
-            agar_key(&_state->core.from_link, a, s == AGAR_ST_KEYON && b > 0);
+        } else if (atomic_load(&_state->route) == AgarRouteDirect) {
+            const uint8_t message[3] = {s, a, b};
+            agar_key_message(&_state->core, &_state->core.from_link, message);
         }
     }
 }
@@ -179,6 +180,7 @@ static char kOnQueue;
 
 - (void)linkedBy:(AgarRoute)route hello:(int)hello {
     self.gridHasColor = (hello & 64) != 0;
+    atomic_store(&_state->core.old_script, (hello & 63) < 2);
     _heardAt = mach_absolute_time();
     atomic_store(&_state->route, route);
     agar_lights_forget(&_state->core);

@@ -199,8 +199,12 @@ static void keys(void) {
     reset(); tap(PAR + 8); int u = c->song.undos; agar_knob(&c->from_screen, 0, AGAR_KNOB_START, 0); for (int i = 1; i < 100; i++) { agar_knob(&c->from_screen, 0, AGAR_KNOB_TURN, i); block(64); } agar_knob(&c->from_screen, 0, AGAR_KNOB_END, 0); agar_knob(&c->from_screen, 1, AGAR_KNOB_TURN, -3); block(64);
     CHECK(T(0).v[AP_VELOCITY] == 99 && T(0).v[AP_PROBABILITY] == -3 && c->song.undos == u + 2); tap(CTL + 9); tap(CTL + 9); CHECK(T(0).v[AP_VELOCITY] == 95);
     // through the host
-    reset(); uint8_t on[3] = {0x9F, PAR + 8, 127}, off[3] = {0x8F, PAR + 8, 0}, other[3] = {0x90, 60, 100}, cmd[3] = {0xAE, 3, 65};
-    CHECK(agar_host_midi(c, on, 3) && agar_host_midi(c, off, 3) && agar_host_midi(c, cmd, 3) && !agar_host_midi(c, other, 3) && !agar_host_midi(c, on, 1)); block(64); CHECK(c->song.view == AV_MIX);
+    uint8_t other[3] = {0x90, 60, 100}, cmd[3] = {0xAE, 3, 65};
+    for (int old = 0; old < 2; old++) {  // both versions of the grid script; notes on channel 16 are only keys for the old one
+        reset(); atomic_store(&c->old_script, old); uint8_t on[3] = {old ? 0x9F : 0xAD, PAR + 8, 127}, off[3] = {old ? 0x8F : 0xAD, PAR + 8, 0}, note[3] = {0x9F, PAR + 8, 127};
+        CHECK(agar_host_midi(c, on, 3) && agar_host_midi(c, off, 3) && agar_host_midi(c, cmd, 3) && !agar_host_midi(c, other, 3) && !agar_host_midi(c, on, 1)); block(64); CHECK(c->song.view == AV_MIX && !atomic_load(&c->down[PAR + 8]));
+        CHECK(agar_host_midi(c, note, 3) == old);
+    }
 }
 
 static agar_cell seen[128];
@@ -261,6 +265,19 @@ static void fingers(void) {
     press(40); static char text[1 << 16]; int n = agar_store(c, text, sizeof text); CHECK(agar_restore(c, text, n)); block(64); let(40); CHECK(c->voice_count == 0 && !unbalanced());
 }
 
+// Finding your way around makes no sound. While stopped, only the Pitch and Keys pages play notes.
+static void silence(void) {
+    srand(3); reset(); int down[128] = {0};
+    for (int i = 0; i < 60000; i++) {
+        int k = rand() % 128;
+        if (k == CTL || k == CTL + 11) continue;  // Play, Keys
+        if (c->song.view == AV_PAGE && c->song.par == 12 && !down[k] && k < 64) continue;  // the Pitch page's notes
+        if (c->song.latch == LATCH_CTRL && c->song.par == 12 && k >= VAL && k < PAR) continue;  // Harmony
+        down[k] = !down[k]; agar_key(&c->from_link, k, down[k]); block(64u << rand() % 6);
+    }
+    CHECK(n_got == 0);
+}
+
 static void tidy(agar_pattern *p) {  // what a step's locks hold when they are off doesn't matter
     for (int i = 0; i < AGAR_TRACKS; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
         if (!(t->locked[s] >> AL_NOTES & 1)) t->lock_note_count[s] = 0;
@@ -304,7 +321,7 @@ static void mashing(void) {
 
 int main(void) {
     c = malloc(sizeof *c);
-    rhythm(); timing(); repeats(); pitches(); keys(); all_tracks(); fingers(); mashing();
+    rhythm(); timing(); repeats(); pitches(); keys(); all_tracks(); fingers(); silence(); mashing();
     // lights: the first picture is all 128 keys, then only changes; an unchanged picture sends nothing
     reset(); agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); sent = 0;
     CHECK(agar_lights(c, v, count_send, NULL) == 128 && sent == 129); sent = 0; CHECK(agar_lights(c, v, count_send, NULL) == 0 && sent == 0);

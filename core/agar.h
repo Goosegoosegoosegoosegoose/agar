@@ -8,11 +8,13 @@
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
 // Everyone else reads a published copy (agar_read), so nobody waits for anybody.
 //
-// Link between the plugin and the grid (three-byte MIDI messages, harmless if they reach a synth):
-//   grid -> plugin   9F key 7F / 8F key 00   key down / up        (channel 16, key = row*16 + column, 0-127)
-//                    AE cmd val              see AGAR_CMD_*       (channel 15)
+// Link between the plugin and the grid. All of it is key pressure (Ax), because a synth that hears it by accident
+// has no note to apply it to and stays silent:
+//   grid -> plugin   AD key 7F / AD key 00   key down / up        (key = row*16 + column, 0-127)
+//                    AE cmd val              see AGAR_CMD_*
 //   plugin -> grid   AF key color            color of one key     (color = hue*8 + brightness)
 //                    AE cmd val              see AGAR_CMD_*
+// Version 1 of the grid script sent its keys as notes, 9F key 7F / 8F key 00. Those are still understood.
 #ifndef AGAR_H
 #define AGAR_H
 #include <stdatomic.h>
@@ -20,11 +22,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define AGAR_VERSION 1  // of the link, not of the plugin
+#define AGAR_VERSION 2  // of the link, not of the plugin
 #define AGAR_KEYS 128
 
-#define AGAR_ST_KEYON 0x9F
-#define AGAR_ST_KEYOFF 0x8F
+#define AGAR_ST_KEY 0xAD
+#define AGAR_ST_OLD_KEYON 0x9F
+#define AGAR_ST_OLD_KEYOFF 0x8F
 #define AGAR_ST_COLOR 0xAF
 #define AGAR_ST_CMD 0xAE
 
@@ -150,6 +153,7 @@ typedef struct {
     _Atomic uint32_t hit_ms[AGAR_TRACKS];
     _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
+    _Atomic int old_script;                  // the grid runs version 1 of its script
     _Atomic int let_go;                      // set it to release every key, for a grid that was unplugged
     _Atomic double place;                    // song position in 16ths
     _Atomic uint32_t published_seq;
@@ -196,6 +200,7 @@ void agar_silence(agar_core *c, agar_emit emit, void *ctx);
 
 // Any one thread per queue.
 bool agar_key(agar_ring *r, int key, bool is_down);
+bool agar_key_message(agar_core *c, agar_ring *r, const uint8_t b[3]);  // false if it isn't a key press from the grid
 enum { AGAR_KNOB_TURN, AGAR_KNOB_START, AGAR_KNOB_END };
 bool agar_knob(agar_ring *r, int which, int phase, int value);
 

@@ -30,13 +30,15 @@ bool agar_knob(agar_ring *r, int which, int phase, int value) {
     return agar_ring_push(r, 0x80000000u | (uint32_t)(which & 1) << 16 | (uint32_t)(phase & 3) << 17 | (uint16_t)(int16_t)value);
 }
 
+bool agar_key_message(agar_core *c, agar_ring *r, const uint8_t b[3]) {
+    bool old = atomic_load(&c->old_script) && (b[0] == AGAR_ST_OLD_KEYON || b[0] == AGAR_ST_OLD_KEYOFF);
+    if (b[0] != AGAR_ST_KEY && !old) return false;
+    agar_key(r, b[1], b[0] != AGAR_ST_OLD_KEYOFF && b[2] > 0);
+    return true;
+}
+
 bool agar_host_midi(agar_core *c, const uint8_t *b, int len) {
-    if (len < 3) return false;
-    if (b[0] == AGAR_ST_KEYON || b[0] == AGAR_ST_KEYOFF) {
-        agar_key(&c->from_host, b[1], b[0] == AGAR_ST_KEYON && b[2] > 0);
-        return true;
-    }
-    return b[0] == AGAR_ST_CMD;
+    return len >= 3 && (agar_key_message(c, &c->from_host, b) || b[0] == AGAR_ST_CMD);
 }
 
 int agar_lights(agar_core *c, const agar_cell want[AGAR_KEYS], agar_send send, void *ctx) {

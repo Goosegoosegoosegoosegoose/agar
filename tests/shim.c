@@ -13,6 +13,8 @@ void shim_view(agar_core *c, uint8_t *color, char *label) {
 }
 void shim_lights(agar_core *c, agar_send s) { agar_cell v[AGAR_KEYS]; agar_read(c, &song); agar_view(c, &song, v); agar_lights(c, v, s, 0); }
 void shim_key(agar_core *c, int k, int d) { agar_key(&c->from_link, k, d); }
+int shim_message(agar_core *c, const uint8_t *b) { return agar_key_message(c, &c->from_link, b); }
+void shim_forget(agar_core *c) { agar_lights_forget(c); }
 int shim_render(agar_core *c, double seconds, double *beat, int playing) {
     notes = 0;
     for (int i = 0; i < seconds * 48000 / 256; i++) { agar_render(c, 256, 48000, 120, *beat, playing, emit, 0); if (playing) *beat += 256 / 24000.; }

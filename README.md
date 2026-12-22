@@ -27,6 +27,8 @@ The grid needs the RGB firmware from the Petri repository (`FP-Grid-260826-rgb.u
 2. Upload `grid/agar.lua`.
 3. Run `first("agar.lua")`, then unplug and replug. One orange key blinks at the bottom right: it is waiting for the iPad.
 
+To put a newer `agar.lua` on the grid, do the same three steps again. Agar's window says when the grid runs an older one.
+
 To get Petri back: `first("petri.lua")`, then unplug and replug. Nothing of Petri is changed.
 
 ## Play
@@ -75,6 +77,10 @@ Cycles, Random, Bank and Pattern stay dark for now. FX tracks, track-to-track Ou
 The manual gives no numbers for how far Range, Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
 
 ### If something is off
+
+**A synth plays when you press any key on the grid.** It hears the grid directly, besides Agar. Open AUM's MIDI matrix and remove every connection from the grid (its name has "iii" or "freepoet" in it) to a synth; only **Agar notes** should go to synths. A synth app that is open outside AUM can listen to the grid too. The grid script from December 22 on can't cause this any more: its messages make no sound.
+
+While AUM is stopped, the Pitch page plays the note or chord you pick, on purpose. The Keys page always plays.
 
 The last line of the window shows the connection. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
 

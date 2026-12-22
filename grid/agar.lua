@@ -3,12 +3,14 @@
 -- from the Petri repository; without it you get brightness only.
 -- The grid decides nothing: it sends every key press and shows the colors it is sent.
 --
---   grid -> iPad  9F key 7F / 8F key 00   key down / up (key = row*16 + column, 0-127)
+--   grid -> iPad  AD key 7F / AD key 00   key down / up (key = row*16 + column, 0-127)
 --   iPad -> grid  AF key color            color of one key, held back until SHOW
 --   both          AE cmd val              1 show, 2 clear, 3 hello, 4 ping, 5 alive
+-- All of it is key pressure, which makes no sound on a synth that hears the grid by accident.
+-- (Version 1 sent its keys as notes, and synths played them.)
 
-local VERSION = 1
-local KEYON, KEYOFF, COLOR, CMD = 0x9F, 0x8F, 0xAF, 0xAE
+local VERSION = 2
+local KEY, COLOR, CMD = 0xAD, 0xAF, 0xAE
 local LEVEL = {6, 12, 22, 36, 58, 90, 140, 210}
 local rgb = grid_led_rgb
 
@@ -67,8 +69,7 @@ function event_midi(s, a, b)
 end
 
 function event_grid(x, y, z)
-  local k = (y - 1) * 16 + x - 1
-  if z == 1 then midi_tx(KEYON, k, 127) else midi_tx(KEYOFF, k, 0) end
+  midi_tx(KEY, (y - 1) * 16 + x - 1, z == 1 and 127 or 0)
 end
 
 local function tick()                          -- once a second
