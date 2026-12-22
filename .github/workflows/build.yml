@@ -54,7 +54,7 @@ jobs:
           test "$OK" = 1
       - name: Pictures of the window
         run: |
-          ls -la /tmp/pictures && cp /tmp/pictures/window1.png dist/window.png
+          ls -la /tmp/pictures && cp /tmp/pictures/window4.png dist/window.png
           for f in /tmp/pictures/*.png; do
             sips -Z 1000 -s format jpeg -s formatOptions 45 "$f" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $(basename "$f")"; base64 -i /tmp/small.jpg | fold -w 900 | sed 's/^/PIC:/'; echo "PICTURE END"

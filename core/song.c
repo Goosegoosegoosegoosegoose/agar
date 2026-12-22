@@ -14,19 +14,22 @@ const double AGAR_LENGTHS[16] = {16, 32, 48, 64, 80, 96, 112, 128, INFINITY, 8, 
 static const char *const STYLE_NAMES[] = {"Poly Fixed", "Poly Ramp", "Poly Climb", "Poly Up Down", "Poly Climb Up Down", "Mono Fixed", "Mono Ramp", "Mono Climb", "Mono Up Down", "Mono Climb Up Down"};
 static const char *const PHRASE_NAMES[] = {"Cad 1", "Cad 2", "Cad 3", "Cad 4", "Saw", "Tri", "Sine", "Pulse"};
 static const char *const GROOVE_NAMES[] = {"Agogo", "Timbal", "Conga", "Bongo", "Saw", "Tri", "Sine", "Pulse"};
-static const char *const SCALE_NAMES[] = {"Chrom", "Major", "Minor", "Penta", "Hira", "Iwato", "Tetra", "User"};
+static const char *const SCALE_NAMES[AGAR_SCALES] = {"Chrom", "Major", "Minor", "Penta", "Hira", "Iwato", "Tetra", "User",  // the T-1's
+    "Maj Penta", "Blues", "Harm Min", "Dorian", "Phrygian", "Lydian", "Mixolyd", "Locrian", "Mel Min", "Whole", "Dimin"};
 static const char *const BAR_NAMES[] = {"1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
 static const char *const SPREAD_NAMES[] = {"x1", "x2", "x4"};
 static const char *const TAIL_NAMES[] = {"Choke", "Tail"};
-static const uint16_t SCALES[7] = {0xFFF, 1 | 1 << 2 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9 | 1 << 11, 1 | 1 << 2 | 1 << 3 | 1 << 5 | 1 << 7 | 1 << 8 | 1 << 10,
-    1 | 1 << 3 | 1 << 5 | 1 << 7 | 1 << 10, 1 | 1 << 2 | 1 << 3 | 1 << 7 | 1 << 8, 1 | 1 << 1 | 1 << 5 | 1 << 6 | 1 << 10, 1 | 1 << 4 | 1 << 7 | 1 << 11};
+// Half steps above the root, one bit each. core/theory.c names the same notes; the tests compare the two.
+static const uint16_t SCALES[AGAR_SCALES] = {0xFFF, 0xAB5, 0x5AD, 0x4A9, 0x18D, 0x463, 0x891, 0, 0x295, 0x4E9, 0x9AD, 0x6AD, 0x5AB, 0xAD5, 0x6B5, 0x56B, 0xAAD, 0x555, 0xB6D};
+#define USER_SCALE 7
 
 #define UPTO16 {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
 #define ONETO16 {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
 #define AROUND0 {-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8}
 #define PLAIN(id, name, lo, hi, normal, lock, unit, ...) {id, name, AGAR_PLAIN, lo, hi, normal, lock, 16, __VA_ARGS__, NULL, unit}
 #define AROUND(id, name, lock) {id, name, AGAR_TWO_SIDED, -7, 8, 0, lock, 16, AROUND0, NULL, ""}
-#define CHOICE(id, name, names, normal, lock) {id, name, AGAR_CHOICE, 0, (int)(sizeof names / sizeof *names) - 1, normal, lock, (int)(sizeof names / sizeof *names), UPTO16, names, ""}
+#define COUNT(names) (int)(sizeof names / sizeof *names)
+#define CHOICE(id, name, names, normal, lock) {id, name, AGAR_CHOICE, 0, COUNT(names) - 1, normal, lock, COUNT(names) < 16 ? COUNT(names) : 16, UPTO16, names, ""}
 
 const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_STEPS] = PLAIN("steps", "Steps", 1, 64, 16, -1, "", {4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64}),
@@ -128,7 +131,7 @@ bool agar_hit(const agar_track *t, int step) {
 }
 
 uint16_t agar_scale(const agar_track *t) {
-    unsigned s = t->v[AP_SCALE] < 7 ? SCALES[t->v[AP_SCALE]] : t->user_scale;
+    unsigned s = t->v[AP_SCALE] == USER_SCALE ? t->user_scale : SCALES[t->v[AP_SCALE]];
     int r = t->v[AP_ROOT];
     s = (s << r | s >> (12 - r)) & 0xFFF;
     return (uint16_t)(s ? s : 0xFFF);
@@ -226,7 +229,7 @@ static void put(writer *w, const char *format, ...) {
 
 int agar_save(const agar_song *s, char *out, int size) {
     writer w = {out, size, 0, size < 1};
-    put(&w, "agar 2\ncurrent %d\n", s->cur);
+    put(&w, "agar 2\ncurrent %d lights %d\n", s->cur, s->lights);
     for (int i = 0; i < AGAR_TRACKS; i++) {
         const agar_track *t = &s->p.t[i];
         put(&w, "track %d", i);
@@ -287,6 +290,7 @@ bool agar_load(agar_song *s, const char *text, int length) {
     int step = -1;
     while (word(&r, w) && strcmp(w, "end")) {
         if (!strcmp(w, "current")) { s->cur = clamp(number(&r), 0, AGAR_TRACKS - 1); continue; }
+        if (!strcmp(w, "lights")) { s->lights = clamp(number(&r), 0, LIGHTS_COUNT - 1); continue; }
         if (!strcmp(w, "track")) {
             int i = number(&r);
             t = i >= 0 && i < AGAR_TRACKS ? &s->p.t[i] : &spare;

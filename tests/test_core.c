@@ -118,7 +118,7 @@ static void pitches(void) {
     agar_track t; agar_track_reset(&t, 0); uint16_t s = agar_scale(&t);  // A minor
     CHECK(s == (1 << 0 | 1 << 2 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9 | 1 << 11));
     CHECK(agar_shift(57, 2, s) == 60 && agar_shift(57, 4, s) == 64 && agar_shift(64, -4, s) == 57 && agar_shift(61, 0, s) == 62);
-    for (int sc = 0; sc < 8; sc++) for (int root = 0; root < 12; root++) for (int up = -7; up <= 8; up++) {
+    for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) for (int up = -7; up <= 8; up++) {
         t.v[AP_SCALE] = (int16_t)sc; t.v[AP_ROOT] = (int16_t)root; t.v[AP_PITCH] = (int16_t)up; s = agar_scale(&t); int want[8], heard[8], n = 0;
         for (int k = 48; k < 84 && n < 8; k++) if (s >> k % 12 & 1) want[n++] = k;
         agar_set_pool(&t, -1, want, n); CHECK(agar_pool(&t, -1, heard) == n); for (int i = 0; i < n; i++) CHECK(heard[i] == want[i]);  // what you press is what you hear
@@ -237,8 +237,45 @@ static void all_tracks(void) {
     host = false; block(64);
 }
 
+// What it says about scales, against what any theory book says.
+static void theory(void) {
+    static const char *const NAMES[] = {  // scale, root, notes, about
+        "1 0 C D E F G A B|No sharps or flats. Same notes as A minor", "1 7 G A B C D E F#|1 sharp: F#. Same notes as E minor", "1 2 D E F# G A B C#|2 sharps: F# C#. Same notes as B minor",
+        "1 9 A B C# D E F# G#|3 sharps: F# C# G#. Same notes as F# minor", "1 4 E F# G# A B C# D#|4 sharps: F# C# G# D#. Same notes as C# minor", "1 11 B C# D# E F# G# A#|5 sharps: F# C# G# D# A#. Same notes as G# minor",
+        "1 6 F# G# A# B C# D# E#|6 sharps: F# C# G# D# A# E#. Same notes as D# minor", "1 1 Db Eb F Gb Ab Bb C|5 flats: Bb Eb Ab Db Gb. Same notes as Bb minor", "1 8 Ab Bb C Db Eb F G|4 flats: Bb Eb Ab Db. Same notes as F minor",
+        "1 3 Eb F G Ab Bb C D|3 flats: Bb Eb Ab. Same notes as C minor", "1 10 Bb C D Eb F G A|2 flats: Bb Eb. Same notes as G minor", "1 5 F G A Bb C D E|1 flat: Bb. Same notes as D minor",
+        "2 9 A B C D E F G|No sharps or flats. Same notes as C major", "2 4 E F# G A B C D|1 sharp: F#. Same notes as G major", "2 0 C D Eb F G Ab Bb|3 flats: Bb Eb Ab. Same notes as Eb major", "2 1 C# D# E F# G# A B|4 sharps: F# C# G# D#. Same notes as E major",
+        "11 2 D E F G A B C|No sharps or flats. Same notes as C major", "12 4 E F G A B C D|No sharps or flats. Same notes as C major", "13 5 F G A B C D E|No sharps or flats. Same notes as C major", "14 7 G A B C D E F|No sharps or flats. Same notes as C major", "15 11 B C D E F G A|No sharps or flats. Same notes as C major",
+        "10 9 A B C D E F G#|A minor with its 7th raised to G#", "16 9 A B C D E F# G#|A minor with its 6th and 7th raised to F# and G#", "3 9 A C D E G|A minor without its 2nd and 6th", "8 0 C D E G A|C major without its 4th and 7th",
+        "9 9 A C D Eb E G|A minor pentatonic plus Eb, the blue note", "17 0 C D E F# G# Bb|Only whole steps", "18 0 C D Eb F Gb Ab A B|Whole and half", "4 0 C D Eb G Ab|A five-note", "5 0 C Db F Gb Bb|A five-note", "6 0 C E G B|The four notes of a C major 7th chord", "0 0 C C# D Eb E F F# G Ab A Bb B|All 12"};
+    agar_lesson l; agar_song *s = calloc(1, sizeof *s); agar_song_reset(s); agar_track *t = &s->p.t[0];
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++) {
+        int sc, root, at = 0; sscanf(NAMES[i], "%d %d%n", &sc, &root, &at); t->v[AP_SCALE] = (int16_t)sc; t->v[AP_ROOT] = (int16_t)root; agar_teach(s, &l); char got_[64] = "";
+        for (int k = 0; k < l.count; k++) { strcat(got_, " "); strcat(got_, l.note[k].name); }
+        const char *bar = strchr(NAMES[i], '|'); if (strncmp(got_, NAMES[i] + at, (size_t)(bar - NAMES[i] - at)) || (size_t)(bar - NAMES[i] - at) != strlen(got_) || strncmp(l.about, bar + 1, strlen(bar + 1))) { printf("theory: %s\n got %s | %s\n", NAMES[i], got_, l.about); exit(1); }
+    }
+    static const char *const CHORDS[] = {"1 0 I C    ii Dm    iii Em    IV F    V G    vi Am    vii\u00B0 Bdim", "2 9 i Am    ii\u00B0 Bdim    III C    iv Dm    v Em    VI F    VII G", "10 9 i Am    ii\u00B0 Bdim    III+ Caug    iv Dm    V E    VI F    vii\u00B0 G#dim", "1 6 I F#    ii G#m    iii A#m    IV B    V C#    vi D#m    vii\u00B0 E#dim", "3 0 "};
+    for (size_t i = 0; i < sizeof CHORDS / sizeof *CHORDS; i++) { int sc, root, at; sscanf(CHORDS[i], "%d %d%n", &sc, &root, &at); t->v[AP_SCALE] = (int16_t)sc; t->v[AP_ROOT] = (int16_t)root; agar_teach(s, &l); if (strcmp(l.chords, CHORDS[i] + at + 1)) { printf("chords: %s\n got %s\n", CHORDS[i], l.chords); exit(1); } }
+    for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) for (int place = 0; place < 9; place++) {
+        t->v[AP_SCALE] = (int16_t)sc; t->v[AP_ROOT] = (int16_t)root; s->place = place; agar_teach(s, &l);
+        unsigned notes = 0, letters = 0; int sum = 0; for (int k = 0; k < l.count; k++) { notes |= 1u << l.note[k].pc; letters |= 1u << (l.note[k].name[0] - 'A'); sum += l.note[k].step; CHECK(l.note[k].pc == (root + l.note[k].up) % 12 && strlen(l.note[k].name) < 4); }
+        CHECK(notes == agar_scale(t) && sum == 12); if (l.count == 7) CHECK(letters == 0x7F);  // the same notes as the sequencer, every letter once
+        // the shape text really leads from the root to the note
+        for (int k = 1; k < l.count; k++) { int up = 0, n, d = 0; const char *q = l.note[k].shape; if (sscanf(q, "%d row%n", &n, &d) == 1 && d) { up += 5 * n; q = strchr(q, ','); if (q) q++; } if (q && sscanf(q, "%d key", &n) == 1) up += strstr(q, "left") ? -n : n; CHECK(up == l.note[k].up); }
+        // the hand: a whole octave, one finger per key and row, in the scale, low to high
+        int keys_ = 0, low = 999, high = 0; for (int k = 0; k < 96; k++) if (l.finger[k] >= 0) { int n = 30 + 5 * (7 - k / 16) + k % 16; keys_++; CHECK(notes >> n % 12 & 1); if (n < low) low = n; if (n > high) high = n; for (int m = k - k % 16; m < k; m++) if (l.finger[m] > 0 && l.finger[k] > 0) CHECK(l.finger[m] < l.finger[k]); if (sc) CHECK(l.finger[k] >= 1 && l.finger[k] <= 4); }
+        CHECK(keys_ == l.count + 1 && high - low == 12 && low % 12 == root);
+    }
+    // the fingerings in the manual
+    static const char *const HANDS[] = {"1 2 24 124 134", "2 2 134 134 13", "3 2 14 13 13", "8 2 24 14 14", "9 2 14 123 13", "11 2 24 124 124", "16 2 24 124 134"};
+    s->place = 0; for (size_t i = 0; i < sizeof HANDS / sizeof *HANDS; i++) { int sc, root, at; sscanf(HANDS[i], "%d %d%n", &sc, &root, &at); t->v[AP_SCALE] = (int16_t)sc; t->v[AP_ROOT] = (int16_t)root; agar_teach(s, &l); char h[32] = ""; for (int r = 5; r >= 0; r--) { int any = 0; for (int x = 0; x < 16; x++) if (l.finger[r * 16 + x] > 0) { if (!any++) strcat(h, " "); char f[2] = {(char)('0' + l.finger[r * 16 + x]), 0}; strcat(h, f); } } if (strcmp(h, HANDS[i] + at)) { printf("hand: %s got%s\n", HANDS[i], h); exit(1); } }
+    // the user's own scale, and its odd ends
+    t->v[AP_SCALE] = 7; for (int m = 1; m < 4096; m += 7) { t->user_scale = (uint16_t)m; t->v[AP_ROOT] = (int16_t)(m % 12); agar_teach(s, &l); unsigned notes = 0; for (int k = 0; k < l.count; k++) notes |= 1u << l.note[k].pc; CHECK(notes == agar_scale(t)); }
+    free(s);
+}
+
 static void fingers(void) {
-    reset(); tap(CTL + 11); CHECK(c->song.view == AV_KEYS); look(); n_got = 0;
+    reset(); c->song.lights = LIGHTS_USUAL; tap(CTL + 11); CHECK(c->song.view == AV_KEYS); look(); n_got = 0;
     for (int k = 0; k < 96; k++) {  // the LinnStrument's own sum: 30 + 5 per row from the bottom + the column
         int row = 7 - k / 16, want = 30 + row * 5 + k % 16; key(k, 1); CHECK(got[n_got - 1].b[0] == 0x90 && got[n_got - 1].b[1] == want && got[n_got - 1].b[2] == 95); block(500); key(k, 0); CHECK(got[n_got - 1].b[0] == 0x80 && got[n_got - 1].b[1] == want);
         int pc = want % 12, natural = pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11; CHECK(seen[k].color / 8 == (pc == 0 ? 1 : natural ? 11 : 0) && !seen[k].color == !natural);
@@ -247,10 +284,25 @@ static void fingers(void) {
     // the same note in two places: it lasts until both are let go, and lights up in both
     n_got = 0; press(80 + 6); look(); CHECK(seen[80 + 6].color == 7 && seen[64 + 1].color == 7 && seen[64 + 2].color != 7); press(64 + 1); let(80 + 6); CHECK(c->voice_count == 1); let(64 + 1); CHECK(c->voice_count == 0 && !unbalanced());
     // names: one note, an interval, chords in any order
-    press(80 + 5); CHECK(!strcmp(c->song.title, "A2") && !strcmp(c->song.detail, "The root of A Minor")); press(80 + 8); CHECK(!strcmp(c->song.title, "A2 C3: minor 3rd")); press(80 + 12); CHECK(!strcmp(c->song.title, "A minor: A2 C3 E3")); let(80 + 5); let(80 + 8); let(80 + 12);
-    press(80 + 12); press(64 + 10); press(64 + 15); CHECK(!strcmp(c->song.title, "C major: E3 G3 C4") && !strcmp(c->song.detail, "With E in the bass")); let(80 + 12); let(64 + 10); let(64 + 15); press(80 + 2); CHECK(!strcmp(c->song.detail, "Not in A Minor")); let(80 + 2);
+    press(80 + 5); CHECK(!strcmp(c->song.title, "A2 is the root")); press(80 + 8); CHECK(!strcmp(c->song.title, "A2 C3: minor 3rd") && !strcmp(c->song.detail, "3 half steps. It makes a scale or chord minor")); press(80 + 12); CHECK(!strcmp(c->song.title, "A minor: A2 C3 E3")); let(80 + 5); let(80 + 8); let(80 + 12);
+    press(80 + 12); press(64 + 10); press(64 + 15); CHECK(!strcmp(c->song.title, "C major: E3 G3 C4") && !strcmp(c->song.detail, "With E in the bass")); let(80 + 12); let(64 + 10); let(64 + 15); press(80 + 2); CHECK(!strcmp(c->song.title, "F#2 is not in A minor")); let(80 + 2);
     // octaves, also while a key is down; the pitch of a held note never changes
     n_got = 0; press(80); tap(CTL + 15); CHECK(c->song.keys_octave == 1 && c->song.window == 0 && !strcmp(c->song.title, "Keys from E3 to Ab6")); let(80); CHECK(!unbalanced()); press(80); CHECK(got[n_got - 1].b[1] == 52); let(80); for (int i = 0; i < 9; i++) tap(CTL + 15); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 14); press(80); CHECK(got[n_got - 1].b[1] == 16); let(80); tap(CTL + 15); tap(CTL + 15); CHECK(c->song.keys_octave == 0 && !unbalanced());
+    // what one key says, in a key with sharps
+    T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !strcmp(c->song.detail, "C stays red as your landmark")); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
+    // the four layouts, for every scale and root: one key steps through them, and every light means what it says
+    CHECK(c->song.lights == LIGHTS_USUAL); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_USUAL);
+    for (int li = 0; li < LIGHTS_COUNT; li++) for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) {
+        agar_do(&c->from_screen, AGAR_DO_LIGHTS, li); agar_do(&c->from_screen, AGAR_DO_SCALE, sc); agar_do(&c->from_screen, AGAR_DO_ROOT, root); if (root % 5 == 4) agar_do(&c->from_screen, AGAR_DO_MOVE, 0); block(64); look(); agar_lesson l; agar_teach(&c->song, &l); uint16_t in = agar_scale(&T(0)); int shown = 0;
+        CHECK(c->song.lights == li && T(0).v[AP_SCALE] == sc && T(0).v[AP_ROOT] == root);
+        for (int k = 0; k < 96; k++) { int pc = (30 + (7 - k / 16) * 5 + k % 16) % 12, hue = seen[k].color / 8, natural = 0xAB5 >> pc & 1; bool on = seen[k].color, member = in >> pc & 1;
+            if (!pc) { CHECK(on && hue == 1); continue; }  // C: always, and always red
+            if (li == LIGHTS_USUAL) { CHECK(on == natural && (!on || hue == 11)); continue; }
+            bool want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_POSITION && l.finger[k] >= 0)); CHECK(on == want); if (on) CHECK(hue == (pc == root ? 3 : natural ? 11 : 6)); shown += on && li == LIGHTS_POSITION;
+            CHECK(!!seen[k].under[0] == member && (seen[k].finger > 0) == (li < LIGHTS_ROOTS && l.finger[k] > 0)); }
+        CHECK(li != LIGHTS_POSITION || shown >= 1);
+    }
+    while (c->song.undos) tap(CTL + 9); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9; c->song.lights = LIGHTS_USUAL; c->song.place = 0; seconds(1); n_got = 0;
     // the track row stays: it picks the synth, also while a key is down, and its mutes work
     n_got = 0; press(20); tap(TRK + 2); CHECK(c->song.cur == 2 && c->song.view == AV_KEYS && c->voice_count == 1); let(20); CHECK(c->voice_count == 0 && !unbalanced()); press(20); CHECK(got[n_got - 1].b[0] == 0x92); let(20); tap(TRK + 8 + 2); CHECK(T(2).mute); press(20); CHECK(c->voice_count == 1); let(20); tap(TRK + 8 + 2); CHECK(!T(2).mute && !unbalanced());
     look(); CHECK(seen[TRK + 2].color / 8 == 2 && !strcmp(seen[TRK + 3].label, "4") && !strcmp(seen[TRK + 8].label, "Mute 1")); key(CTL + 5, 1); tap(TRK + 1); key(CTL + 5, 0); CHECK(!strcmp(c->song.title, "Track 2 cleared") || c->song.latch == LATCH_NONE); tap(TRK); CHECK(c->song.cur == 0);
@@ -302,6 +354,7 @@ static void mashing(void) {
         reset(); int down[128] = {0};
         for (int i = 0; i < 12000; i++) {
             for (int j = rand() % 3; j > 0; j--) { int k = rand() % 128; if (k == CTL + 5 && rand() % 4) continue; down[k] = !down[k]; agar_key(k % 2 ? &c->from_link : &c->from_screen, k, down[k]); }
+            if (rand() % 150 == 0) agar_do(&c->from_screen, rand() % 5, rand() % 40 - 8);
             if (rand() % 200 == 0) agar_knob(&c->from_screen, rand() % 2, rand() % 3, rand() % 700 - 100);
             if (rand() % 400 == 0) host = !host;
             if (rand() % 600 == 0) beat = rand() % 640 / 7. - 4;
@@ -324,7 +377,7 @@ static void mashing(void) {
 
 int main(void) {
     c = malloc(sizeof *c);
-    rhythm(); timing(); repeats(); pitches(); keys(); all_tracks(); fingers(); silence(); mashing();
+    rhythm(); timing(); repeats(); pitches(); theory(); keys(); all_tracks(); fingers(); silence(); mashing();
     // lights: the first picture is all 128 keys, then only changes; an unchanged picture sends nothing
     reset(); agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); sent = 0;
     CHECK(agar_lights(c, v, count_send, NULL) == 128 && sent == 129); sent = 0; CHECK(agar_lights(c, v, count_send, NULL) == 0 && sent == 0);

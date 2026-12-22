@@ -2,6 +2,7 @@
 //
 //   agar.c    link to the grid, colors, lock-free queues
 //   song.c    tracks and parameters: names, ranges, scales, saving
+//   theory.c  what there is to learn about a scale
 //   engine.c  turns tracks into notes, in time with the host
 //   pages.c   what every key does and shows
 //
@@ -58,6 +59,7 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v);
 #define AGAR_TRACKS 7  // one per row, with the bottom row left for the control keys
 #define AGAR_STEPS 64
 #define AGAR_POOL 8  // notes in a track
+#define AGAR_SCALES 19  // the T-1's eight, then eleven more
 
 enum {
     AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
@@ -95,15 +97,17 @@ typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
 
 enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS };
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL };
+enum { LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_ROOTS, LIGHTS_USUAL, LIGHTS_COUNT };  // in the order you practice them
 
 typedef struct {
     agar_pattern p;
     int view, par, cur, step, window, latch, octave, chord;  // step -1 = the whole track
     int keys_octave;                                         // the Keys page, 0 = like a LinnStrument
+    int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp;
     int undos;
-    char title[48], detail[80];
+    char title[48], detail[128];
 } agar_song;
 
 void agar_track_reset(agar_track *t, int index);
@@ -124,6 +128,25 @@ double agar_phrase(int shape, double x);  // x 0-1 over the whole length, result
 double agar_groove(int shape, double x);
 int agar_save(const agar_song *s, char *out, int size);     // returns the length, or -1 if it doesn't fit
 bool agar_load(agar_song *s, const char *text, int length);  // leaves s alone if it isn't a saved song
+
+// ---------------------------------------------------------------- learning
+
+typedef struct {
+    uint8_t pc, up, step;  // pitch class, half steps above the root, half steps to the next note
+    char name[5];          // spelled the way this scale spells it
+    const char *shortname, *longname, *about, *shape;
+} agar_degree;
+typedef struct {
+    int count;
+    agar_degree note[12];
+    char title[32], about[96], chords[128];
+    int8_t finger[AGAR_KEYS];  // the hand position on the Keys page: -1 not in it, 1-4 the finger, 0 in it without one
+} agar_lesson;
+void agar_teach(const agar_song *s, agar_lesson *out);  // the chosen track's scale
+const agar_degree *agar_find_degree(const agar_lesson *l, int pc);  // NULL if it isn't in the scale
+const char *agar_scale_name(int scale);
+void agar_interval(int half_steps, const char **name, const char **about);
+void agar_spelled(const agar_lesson *l, int note, char out[8]);
 
 // ---------------------------------------------------------------- the running sequencer
 
@@ -165,6 +188,7 @@ typedef struct {
     agar_song song;
     agar_pattern before, original;           // for Undo, for Temp
     agar_pattern history[AGAR_UNDO];
+    agar_lesson lesson;                      // scratch
     int history_at;
     double clock;                            // 16ths since the start, never jumps
     double now;                              // seconds
@@ -203,13 +227,15 @@ bool agar_key(agar_ring *r, int key, bool is_down);
 bool agar_key_message(agar_core *c, agar_ring *r, const uint8_t b[3]);  // false if it isn't a key press from the grid
 enum { AGAR_KNOB_TURN, AGAR_KNOB_START, AGAR_KNOB_END };
 bool agar_knob(agar_ring *r, int which, int phase, int value);
+enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE };  // buttons that only the screen has
+bool agar_do(agar_ring *r, int command, int value);
 
 // Any thread.
 void agar_read(agar_core *c, agar_song *out);
 int agar_store(agar_core *c, char *out, int size);
 bool agar_restore(agar_core *c, const char *text, int length);
 
-typedef struct { uint8_t color; char label[11]; } agar_cell;
+typedef struct { uint8_t color; char label[11], under[4]; int8_t finger; } agar_cell;  // finger 0 = no number
 void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 int agar_view_rows(const agar_song *s);              // how many rows the open view takes, from the top
 int agar_knob_param(const agar_song *s, int which);  // -1 if this parameter has no second function
@@ -226,6 +252,7 @@ void agar_color_rgb(uint8_t color, uint8_t rgb[3]);
 
 void agar_pages_key(agar_core *c, int key, bool is_down);
 void agar_pages_knob(agar_core *c, int which, int phase, int value);
+void agar_pages_do(agar_core *c, int command, int value);
 void agar_pages_tick(agar_core *c);
 void agar_pages_loaded(agar_core *c);
 #endif

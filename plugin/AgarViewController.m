@@ -1,6 +1,38 @@
 #import "AgarViewController.h"
 #import "AgarAudioUnit.h"
 
+// LEDs look brighter than the same numbers on a screen.
+static UIColor *ScreenColor(uint8_t color, BOOL *bright) {
+    uint8_t c[3];
+    CGFloat rgb[3];
+    agar_color_rgb(color, c);
+    for (int i = 0; i < 3; i++) rgb[i] = .12 + pow(c[i] / 210., .6) * .88;
+    if (bright) *bright = rgb[0] * .3 + rgb[1] * .59 + rgb[2] * .11 > .47;
+    return [UIColor colorWithRed:rgb[0] green:rgb[1] blue:rgb[2] alpha:1];
+}
+
+// The color of a note on the Keys page: C red, the root yellow, naturals blue, sharps and flats green.
+static uint8_t NoteColor(const agar_degree *d) {
+    if (!d) return 0;
+    BOOL natural = 0xAB5 >> d->pc & 1;
+    return !d->pc ? AGAR_COLOR(1, 6) : !d->up ? AGAR_COLOR(3, 6) : AGAR_COLOR(natural ? 11 : 6, 5);
+}
+
+// One line of text around a point, made smaller if it has to be.
+static void DrawText(NSString *text, CGPoint middle, CGFloat width, CGFloat size, UIFontWeight weight, UIColor *ink) {
+    NSDictionary *look = @{NSFontAttributeName: [UIFont systemFontOfSize:size weight:weight], NSForegroundColorAttributeName: ink};
+    CGSize box = [text sizeWithAttributes:look];
+    if (box.width > width) {
+        look = @{NSFontAttributeName: [UIFont systemFontOfSize:MAX(size * width / box.width, 6) weight:weight], NSForegroundColorAttributeName: ink};
+        box = [text sizeWithAttributes:look];
+    }
+    [text drawAtPoint:CGPointMake(middle.x - box.width / 2, middle.y - box.height / 2) withAttributes:look];
+}
+
+static void SetText(UILabel *label, NSString *text) {
+    if (![label.text isEqualToString:text]) label.text = text;
+}
+
 #pragma mark The grid on the screen
 
 @interface AgarGridView : UIView
@@ -51,30 +83,24 @@
 - (void)drawRect:(CGRect)rect {
     CGFloat s = self.side;
     if (s < 4) return;
-    NSMutableParagraphStyle *middle = [NSMutableParagraphStyle new];
-    middle.alignment = NSTextAlignmentCenter;
     for (int k = 0; k < AGAR_KEYS; k++) {
-        uint8_t c[3];
-        agar_color_rgb(_cells[k].color, c);
-        // LEDs look brighter than the same numbers on a screen.
-        CGFloat rgb[3];
-        for (int i = 0; i < 3; i++) rgb[i] = .12 + pow(c[i] / 210., .6) * .88;
-        [[UIColor colorWithRed:rgb[0] green:rgb[1] blue:rgb[2] alpha:1] setFill];
+        const agar_cell *cell = &_cells[k];
+        BOOL bright;
         CGRect key = CGRectInset([self frameOfKey:k], 1.5, 1.5);
+        [ScreenColor(cell->color, &bright) setFill];
         [[UIBezierPath bezierPathWithRoundedRect:key cornerRadius:s * .13] fill];
-        if (!_cells[k].label[0]) continue;
-        NSString *label = @(_cells[k].label);
-        BOOL bright = rgb[0] * .3 + rgb[1] * .59 + rgb[2] * .11 > .47;
-        UIColor *ink = bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:_cells[k].color ? .92 : .5];
-        CGFloat size = MIN(s * .3, 17);
-        NSDictionary *look = @{NSFontAttributeName: [UIFont systemFontOfSize:size weight:UIFontWeightSemibold], NSForegroundColorAttributeName: ink, NSParagraphStyleAttributeName: middle};
-        CGFloat wide = [label sizeWithAttributes:look].width;
-        if (wide > key.size.width - 4) {
-            size = MAX(size * (key.size.width - 4) / wide, 6);
-            look = @{NSFontAttributeName: [UIFont systemFontOfSize:size weight:UIFontWeightSemibold], NSForegroundColorAttributeName: ink, NSParagraphStyleAttributeName: middle};
+        UIColor *ink = bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:cell->color ? .95 : .55];
+        CGPoint middle = CGPointMake(CGRectGetMidX(key), CGRectGetMidY(key));
+        BOOL two = cell->under[0] != 0;
+        if (cell->label[0]) DrawText(@(cell->label), CGPointMake(middle.x, middle.y - (two ? s * .1 : 0)), key.size.width - 4, MIN(s * .3, 20), UIFontWeightSemibold, ink);
+        if (two) DrawText(@(cell->under), CGPointMake(middle.x, middle.y + s * .22), key.size.width - 4, MIN(s * .23, 16), UIFontWeightRegular, ink);
+        if (cell->finger) {
+            CGFloat r = MIN(s * .17, 13);
+            CGPoint at = CGPointMake(CGRectGetMinX(key) + r + 1, CGRectGetMinY(key) + r + 1);
+            [UIColor.whiteColor setFill];
+            [[UIBezierPath bezierPathWithArcCenter:at radius:r startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
+            DrawText([NSString stringWithFormat:@"%d", cell->finger], at, r * 2, r * 1.5, UIFontWeightBold, UIColor.blackColor);
         }
-        CGFloat high = [label sizeWithAttributes:look].height;
-        [label drawInRect:CGRectMake(key.origin.x - 4, CGRectGetMidY(key) - high / 2, key.size.width + 8, high + 2) withAttributes:look];
     }
 }
 
@@ -175,13 +201,146 @@
 }
 @end
 
+#pragma mark Learning: the circle of fifths
+
+@interface AgarCircle : UIView
+@property (nonatomic) AgarAudioUnit *unit;
+- (void)show:(const agar_lesson *)lesson;
+@end
+
+@implementation AgarCircle { agar_lesson _lesson; }
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.backgroundColor = UIColor.clearColor;
+        self.contentMode = UIViewContentModeRedraw;
+        self.isAccessibilityElement = YES;
+        self.accessibilityLabel = @"Circle of fifths. Tap a note to make it the root";
+    }
+    return self;
+}
+
+- (void)show:(const agar_lesson *)lesson {
+    if (!memcmp(lesson, &_lesson, sizeof _lesson)) return;
+    _lesson = *lesson;
+    self.accessibilityValue = @(_lesson.title);
+    [self setNeedsDisplay];
+}
+
+- (CGFloat)size { return MIN(self.bounds.size.width, self.bounds.size.height); }
+- (CGPoint)place:(int)i {
+    CGFloat r = self.size * .42, a = i * M_PI / 6;
+    return CGPointMake(CGRectGetMidX(self.bounds) + r * sin(a), CGRectGetMidY(self.bounds) - r * cos(a));
+}
+
+- (void)drawRect:(CGRect)rect {
+    CGFloat size = self.size, r = size * .078;
+    if (size < 40 || !_lesson.count) return;
+    UIColor *quiet = [UIColor colorWithWhite:.75 alpha:1];
+    for (int i = 0; i < 12; i++) {  // the notes of the scale in their colors: most scales are neighbors here
+        int pc = i * 7 % 12;
+        const agar_degree *d = agar_find_degree(&_lesson, pc);
+        BOOL bright;
+        CGPoint at = [self place:i];
+        [ScreenColor(NoteColor(d), &bright) setFill];
+        UIBezierPath *dot = [UIBezierPath bezierPathWithArcCenter:at radius:r startAngle:0 endAngle:2 * M_PI clockwise:YES];
+        [dot fill];
+        if (d && !d->up) {
+            [UIColor.whiteColor setStroke];
+            dot.lineWidth = 2;
+            [dot stroke];
+        }
+        DrawText(d ? @(d->name) : @(AGAR_NOTE_NAMES[pc]), at, r * 1.8, r * .95, UIFontWeightSemibold, bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:d ? .95 : .7]);
+    }
+    CGPoint middle = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+    DrawText(@(_lesson.title), CGPointMake(middle.x, middle.y - size * .13), size * .62, size * .085, UIFontWeightBold, UIColor.whiteColor);
+    NSMutableParagraphStyle *lines = [NSMutableParagraphStyle new];
+    lines.alignment = NSTextAlignmentCenter;
+    [@(_lesson.about) drawInRect:CGRectMake(middle.x - size * .29, middle.y - size * .07, size * .58, size * .26)
+                  withAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:MAX(size * .055, 9)], NSForegroundColorAttributeName: quiet, NSParagraphStyleAttributeName: lines}];
+    CGFloat side = size * .06, edge = MAX(size * .05, 9);
+    DrawText(@"4ths \u21BA", CGPointMake(middle.x - size / 2 + side + edge * .9, middle.y - size / 2 + edge * .7), size * .2, edge, UIFontWeightRegular, quiet);
+    DrawText(@"5ths \u21BB", CGPointMake(middle.x + size / 2 - side - edge * .9, middle.y - size / 2 + edge * .7), size * .2, edge, UIFontWeightRegular, quiet);
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    CGPoint p = [touches.anyObject locationInView:self];
+    for (int i = 0; i < 12; i++) {
+        CGPoint at = [self place:i];
+        if (hypot(p.x - at.x, p.y - at.y) < self.size * .105 && self.unit) agar_do(&self.unit.state->core.from_screen, AGAR_DO_ROOT, i * 7 % 12);
+    }
+}
+@end
+
+#pragma mark Learning: the notes of the scale and the steps between them
+
+@interface AgarSteps : UIView
+- (void)show:(const agar_lesson *)lesson;
+@end
+
+@implementation AgarSteps { agar_lesson _lesson; }
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.backgroundColor = UIColor.clearColor;
+        self.contentMode = UIViewContentModeRedraw;
+        self.isAccessibilityElement = YES;
+    }
+    return self;
+}
+
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 50); }
+
+- (void)show:(const agar_lesson *)lesson {
+    if (!memcmp(lesson, &_lesson, sizeof _lesson)) return;
+    _lesson = *lesson;
+    NSMutableString *spoken = [NSMutableString string];
+    for (int i = 0; i < _lesson.count; i++) [spoken appendFormat:@"%s, %s. ", _lesson.note[i].name, _lesson.note[i].longname];
+    self.accessibilityLabel = spoken;
+    [self setNeedsDisplay];
+}
+
+- (void)drawRect:(CGRect)rect {
+    int n = _lesson.count;
+    if (!n) return;
+    CGFloat gap = MIN(self.bounds.size.width / (n + 1), 110), high = self.bounds.size.height, wide = MIN(gap * .56, 58), x = (self.bounds.size.width - gap * (n + 1)) / 2 + gap / 2;
+    for (int i = 0; i <= n; i++, x += gap) {
+        const agar_degree *d = &_lesson.note[i % n];
+        BOOL bright;
+        CGRect box = CGRectMake(x - wide / 2, 1, wide, high - 2);
+        [ScreenColor(NoteColor(d), &bright) setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:7] fill];
+        UIColor *ink = bright ? UIColor.blackColor : UIColor.whiteColor;
+        DrawText(@(d->name), CGPointMake(x, high * .34), wide - 4, 19, UIFontWeightSemibold, ink);
+        DrawText(@(d->shortname), CGPointMake(x, high * .74), wide - 4, 14, UIFontWeightRegular, ink);
+        if (i == n) break;
+        NSString *step = d->step == 1 ? @"H" : d->step == 2 ? @"W" : d->step == 3 ? @"W+H" : [NSString stringWithFormat:@"%d", d->step];
+        DrawText(step, CGPointMake(x + gap / 2, high / 2), gap - wide - 2, 15, UIFontWeightSemibold, [UIColor colorWithWhite:.85 alpha:1]);
+    }
+}
+@end
+
 #pragma mark The plugin's window
+
+// The scales, in the order it makes sense to learn them.
+static const int kScales[AGAR_SCALES] = {1, 2, 3, 8, 9, 10, 16, 11, 12, 13, 14, 15, 17, 18, 4, 5, 6, 0, 7};
+
+@interface AgarViewController () <UIPickerViewDataSource, UIPickerViewDelegate>
+@end
 
 @implementation AgarViewController {
     AgarAudioUnit *_unit;
     AgarGridView *_grid;
     AgarKnob *_first, *_second;
-    UILabel *_title, *_detail, *_status;
+    UILabel *_title, *_detail, *_status, *_chords;
+    AgarCircle *_circle;
+    AgarSteps *_steps;
+    UIPickerView *_scales;
+    UISegmentedControl *_layouts;
+    UIStackView *_side, *_learn, *_knobs;
+    agar_lesson _lesson;
+    int _shownScale;
+    CFTimeInterval _pickedAt;
     NSTimer *_timer;
     agar_song _song;
     int _tick;
@@ -211,6 +370,7 @@
     [super viewDidLoad];
     self.preferredContentSize = CGSizeMake(900, 620);
     self.view.backgroundColor = [UIColor colorWithRed:.11 green:.13 blue:.13 alpha:1];
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIColor *quiet = [UIColor colorWithWhite:.78 alpha:1];
     _title = [self label:22 weight:UIFontWeightBold color:UIColor.whiteColor];
     _detail = [self label:15 weight:UIFontWeightRegular color:quiet];
@@ -223,17 +383,54 @@
     UIStackView *words = [[UIStackView alloc] initWithArrangedSubviews:@[ _title, _detail ]];
     words.axis = UILayoutConstraintAxisVertical;
     words.spacing = 1;
-    UIStackView *knobs = [[UIStackView alloc] initWithArrangedSubviews:@[ _first, _second ]];
-    knobs.distribution = UIStackViewDistributionFillEqually;
-    knobs.spacing = 28;
-    UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[ words, _grid, knobs, _status ]];
+    _knobs = [[UIStackView alloc] initWithArrangedSubviews:@[ _first, _second ]];
+    _knobs.distribution = UIStackViewDistributionFillEqually;
+    _knobs.spacing = 28;
+
+    // What only the Keys page shows: the circle and the scales on the right, the scale itself below.
+    _circle = [AgarCircle new];
+    _scales = [UIPickerView new];
+    _scales.dataSource = self;
+    _scales.delegate = self;
+    _scales.accessibilityLabel = @"Scale";
+    _shownScale = -1;
+    _side = [[UIStackView alloc] initWithArrangedSubviews:@[ _circle, _scales ]];
+    _side.axis = UILayoutConstraintAxisVertical;
+    _side.spacing = 4;
+    _steps = [AgarSteps new];
+    _layouts = [[UISegmentedControl alloc] initWithItems:@[ @"One position", @"Full scale", @"C and root", @"Usual layout" ]];
+    [_layouts addTarget:self action:@selector(pickLayout) forControlEvents:UIControlEventValueChanged];
+    UIButton *move = [UIButton buttonWithType:UIButtonTypeSystem];
+    [move setTitle:@"Move the hand" forState:UIControlStateNormal];
+    move.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [move addTarget:self action:@selector(moveHand) forControlEvents:UIControlEventTouchUpInside];
+    [move setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *choose = [[UIStackView alloc] initWithArrangedSubviews:@[ _layouts, move ]];
+    choose.spacing = 16;
+    _chords = [self label:15 weight:UIFontWeightRegular color:UIColor.whiteColor];
+    _chords.textAlignment = NSTextAlignmentCenter;
+    _learn = [[UIStackView alloc] initWithArrangedSubviews:@[ _steps, _chords, choose ]];
+    _learn.axis = UILayoutConstraintAxisVertical;
+    _learn.spacing = 8;
+    _side.hidden = _learn.hidden = YES;
+
+    UIStackView *middle = [[UIStackView alloc] initWithArrangedSubviews:@[ _grid, _side ]];
+    middle.spacing = 12;
+    UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[ words, middle, _knobs, _learn, _status ]];
     all.axis = UILayoutConstraintAxisVertical;
     all.spacing = 10;
     all.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:all];
     [_grid setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
     [_grid setContentCompressionResistancePriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
-    for (UIView *v in @[ words, knobs, _status ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    for (UIView *v in @[ words, _knobs, _learn, _steps, _chords, _status ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    [_steps setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    [_scales setContentCompressionResistancePriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
+    [_scales setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
+    NSLayoutConstraint *width = [_side.widthAnchor constraintEqualToAnchor:middle.widthAnchor multiplier:.25], *round = [_circle.heightAnchor constraintEqualToAnchor:_circle.widthAnchor];
+    width.priority = 990;
+    round.priority = 700;
+    [NSLayoutConstraint activateConstraints:@[ width, round, [_circle.heightAnchor constraintLessThanOrEqualToAnchor:_circle.widthAnchor] ]];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
         [all.topAnchor constraintEqualToAnchor:safe.topAnchor constant:10],
@@ -245,7 +442,7 @@
 }
 
 - (void)connect {
-    _grid.unit = _first.unit = _second.unit = _unit;
+    _grid.unit = _first.unit = _second.unit = _circle.unit = _unit;
     _tick = 0;
     [self refresh];
 }
@@ -264,8 +461,44 @@
     _timer = nil;
 }
 
-static void SetText(UILabel *label, NSString *text) {
-    if (![label.text isEqualToString:text]) label.text = text;
+#pragma mark The learning part
+
+- (void)pickLayout { if (_unit) agar_do(&_unit.state->core.from_screen, AGAR_DO_LIGHTS, (int)_layouts.selectedSegmentIndex); }
+- (void)moveHand { if (_unit) agar_do(&_unit.state->core.from_screen, AGAR_DO_MOVE, 0); }
+
+- (NSInteger)numberOfComponentsInPickerView:(UIPickerView *)picker { return 1; }
+- (NSInteger)pickerView:(UIPickerView *)picker numberOfRowsInComponent:(NSInteger)component { return AGAR_SCALES; }
+- (CGFloat)pickerView:(UIPickerView *)picker rowHeightForComponent:(NSInteger)component { return 28; }
+- (UIView *)pickerView:(UIPickerView *)picker viewForRow:(NSInteger)row forComponent:(NSInteger)component reusingView:(UIView *)view {
+    UILabel *l = [view isKindOfClass:UILabel.class] ? (UILabel *)view : [self label:17 weight:UIFontWeightMedium color:UIColor.whiteColor];
+    NSString *name = @(agar_scale_name(kScales[row]));
+    l.text = [[name substringToIndex:1].uppercaseString stringByAppendingString:[name substringFromIndex:1]];
+    l.textAlignment = NSTextAlignmentCenter;
+    return l;
+}
+- (void)pickerView:(UIPickerView *)picker didSelectRow:(NSInteger)row inComponent:(NSInteger)component {
+    _shownScale = kScales[row];
+    _pickedAt = CACurrentMediaTime();
+    if (_unit) agar_do(&_unit.state->core.from_screen, AGAR_DO_SCALE, _shownScale);
+}
+
+- (void)showLesson {
+    BOOL keys = _song.view == AV_KEYS;
+    if (_side.hidden == keys) {
+        _side.hidden = _learn.hidden = !keys;
+        _knobs.hidden = keys;
+    }
+    if (!keys) return;
+    memset(&_lesson, 0, sizeof _lesson);
+    agar_teach(&_song, &_lesson);
+    [_circle show:&_lesson];
+    [_steps show:&_lesson];
+    SetText(_chords, _lesson.chords[0] ? @(_lesson.chords) : @" ");
+    if (_layouts.selectedSegmentIndex != _song.lights && !_layouts.isTracking) _layouts.selectedSegmentIndex = _song.lights;
+    int scale = _song.p.t[_song.cur].v[AP_SCALE];
+    if (scale == _shownScale || CACurrentMediaTime() - _pickedAt < .6) return;  // the wheel leads for a moment after a pick
+    _shownScale = scale;
+    for (int i = 0; i < AGAR_SCALES; i++) if (kScales[i] == scale) [_scales selectRow:i inComponent:0 animated:NO];
 }
 
 - (void)refresh {
@@ -281,6 +514,7 @@ static void SetText(UILabel *label, NSString *text) {
     SetText(_detail, _song.detail[0] ? @(_song.detail) : @" ");
     [_first show:&_song];
     [_second show:&_song];
+    [self showLesson];
     if (_tick++ % 10) return;
 
     AgarLink *link = _unit.link;

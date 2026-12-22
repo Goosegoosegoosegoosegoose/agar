@@ -20,7 +20,7 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v) {
     return true;
 }
 
-// Queue entries: a key is key | 0x100 if down. A knob has the top bit set.
+// Queue entries: a key is key | 0x100 if down. A knob has the top bit set, a button on the screen the one below it.
 bool agar_key(agar_ring *r, int key, bool is_down) {
     if (key < 0 || key >= AGAR_KEYS) return false;
     return agar_ring_push(r, (uint32_t)key | (is_down ? 0x100u : 0));
@@ -28,6 +28,10 @@ bool agar_key(agar_ring *r, int key, bool is_down) {
 
 bool agar_knob(agar_ring *r, int which, int phase, int value) {
     return agar_ring_push(r, 0x80000000u | (uint32_t)(which & 1) << 16 | (uint32_t)(phase & 3) << 17 | (uint16_t)(int16_t)value);
+}
+
+bool agar_do(agar_ring *r, int command, int value) {
+    return agar_ring_push(r, 0x40000000u | (uint32_t)(command & 0xFF) << 16 | (uint16_t)(int16_t)value);
 }
 
 bool agar_key_message(agar_core *c, agar_ring *r, const uint8_t b[3]) {

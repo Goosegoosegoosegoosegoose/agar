@@ -25,23 +25,23 @@ static const par_info PARS[16] = {
     {"Velocity", AP_VELOCITY, AP_PROBABILITY, 1}, {"Sustain", AP_SUSTAIN, -1, 6}, {"Accent", AP_ACCENT, AP_GROOVE, 4}, {"Timing", AP_TIMING, AP_DELAY, 5},
     {"Pitch", AP_PITCH, -1, 10}, {"Scale", AP_SCALE, AP_ROOT, 11}, {"Channel", AP_CHANNEL, -1, 0}, {"Random", -1, -1, 14}};
 
-enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_TRACKS, K_KEYS, K_PREV = 14, K_NEXT = 15 };
+enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_TRACKS, K_KEYS, K_LAYOUT, K_MOVE, K_PREV, K_NEXT };
 static const char *const CONTROLS[16] = {"Play", "Bank", "Pattern", "Temp", "Mute", "Clear", "Ctrl", "Length", "Tempo", "Undo", "Tracks", "Keys", "", "", "Prev", "Next"};
 
 // ---------------------------------------------------------------- small tools
 
-typedef struct { const char *text; char own[11]; double on; int hue; } cell;
-typedef struct { agar_core *c; agar_song *s; agar_track *t; int track; bool tap; int r, x; } ctx;
+typedef struct { const char *text; char own[11]; double on; int hue; const char *under; int finger; } cell;
+typedef struct { agar_core *c; agar_song *s; agar_track *t; int track; bool tap; int r, x; const agar_lesson *l; } ctx;
 
-static cell dark(void) { return (cell){"", "", 0, 0}; }
-static cell lit(const char *text, double on, int hue) { return (cell){text, "", on, hue}; }
+static cell dark(void) { return (cell){.text = ""}; }
+static cell lit(const char *text, double on, int hue) { return (cell){.text = text, .on = on, .hue = hue}; }
 static cell num(int value, double on, int hue) {
-    cell k = {NULL, "", on, hue};
+    cell k = {.on = on, .hue = hue};
     snprintf(k.own, sizeof k.own, "%d", value);
     return k;
 }
 static cell val(int param, int value, double on, int hue) {
-    cell k = {NULL, "", on, hue};
+    cell k = {.on = on, .hue = hue};
     char full[32];
     agar_format(param, value, full, sizeof full);
     snprintf(k.own, sizeof k.own, "%.10s", full);
@@ -421,7 +421,8 @@ static cell page_pitch(ctx *x) {
 static cell page_scale(ctx *x) {
     if (x->r == 0) return bar(x, AP_SCALE, 11);
     if (x->r == 1) return bar(x, AP_ROOT, 12);
-    if (x->r == 2 || x->x > 11) return dark();
+    if (x->r == 2) return x->x < AGAR_SCALES - 16 ? pick(x, AP_SCALE, 16 + x->x, 11) : dark();
+    if (x->x > 11) return dark();
     uint16_t scale = agar_scale(x->t);
     if (x->tap) {  // changing any note makes it the user scale
         unsigned next = scale ^ 1u << x->x;
@@ -564,35 +565,47 @@ static cell view_tracks(ctx *x) {
 // They start on E2 A2 D3 G3 C4 F4, like a guitar tuned in fourths all the way.
 static int key_note(const agar_song *s, int key) { return 30 + 5 * (7 - key / 16) + key % 16 + 12 * s->keys_octave; }
 
+// Colors: C is always red and the root yellow, unless it is C. Other naturals are blue, sharps and flats green.
 static cell view_keys(ctx *x) {
-    int n = key_note(x->s, x->r * 16 + x->x), pc = mod(n, 12), root = x->t->v[AP_ROOT];
+    int key = x->r * 16 + x->x, n = key_note(x->s, key), pc = mod(n, 12), lights = x->s->lights;
     if (x->tap || n < 0 || n > 127) return dark();
+    const agar_degree *d = agar_find_degree(x->l, pc);
+    int finger = x->l->finger[key];
+    bool natural = 0xAB5 >> pc & 1;
     cell k = dark();
     if (atomic_load(&x->c->sounding[n]) >> x->track & 1) {
         k = lit("", 1, 0);
-    } else if (x->s->latch == LATCH_CTRL) {  // the track's scale: root yellow, third and fifth green, the rest white
-        uint16_t scale = agar_scale(x->t);
-        int up = mod(pc - root, 12);
-        bool minor = scale >> mod(root + 3, 12) & 1, major = scale >> mod(root + 4, 12) & 1;
-        if (!(scale >> pc & 1)) k = dark();
-        else if (!up) k = lit("", .85, 3);
-        else if (up == 7 || (minor != major && up == (minor ? 3 : 4))) k = lit("", .7, 6);
-        else k = lit("", .42, 0);
-    } else if (0xAB5 >> pc & 1) {  // C red, the other naturals blue
-        k = pc ? lit("", .7, 11) : lit("", .85, 1);
+    } else if (x->s->latch == LATCH_CTRL) {  // the steps: root yellow, 3rd and 5th green, the rest white
+        if (d) k = !d->up ? lit("", .85, 3) : d->shortname[1] == '3' || d->shortname[1] == '5' ? lit("", .7, 6) : lit("", .42, 0);
+    } else if (!pc) {
+        k = lit("", .85, 1);
+    } else if (lights == LIGHTS_USUAL) {
+        if (natural) k = lit("", .7, 11);
+    } else if (d && (lights != LIGHTS_POSITION || finger >= 0)) {
+        if (!d->up) k = lit("", .85, 3);
+        else if (lights != LIGHTS_ROOTS) k = lit("", .7, natural ? 11 : 6);
     }
     k.text = NULL;
-    if (pc) snprintf(k.own, sizeof k.own, "%s", AGAR_NOTE_NAMES[pc]);
+    if (pc) snprintf(k.own, sizeof k.own, "%s", d ? d->name : AGAR_NOTE_NAMES[pc]);
+    else if (d && d->name[1]) snprintf(k.own, sizeof k.own, "%s", d->name);  // B#
     else snprintf(k.own, sizeof k.own, "C%d", n / 12 - 1);
+    k.under = d ? d->shortname : "";
+    k.finger = finger > 0 && (lights == LIGHTS_POSITION || lights == LIGHTS_SCALE) ? finger : 0;
     return k;
+}
+
+static const char *const LAYOUTS[LIGHTS_COUNT] = {"One position", "Full scale", "C and root", "Usual layout"};
+static void say_layout(agar_song *s, const agar_lesson *l) {
+    static const char *const HINTS[LIGHTS_COUNT] = {"One finger per column. Move puts it somewhere else", "Blue naturals, green sharps and flats, yellow root, red C",
+        "Play the same shape with only your two landmarks", "What a LinnStrument shows by itself"};
+    SAY(s, HINTS[s->lights], "%s, %s", LAYOUTS[s->lights], l->title);
 }
 
 // What the fingers on the Keys page are holding: a note and its place in the scale, an interval, or a chord.
 static void say_keys(agar_core *c, int note) {
-    static const char *const INTERVALS[12] = {"octave", "minor 2nd", "major 2nd", "minor 3rd", "major 3rd", "perfect 4th", "tritone", "perfect 5th", "minor 6th", "major 6th", "minor 7th", "major 7th"};
-    static const char *const PLACES[7] = {"The root", "2nd", "3rd", "4th", "5th", "6th", "7th"};
     agar_song *s = &c->song;
-    const agar_track *t = &s->p.t[s->cur];
+    agar_lesson l;
+    agar_teach(s, &l);
     int n[AGAR_POOL] = {note}, count = 1;
     for (int k = 0; k < AGAR_KEYS && count < AGAR_POOL; k++) {
         bool there = c->live_note[k] < 0;
@@ -600,27 +613,36 @@ static void say_keys(agar_core *c, int note) {
         if (!there) n[count++] = c->live_note[k];
     }
     agar_sort(n, count);
-    char list[64], scale[16];
-    note_list(n, count, list, sizeof list);
-    agar_format(AP_SCALE, t->v[AP_SCALE], scale, sizeof scale);
-    if (count == 1) {
-        uint16_t in = agar_scale(t);
-        int place = 0, root = t->v[AP_ROOT];
-        for (int pc = root; pc != mod(note, 12); pc = (pc + 1) % 12) place += in >> pc & 1;
+    char list[72] = "", one[8];
+    for (int i = 0; i < count; i++) {
+        agar_spelled(&l, n[i], one);
+        size_t at = strlen(list);
+        snprintf(list + at, sizeof list - at, "%s%s", i ? " " : "", one);
+    }
+    const agar_degree *d = agar_find_degree(&l, mod(note, 12));
+    if (count == 1 && !d) {
+        SAY(s, mod(note, 12) ? "" : "C stays red as your landmark", "%s is not in %s", list, l.title);
+    } else if (count == 1 && !d->up) {
+        SAY(s, d->about, "%s is the root", list);
+    } else if (count == 1) {
+        SAY(s, "", "%s: %s of %s", list, d->longname, l.note[0].up ? AGAR_NOTE_NAMES[mod(note - d->up, 12)] : l.note[0].name);
+        DETAIL(s, "%d half step%s. %s. From the root: %s", d->up, d->up > 1 ? "s" : "", d->about, d->shape);
+    } else if (count == 2) {
+        const char *name, *about;
+        agar_interval(n[1] - n[0], &name, &about);
+        SAY(s, "", "%s: %s", list, name);
+        DETAIL(s, "%d half step%s. %s", n[1] - n[0], n[1] - n[0] > 1 ? "s" : "", about);
+    } else {
+        for (int i = 0; i < count; i++) {  // the lowest note is the likeliest root
+            const char *kind = kind_of(n, count, n[i]);
+            const agar_degree *root = agar_find_degree(&l, n[i] % 12), *bass = agar_find_degree(&l, n[0] % 12);
+            if (!kind) continue;
+            SAY(s, "", "%s %s: %s", root ? root->name : AGAR_NOTE_NAMES[n[i] % 12], kind, list);
+            if (i) DETAIL(s, "With %s in the bass", bass ? bass->name : AGAR_NOTE_NAMES[n[0] % 12]);
+            return;
+        }
         SAY(s, "", "%s", list);
-        if (!(in >> mod(note, 12) & 1)) DETAIL(s, "Not in %s %s", AGAR_NOTE_NAMES[root], scale);
-        else if (place < 7 && t->v[AP_SCALE]) DETAIL(s, "%s of %s %s", PLACES[place], AGAR_NOTE_NAMES[root], scale);
-        return;
     }
-    if (count == 2) { SAY(s, "", "%s: %s", list, INTERVALS[(n[1] - n[0]) % 12]); return; }
-    for (int i = 0; i < count; i++) {  // the lowest note is the likeliest root
-        const char *kind = kind_of(n, count, n[i]);
-        if (!kind) continue;
-        SAY(s, "", "%s %s: %s", AGAR_NOTE_NAMES[n[i] % 12], kind, list);
-        if (i) DETAIL(s, "With %s in the bass", AGAR_NOTE_NAMES[n[0] % 12]);
-        return;
-    }
-    SAY(s, "", "%s", list);
 }
 
 static cell top(ctx *x) {
@@ -637,7 +659,7 @@ static cell top(ctx *x) {
 // ---------------------------------------------------------------- keys
 
 static ctx context(agar_core *c, agar_song *s, int key, bool tap) {
-    return (ctx){c, s, &s->p.t[s->cur], s->cur, tap, key / 16, key % 16};
+    return (ctx){c, s, &s->p.t[s->cur], s->cur, tap, key / 16, key % 16, NULL};
 }
 
 int agar_view_rows(const agar_song *s) { return s->view == AV_TRACKS ? 7 : s->view == AV_KEYS ? 6 : 4; }
@@ -790,7 +812,17 @@ static void control(agar_core *c, int x) {
             if (s->view == AV_KEYS) { home(s); break; }
             s->view = AV_KEYS;
             s->step = -1;
-            SAY(s, "The track keys choose the synth. Ctrl shows the track's scale", "Keys, playing track %d", s->cur + 1);
+            agar_teach(s, &c->lesson);
+            say_layout(s, &c->lesson);
+            break;
+        case K_LAYOUT: case K_MOVE:
+            if (s->view != AV_KEYS) { say(s, "Free key", "Room for something of yours"); break; }
+            if (s->latch == LATCH_CTRL) s->latch = LATCH_NONE;  // or the change couldn't be seen
+            if (x == K_LAYOUT) s->lights = (s->lights + 1) % LIGHTS_COUNT;
+            else s->place = (s->place + 1) % 1000;
+            agar_teach(s, &c->lesson);
+            say_layout(s, &c->lesson);
+            if (x == K_MOVE && s->lights > LIGHTS_SCALE) DETAIL(s, "The hand position moved. It shows in the first two layouts");
             break;
         case K_PREV: case K_NEXT:
             if (s->view == AV_KEYS) {
@@ -935,6 +967,23 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
     if (key != 112 + K_UNDO && !c->knob_open) remember(c);
 }
 
+void agar_pages_do(agar_core *c, int command, int value) {  // buttons on the screen
+    agar_song *s = &c->song;
+    agar_track *t = &s->p.t[s->cur];
+    c->dirty = true;
+    if (command == AGAR_DO_LIGHTS) s->lights = clamp(value, 0, LIGHTS_COUNT - 1);
+    if (command == AGAR_DO_MOVE) s->place = (s->place + 1) % 1000;
+    if (s->latch == LATCH_CTRL && s->view == AV_KEYS) s->latch = LATCH_NONE;
+    if (command == AGAR_DO_ROOT || command == AGAR_DO_SCALE) {
+        if (!c->knob_open) memcpy(&c->before, &s->p, sizeof s->p);
+        agar_set(t, command == AGAR_DO_ROOT ? AP_ROOT : AP_SCALE, -1, value);
+        if (!c->knob_open) remember(c);
+    }
+    agar_teach(s, &c->lesson);
+    say_layout(s, &c->lesson);
+    if (command == AGAR_DO_ROOT || command == AGAR_DO_SCALE) SAY(s, c->lesson.about, "%s", c->lesson.title);
+}
+
 void agar_pages_tick(agar_core *c) {
     for (int k = 0; k < 112; k++) {
         if (!c->pending[k] || c->now - c->down_at[k] < HOLD_SECONDS) continue;
@@ -990,8 +1039,11 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
     agar_song *s = (agar_song *)(uintptr_t)song;  // drawing changes nothing
     uint32_t now = atomic_load(&c->now_ms);
     bool on_off = blink(c), running = atomic_load(&c->running);
+    agar_lesson lesson;
+    if (s->view == AV_KEYS) agar_teach(s, &lesson);
     for (int key = 0; key < AGAR_KEYS; key++) {
         ctx x = context(c, s, key, false);
+        x.l = &lesson;
         const par_info *p = &PARS[s->par];
         cell k = dark();
         if (x.r < agar_view_rows(s)) {
@@ -1019,7 +1071,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 if (s->staged >> i & 1 && on_off) { k.hue = t->mute ? 6 : 1; k.on = t->mute ? 1 : .7; }
             }
         } else {
-            static const int HUES[16] = {6, 0, 0, 14, 1, 2, 4, 3, 0, 10, 8, 11, 0, 0, 5, 5};
+            static const int HUES[16] = {6, 0, 0, 14, 1, 2, 4, 3, 0, 10, 8, 11, 13, 13, 5, 5};
             const char *name = CONTROLS[x.x];
             bool on = false;
             double rest = .27;
@@ -1033,6 +1085,12 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 case K_UNDO: rest = s->undos ? .6 : .13; break;
                 case K_TRACKS: on = s->view == AV_TRACKS; rest = .42; break;
                 case K_KEYS: on = s->view == AV_KEYS; rest = .42; break;
+                case K_LAYOUT: case K_MOVE:
+                    rest = 0;
+                    if (s->view != AV_KEYS) break;
+                    name = x.x == K_LAYOUT ? "Layout" : "Move";
+                    rest = x.x == K_MOVE && s->lights > LIGHTS_SCALE ? .13 : .42;
+                    break;
                 case K_PREV: case K_NEXT: {
                     bool keys = s->view == AV_KEYS, up = x.x == K_NEXT;
                     int at = keys ? s->keys_octave : s->window;
@@ -1047,5 +1105,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
         int level = (int)lround(k.on * 7);
         out[key].color = k.on <= 0 ? 0 : AGAR_COLOR(k.hue, clamp(k.hue ? level : level < 1 ? 1 : level, 0, 7));
         snprintf(out[key].label, sizeof out[key].label, "%s", k.text ? k.text : k.own);
+        snprintf(out[key].under, sizeof out[key].under, "%s", k.under ? k.under : "");
+        out[key].finger = (int8_t)k.finger;
     }
 }

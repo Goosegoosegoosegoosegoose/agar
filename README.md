@@ -4,7 +4,7 @@ A S.C.I.E.N.C.E. lab project. Agar is what grows inside the Petri dish.
 
 Agar is a sequencer for the FREEPOET Grid that runs as a MIDI plugin (AUv3) in AUM on the iPad. It follows the rules of the Torso T-1, as its manual describes them: a track is a rhythm plus a few notes, and everything else reshapes that pair.
 
-![The Pitch page in the plugin's window](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
+![The Keys page in the plugin's window](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
 
 ## Install
 
