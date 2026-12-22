@@ -107,6 +107,10 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     window.frame = CGRectMake(40, 80, size.width, size.height);
     window.rootViewController = controller;
     window.hidden = NO;
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.2]];
+    UIEdgeInsets edge = controller.view.safeAreaInsets;  // room for the iPad's status bar and home line. A plugin in AUM has none
+    controller.additionalSafeAreaInsets = UIEdgeInsetsMake(-edge.top, -edge.left, -edge.bottom, -edge.right);
+    NSLog(@"SAFE AREA was %@, is %@", NSStringFromUIEdgeInsets(edge), NSStringFromUIEdgeInsets(controller.view.safeAreaInsets));
     return window;
 }
 
