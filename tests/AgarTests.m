@@ -241,6 +241,73 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     window.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
 }
 
+// The Learn tab, in AUM's usual window, a small one and an upright one.
+- (void)testLearnWindow {
+    AgarAudioUnit *unit = [self unit];
+    NSError *error = nil;
+    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    UIWindowScene *scene = nil;
+    for (int i = 0; i < 40 && !scene; i++) {
+        scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+        if (!scene) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.25]];
+    }
+    XCTAssertNotNil(scene);
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.frame = CGRectMake(0, 0, 900, 620);
+    window.rootViewController = controller;
+    window.hidden = NO;
+    [self render:unit seconds:.1];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.3]];
+    UISegmentedControl *tabs = [controller valueForKey:@"tabs"];
+    XCTAssertEqual(tabs.selectedSegmentIndex, 0);
+    static const struct { int mode, item, width, height; double wait; } SHOTS[] = {{LEARN_PAGE, 3, 900, 620, .2}, {LEARN_FIND, 1, 900, 620, .3}, {LEARN_FOLLOW, 3, 900, 620, 1.5},
+        {LEARN_FADE, 0, 600, 420, .2}, {LEARN_PAGE, 10, 600, 420, .2}, {LEARN_PAGE, 24, 744, 1000, .3}, {LEARN_FOLLOW, 7, 420, 700, 1.5}};
+    for (int i = 0; i < (int)(sizeof SHOTS / sizeof *SHOTS); i++) {
+        window.frame = CGRectMake(0, 0, SHOTS[i].width, SHOTS[i].height);
+        agar_do(&unit.state->core.from_screen, AGAR_DO_LEARN, AGAR_OPEN(SHOTS[i].mode, SHOTS[i].item));
+        [self render:unit seconds:.05];
+        if (SHOTS[i].mode == LEARN_PAGE) agar_do(&unit.state->core.from_screen, AGAR_DO_SHOW, 0);
+        [self render:unit seconds:SHOTS[i].wait];
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
+        XCTAssertEqual(tabs.selectedSegmentIndex, 1, @"opened on the grid, its tab comes to the front");
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
+        format.scale = 1.5;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];
+        UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES]; }];
+        NSString *folder = NSProcessInfo.processInfo.environment[@"AGAR_PICTURES"];
+        if (folder) [UIImagePNGRepresentation(image) writeToFile:[folder stringByAppendingFormat:@"/zlearn%d.png", i] atomically:YES];
+    }
+    agar_do(&unit.state->core.from_screen, AGAR_DO_LEARN, 0);
+    [self render:unit seconds:.05];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.3]];
+    XCTAssertEqual(tabs.selectedSegmentIndex, 0, @"closed again: the grid is back");
+    window.hidden = YES;
+    [unit deallocateRenderResources];
+}
+
+// What the games remember is there again for the next plugin.
+- (void)testMemory {
+    [NSUserDefaults.standardUserDefaults setObject:@"learn 1\npage 7 find 5\nitem 4 90 1 2 0\nend\n" forKey:@"learn"];
+    @autoreleasepool {
+        AgarAudioUnit *unit = [self unit];
+        NSError *error = nil;
+        XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+        [self render:unit seconds:.05];
+        agar_memory memory;
+        agar_memory_read(&unit.state->core, &memory);
+        XCTAssertEqual(memory.last_page, 7);
+        XCTAssertEqual(memory.item[4].need, 90);
+        agar_do(&unit.state->core.from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PAGE, 11));
+        [self render:unit seconds:.05];
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:4]];
+        XCTAssertTrue([[NSUserDefaults.standardUserDefaults stringForKey:@"learn"] containsString:@"page 12 find 5"]);
+        [unit deallocateRenderResources];
+    }
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"learn"];
+}
+
 // The installed plugin: found and opened from outside, the way a host does it.
 - (void)testInstalledPlugin {
     NSArray *found = @[];

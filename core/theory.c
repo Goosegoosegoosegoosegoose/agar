@@ -192,7 +192,11 @@ static void place_hand(agar_lesson *l, int root, int place) {
 
 void agar_teach(const agar_song *s, agar_lesson *l) {
     const agar_track *t = &s->p.t[s->cur];
-    int scale = t->v[AP_SCALE], root = t->v[AP_ROOT], kinds[12];
+    agar_teach_scale(t->v[AP_SCALE], t->v[AP_ROOT], agar_scale(t), s->place, l);
+}
+
+void agar_teach_scale(int scale, int root, unsigned notes, int place, agar_lesson *l) {
+    int kinds[12];
     memset(l, 0, sizeof *l);
     memset(l->finger, -1, sizeof l->finger);
     memset(l->order, -1, sizeof l->order);
@@ -200,7 +204,6 @@ void agar_teach(const agar_song *s, agar_lesson *l) {
         while (SCALES[scale].notes[l->count] != END) { kinds[l->count] = SCALES[scale].notes[l->count]; l->count++; }
     } else {  // chromatic or the user's own: named by distance alone
         static const int BY[12] = {R, m2, M2, m3, M3, P4, d5, P5, m6, M6, m7, M7};
-        unsigned notes = agar_scale(t);
         notes = (notes >> root | notes << (12 - root)) & 0xFFF;
         for (int up = 0; up < 12; up++) if (notes >> up & 1) kinds[l->count++] = up == 6 && !(notes >> 5 & 1) ? A4 : BY[up];
     }
@@ -214,7 +217,7 @@ void agar_teach(const agar_song *s, agar_lesson *l) {
     snprintf(l->title, sizeof l->title, "%s %s", l->note[0].up ? AGAR_NOTE_NAMES[root] : l->note[0].name, agar_scale_name(scale));
     describe(l, scale);
     chords(l);
-    place_hand(l, root, s->place);
+    place_hand(l, root, place);
 }
 
 const agar_degree *agar_find_degree(const agar_lesson *l, int pc) {

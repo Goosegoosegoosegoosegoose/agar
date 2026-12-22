@@ -1,5 +1,6 @@
 #import "AgarViewController.h"
 #import "AgarControls.h"
+#import "AgarLearnView.h"
 #import "AgarPane.h"
 #import "AgarTheme.h"
 #import "AgarViews.h"
@@ -12,7 +13,7 @@ static const int kScales[AGAR_SCALES] = {1, 2, 3, 8, 9, 10, 16, 11, 12, 13, 14, 
 
 // What else the window can show. Each one is a tab.
 static NSArray<UIView<AgarPane> *> *Panes(void) {
-    return @[];
+    return @[ [AgarLearnView new] ];
 }
 
 static void Hide(UIView *view, BOOL hidden) {
@@ -321,6 +322,11 @@ static void Hide(UIView *view, BOOL hidden) {
     agar_view(&st->core, &_song, cells);
     [_words say:@(_song.title) hint:@(_song.detail)];
     if (_small && !_alarm && _song.detail[0]) SetText(_status, @(_song.detail));  // the hint has no room under the title
+    for (NSInteger i = 0; i < (NSInteger)_panes.count; i++) {
+        UIView<AgarPane> *pane = _panes[(NSUInteger)i];
+        int wants = [pane respondsToSelector:@selector(wants:inFront:)] ? [pane wants:&_song inFront:_tabs.selectedSegmentIndex == i + 1] : 0;
+        if (wants) _tabs.selectedSegmentIndex = wants > 0 ? i + 1 : 0;
+    }
     NSInteger open = _tabs.selectedSegmentIndex - 1;
     for (NSInteger i = 0; i < (NSInteger)_panes.count; i++) Hide(_panes[(NSUInteger)i], i != open);
     Hide(_middle, open >= 0);
