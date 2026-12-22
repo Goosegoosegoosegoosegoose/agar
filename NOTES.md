@@ -5,7 +5,8 @@ Written on December 22, 2026, so a new chat can continue without the old one. Th
 ## Where it stands
 
 - Agar runs in AUM on a real iPad with a real FREEPOET Grid, installed through AltStore with a free Apple ID. Version 0.1.10 worked as intended.
-- Built: 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, a Keys page that teaches scales, saving with the AUM session.
+- Built since 0.1.15: the Petri name and look, Biblion (piano roll), Learn (theory pages and four games). None of it has been on real hardware.
+- Built before: 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, a Keys page that teaches scales, saving with the AUM session.
 - On December 22 every key on every page was compared with the T-1's manual, and what was off got fixed (see the audit below). None of that has been tried on the real grid yet.
 - The manual is the Claude doc "Agar manual". `tools/pictures.py FOLDER` draws its pictures from the real core, so run it again when keys or colors change.
 - Dark keys, because nothing is behind them yet: Cycles, Random, Bank, Pattern. Tempo only says that AUM sets it.
@@ -49,23 +50,17 @@ What people see says Petri. What identifies it stays Agar: bundle ids, component
 - Left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep their names until the user agrees to connect them again.
 - Left: some words on the keys are under 13 points at 900 x 620 (Velocity, Channel, Repeats).
 
-### 2. A piano roll
+### 2. The piano roll: done
 
-Draw notes on a track, then use everything else on them.
-
-- On the grid: rows 1-6, a column per step, a row per note of the track's scale, track row kept. Opened by one of the two free keys in the bottom row. Prev and Next move through the steps; moving up and down still needs keys (Ctrl with Prev and Next?).
-- Petri's gestures: tap to add or remove, heard while stopped. Hold a note and tap further right for its length. Faint bands on the root and fifth rows.
-- On the iPad: the same roll, bigger, two octaves or more at once. It needs its own messages in the queues, because a grid key number can't describe it.
-- Most of the engine is there. A drawn note is a hit placed by hand (`hand`) plus the step's own notes (`AL_NOTES`), and its length can be the step's Sustain. Voicing, Range, Repeats and the rest already work on whatever `agar_pool()` returns.
-- To solve: Sustain stops at 400% of a step, which is too short for long notes. Notes of one chord would share a length. Rotate moves hits but leaves a step's own settings where they are; drawn notes have to move along.
+Biblion, on the grid and in the window. What each setting means for drawn notes, the data and the hooks: `docs/biblion.md`. Not tried with real fingers yet.
 
 ### 3. Patterns and banks
 
 16 banks of 16 patterns as on the T-1, changes waiting for Quantize, Temp saved into a pattern slot, copy. The saved song format needs a line that says which pattern the tracks belong to.
 
-### 4. Theory pages and games
+### 4. Theory pages and games: done
 
-For the user's piano course: short pages with a "Show me" button that lights the grid and plays, and games that ask for notes, intervals and chords and remember what gets missed.
+The tab Learn, and the Learn key on the Keys page. How it works and what was decided: `docs/learn.md`. The user is on eNovativePiano; the pages can follow its order more closely once they say which unit they are on.
 
 ### 5. An Experimental section
 

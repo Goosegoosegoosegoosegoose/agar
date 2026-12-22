@@ -1,0 +1,76 @@
+# Theory pages and practice games
+
+## What it is
+A new tab **Learn** in the window, and the same on the grid's Keys page.
+
+- **50 theory pages in 8 chapters** (steps and intervals, scales, keys, chords, chords of a key, progressions, soloing, rhythm), with 150 examples. Each example has **Show me**: it lights up on rows 1-6 and plays. Everything is written once and spelled for the chosen track's key. Minor keys have their own examples where they differ.
+- **Four games**, all judged on the grid:
+  - **Fade**: scale up and down. After a clean run two notes go dark, later the yellow root, last the red C. A slip brings the last ones back.
+  - **Find it**: notes, "every F#", intervals, chord notes, numerals, note names, key signatures, relative keys.
+  - **Echo**: a phrase, only its first note lit. A missed note is lit when the phrase comes again.
+  - **Follow the chords**: eight progressions per major or minor key, lights for each chord, next chord and beats left on the iPad.
+- **Memory** of 62 things (intervals, notes, keys, note names, numerals), best times and streaks. Missed ones come up more often.
+
+## How it is used on the grid
+Only while the Keys page is open. Three keys that were dark there are cyan now:
+
+| Key in row 8 | Name | What it does |
+| --- | --- | --- |
+| 2 | Learn | Opens the list. In a page or game: back to the list. In the list: closes |
+| 3 | Next | Next example (then next page), next question, next phrase, next chords. In the list: go on where you were |
+| 9 | Show me | Plays the example, the scale, the phrase again. Find it: shows the answer (counts as missed). Follow: Agar plays a line over the chords for one round |
+
+The list takes rows 1-6: a key per page in rows 1-4 (two chapters per row, colored by topic), the four games as 4 by 2 blocks in rows 5-6. Find it: its top row picks the topic. Follow: its eight keys are the eight progressions.
+Layout, Move, Oct and the track row keep their jobs. Layout also sets how much a game uses: five notes, one position, everything, or only roots.
+Opening something on the grid brings the Learn tab to the front. Closing it there brings the Grid tab back.
+
+## Right and wrong on the grid
+- Right: a **white wave** runs out from the key.
+- Wrong: the key **flickers**, and the key that was meant **blinks white** until it is played.
+- White that stands still in Find it is the note the question starts from, or keys already found.
+- No note ever gets another color for this.
+
+## Files
+New: `core/learn.h`, `core/lessons.c`, `core/lesson_pages.h` (all texts), `core/practice.c`, `plugin/AgarLearnView.{h,m}`, `plugin/AgarMemory.{h,m}`, `tests/test_learn.c`.
+
+## Hooks in existing files
+| File | Hook | Why |
+| --- | --- | --- |
+| `core/agar.h` | includes `learn.h`; `agar_learn learn` in `agar_song` (96 bytes); `agar_practice practice` in `agar_core`; tags on those two structs; `taught` in `agar_voice`; prototypes of `agar_teach_scale` and `agar_practice_view` | state for the screen, private state, telling our notes from the track's |
+| `core/theory.c` | `agar_teach` split: `agar_teach_scale` takes any scale and root | examples in other scales without touching the track |
+| `core/engine.c` | a 4th kind of event in the render loop, `play_taught`, `end_taught`, `agar_practice_stop` when the grid is unplugged | our notes go the way of live notes, in order, and can all be ended |
+| `core/pages.c` | one line each in `control`, `agar_pages_key`, `agar_pages_do`, `agar_pages_tick`, `agar_pages_loaded`, `agar_view`; `view_keys` leaves out the track's sounding notes while something of ours is open | |
+| `plugin/AgarPane.h` | optional `wants:inFront:` | a tab can come to the front |
+| `plugin/AgarViewController.m` | the pane in `Panes()`, the loop that asks `wants:inFront:` | |
+| `plugin/AgarAudioUnit.m` | makes and stops `AgarMemory` | saved also when the window was never opened |
+| `tests/AgarTests.m`, `tests/shim.c`, `build.yml` | two new tests, one function, one line | |
+
+A trial merge with `main` 7629bf4 had no conflicts, and both core tests passed on the result.
+
+## Decisions
+- **Chord colors.** In chord examples and in Follow, hue is the note's job: root pink, 3rd light blue, 5th orange, 7th violet. None of these is a note color of the Keys page. **C stays red**, as the root is yellow "unless it is C"; its job is on the iPad and follows from the others. Roots also flash white when a chord begins, and the next root blinks one beat ahead.
+- In Follow a C that is not in the chord is dark, so that everything lit fits.
+- Fade: a slip takes back one stage, not all of them. All at once would send you to the start at nearly every try. The missed note then stays lit longest.
+- The key of a mode, blues or pentatonic is the nearest major or minor one. "In major" and "in minor" pages use the relative pair, so the notes stay the chosen ones.
+- The name Agar appears in the games' texts (`GAMES` in `core/practice.c`), in case it becomes Petri. The page texts don't use it.
+- Rare spellings are the correct ones, with the everyday name behind: `C## (D)`.
+- Games never change the key. After three clean runs in the dark Fade names the next key; you choose it on the circle.
+- Follow keeps its chords on the track where it was started, so you can pick another track and solo on another synth.
+- With something running, rhythm examples and chords start on a bar line, and get back to it when AUM jumps.
+- What the games remember is in NSUserDefaults of the plugin, key `learn`, about 2 KB of text. Its item numbers must never change; add new ones at the end.
+
+## Tests
+`tests/test_learn.c`: every example in 12 keys and 19 scales is spelled right and stays on the grid; 70 of them are compared, note by note, with a table written by hand; every example really plays and ends; the rhythms equal what Steps, Pulses and Rotate make; Fade, Find it, Echo and Follow won and lost by playing; endings (page closed, song reopened, grid unplugged, all notes off); damaged memory; random keys, with the tracks unchanged. Run it with `SEED=n` for other keys.
+
+`AgarTests.m`: the Learn tab in 900x620, 600x420, 744x1000 and 420x700 (pictures `zlearn0` to `zlearn6` in the job log), coming to the front and going back, and the memory surviving a new plugin. All passed on GitHub.
+
+## Not tested, or not certain
+- Nothing was heard on a real synth or played on a real grid. To judge by ear and hand: speeds of the examples, loudness of the chords in Follow, wave and flicker times (top of `core/practice.c`), and whether pink, violet and red are far enough apart on the LEDs.
+- A mono synth can't play chords and solo at once. Start Follow on a poly synth, then tap another track.
+- Two Agars in one session share the memory; the last one to save wins.
+- The words for sound and mood of intervals and chords are a teacher's shorthand, not facts.
+
+## Next
+- "Your turn" after an example: the wave when you played it back.
+- Bars per chord to choose (now one or two, by tempo).
+- README: a short Learn section, and `window.png` could show this tab.

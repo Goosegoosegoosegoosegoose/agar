@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "Scale learning on the Keys page: five layouts, intervals, finger numbers and a circle of fifths. Every key checked against the T-1's manual. Steps above 16 now play, Style moves with every note, Range and Accent go both ways, Delay goes up to a quarter note. New: change several tracks or steps together, copy (Ctrl and Clear), endless repeats.",
+        "localizedDescription": "The name is Petri now, with a Greek look in Papyrus and Night. New: Biblion, a piano roll on the grid and on the screen. New: Learn, with 50 short theory pages and four practice games. For your own heading font, hold the word Petri in the window.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},

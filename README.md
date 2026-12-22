@@ -54,15 +54,20 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
-| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Tracks, Keys, two free keys, Prev, Next |
+| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Tracks, Keys, Biblion, a free key, Prev, Next |
 
-Two keys in the bottom row open something bigger. Tap them again to go back.
+Three keys in the bottom row open something bigger. Tap them again to go back.
 
 - **Tracks** shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
 - **Keys** is for playing and for learning scales, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
   - C is always red and the root always yellow. Other naturals are blue, sharps and flats green.
   - **Layout** steps through five pictures: the first five notes, one hand position with finger numbers, the full scale, only C and the root, and what a LinnStrument shows by itself. **Move** puts the hand position somewhere else.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
+- **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. The window has the same roll, bigger, on the tab Biblion.
+
+### Learn
+
+The tab **Learn** in the window has 50 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: open Keys, then tap Learn (the second key in the bottom row).
 
 Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else. A tapped Clear switches itself off after one reset.
 
