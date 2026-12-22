@@ -96,3 +96,5 @@ The last line of the window shows which version of Agar is running and the conne
 | `.github/workflows/` | Tests, builds and publishes on GitHub's computers |
 
 The messages between the plugin and the grid are listed at the top of `core/agar.h`.
+
+Plans, decisions and how to work on it: [NOTES.md](NOTES.md).

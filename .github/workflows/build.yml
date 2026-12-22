@@ -2,7 +2,7 @@
 # and, on main, publishes it with the list AltStore reads (apps.json).
 name: Build
 on:
-  push: { branches: ['**'] }
+  push: { branches: ['**'], paths-ignore: ['**.md'] }
   workflow_dispatch:
 permissions:
   contents: write
