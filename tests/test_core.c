@@ -169,11 +169,13 @@ static void keys(void) {
     tap(PAR + 8); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_PROBABILITY] == -7); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_VELOCITY] == 7);
     key(CTL + 6, 1); tap(VAL + 15); key(CTL + 6, 0); CHECK(T(0).v[AP_PROBABILITY] == 8 && c->song.latch == LATCH_NONE);
     // compare tracks: every key gives its own level
-    reset(); for (int p = 0; p < 16; p++) { if (p == 3 || p == 15) continue; tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p); for (int r = 0; r < 4; r++) { tap(r * 16 + 5); agar_cell v[128]; agar_song s; agar_read(c, &s); agar_view(c, &s, v); if (p > 1) for (int q = 0; q < 4; q++) CHECK((v[q * 16 + 5].color % 8 > 1) == (q >= r)); } }
+    reset(); for (int p = 0; p < 16; p++) { if (p == 3 || p == 15) continue; tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p); for (int half = 5; half < 16; half += 8) for (int r = 0; r < 4; r++) { tap(r * 16 + half); agar_cell v[128]; agar_song s; agar_read(c, &s); agar_view(c, &s, v); if (half > 8 && !v[48 + half].color) continue; if (p > 1) for (int q = 0; q < 4; q++) CHECK((v[q * 16 + half].color % 8 > 1) == (q >= r)); } }
     CHECK(T(5).v[AP_VELOCITY] != 95 && T(0).v[AP_VELOCITY] == 95);
     // mutes land together
     reset(); tap(CTL + 4); tap(TRK + 1); tap(TRK + 2); CHECK(!T(1).mute && c->song.staged == 6); tap(CTL + 4); CHECK(T(1).mute && T(2).mute && !c->song.staged && c->song.latch == LATCH_NONE);
     key(CTL + 4, 1); tap(TRK + 1); CHECK(T(1).mute); key(CTL + 4, 0); CHECK(!T(1).mute && T(2).mute && c->song.cur == 0);
+    // or one at a time, with their own keys
+    tap(TRK + 8 + 4); CHECK(T(4).mute && c->song.cur == 0); tap(TRK + 8 + 4); CHECK(!T(4).mute); tap(CTL + 4); tap(TRK + 8 + 4); CHECK(!T(4).mute && c->song.staged == 16); tap(CTL + 4); CHECK(T(4).mute); tap(TRK + 7); tap(TRK + 15); CHECK(c->song.cur == 0);
     // Temp: tapped, held, undone, and mutes that wait for it
     reset(); agar_pattern was = c->song.p; tap(CTL + 3); CHECK(c->song.temp); tap(PAR + 8); tap(VAL + 0); hold(PAR + 1); tap(3); CHECK(memcmp(&was, &c->song.p, sizeof was)); tap(CTL + 3); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
     key(CTL + 3, 1); tap(VAL + 9); CHECK(memcmp(&was, &c->song.p, sizeof was)); key(CTL + 3, 0); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
@@ -201,8 +203,66 @@ static void keys(void) {
     CHECK(agar_host_midi(c, on, 3) && agar_host_midi(c, off, 3) && agar_host_midi(c, cmd, 3) && !agar_host_midi(c, other, 3) && !agar_host_midi(c, on, 1)); block(64); CHECK(c->song.view == AV_MIX);
 }
 
+static agar_cell seen[128];
+static void look(void) { static agar_song s; agar_read(c, &s); agar_view(c, &s, seen); }
+static void press(int k) { key(k, 1); block(1200); }
+static void let(int k) { key(k, 0); }
+
+static void all_tracks(void) {
+    reset(); tap(CTL + 10); CHECK(c->song.view == AV_TRACKS); look();
+    for (int t = 0; t < AGAR_TRACKS; t++) for (int i = 0; i < 16; i++) CHECK((seen[t * 16 + i].color % 8 > 2) == agar_hit(&T(t), i));
+    for (int t = 0; t < AGAR_TRACKS; t++) for (int i = 0; i < 16; i += 5) { bool was = agar_hit(&T(t), i); tap(t * 16 + i); CHECK(agar_hit(&T(t), i) != was && c->song.cur == t && c->song.view == AV_TRACKS); }
+    int left = c->song.undos; CHECK(left == AGAR_TRACKS * 4); while (c->song.undos) tap(CTL + 9); CHECK(!agar_hit(&T(3), 0) && agar_hit(&T(0), 0));
+    // rows of the other views mean steps here
+    tap(PAR + 2); CHECK(agar_hit(&T(5), 2) && c->song.view == AV_TRACKS && c->song.par == 0); tap(TRK + 9); CHECK(agar_hit(&T(6), 9) && !T(1).mute);
+    // hold: that track. Its step stays as it was
+    hold(3 * 16 + 4); CHECK(c->song.view == AV_STEPS && c->song.cur == 3 && !agar_hit(&T(3), 4) && c->song.step == -1);
+    // in and out again; a step held while the view changes does nothing in the new one
+    tap(CTL + 10); tap(CTL + 10); CHECK(c->song.view == AV_STEPS); press(5); tap(CTL + 10); let(5); CHECK(!agar_hit(&T(3), 5) && !agar_hit(&T(0), 6) && c->song.view == AV_TRACKS);
+    // two at once in different rows
+    press(16 + 1); press(32 + 1); let(16 + 1); let(32 + 1); CHECK(agar_hit(&T(1), 1) && agar_hit(&T(2), 1));
+    // two held at once: the first one wins, the second doesn't act on the page that opens
+    key(5, 1); key(72, 1); seconds(.5); key(72, 0); key(5, 0); CHECK(c->song.view == AV_STEPS && c->song.cur == 0 && c->song.step == -1); tap(CTL + 10);
+    // longer tracks: Next shows the following 16
+    T(2).v[AP_STEPS] = 40; tap(CTL + 15); tap(32 + 3); CHECK(agar_hit(&T(2), 19)); tap(16 + 3); CHECK(c->song.cur == 1 && !agar_hit(&T(1), 3)); tap(CTL + 14);
+    // Clear, mutes and Temp work here too
+    tap(CTL + 5); tap(16 + 1); CHECK(!agar_hit(&T(1), 1)); key(CTL + 4, 1); tap(4 * 16 + 7); tap(5 * 16); CHECK(c->song.staged == 48 && !agar_hit(&T(4), 7)); key(CTL + 4, 0); CHECK(T(4).mute && T(5).mute);
+    agar_pattern *was = malloc(sizeof *was); memcpy(was, &c->song.p, sizeof *was); key(CTL + 3, 1); tap(7); tap(24); key(CTL + 3, 0); CHECK(!memcmp(was, &c->song.p, sizeof *was)); free(was);
+    // the playhead runs in every row
+    host = true; seconds(.4); look(); for (int t = 0; t < 4; t++) CHECK(seen[t * 16 + 3].color == 7);
+    host = false; block(64);
+}
+
+static void fingers(void) {
+    reset(); tap(CTL + 11); CHECK(c->song.view == AV_KEYS); look(); n_got = 0;
+    for (int k = 0; k < 112; k++) {  // the LinnStrument's own sum: 30 + 5 per row from the bottom + the column
+        int row = 7 - k / 16, want = 30 + row * 5 + k % 16; key(k, 1); CHECK(got[n_got - 1].b[0] == 0x90 && got[n_got - 1].b[1] == want && got[n_got - 1].b[2] == 95); block(500); key(k, 0); CHECK(got[n_got - 1].b[0] == 0x80 && got[n_got - 1].b[1] == want);
+        int pc = want % 12, natural = pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11; CHECK(seen[k].color / 8 == (pc == 0 ? 1 : natural ? 11 : 0) && !seen[k].color == !natural);
+    }
+    CHECK(n_got == 224 && !unbalanced() && !c->song.undos);
+    // the same note in two places: it lasts until both are let go, and lights up in both
+    n_got = 0; press(96 + 6); look(); CHECK(seen[96 + 6].color == 7 && seen[80 + 1].color == 7 && seen[80 + 2].color != 7); press(80 + 1); let(96 + 6); CHECK(c->voice_count == 1); let(80 + 1); CHECK(c->voice_count == 0 && !unbalanced());
+    // names: one note, an interval, chords in any order
+    press(96 + 10); CHECK(!strcmp(c->song.title, "A2") && !strcmp(c->song.detail, "The root of A Minor")); press(80 + 8); CHECK(!strcmp(c->song.title, "A2 C3: minor 3rd")); press(80 + 12); CHECK(!strcmp(c->song.title, "A minor: A2 C3 E3")); let(96 + 10); let(80 + 8); let(80 + 12);
+    press(80 + 12); press(64 + 10); press(64 + 15); CHECK(!strcmp(c->song.title, "C major: E3 G3 C4") && !strcmp(c->song.detail, "With E in the bass")); let(80 + 12); let(64 + 10); let(64 + 15); press(96 + 7); CHECK(!strcmp(c->song.detail, "Not in A Minor")); let(96 + 7);
+    // octaves, also while a key is down; the pitch of a held note never changes
+    n_got = 0; press(96); tap(CTL + 15); CHECK(c->song.keys_octave == 1 && c->song.window == 0); let(96); CHECK(!unbalanced()); press(96); CHECK(got[n_got - 1].b[1] == 47); let(96); for (int i = 0; i < 9; i++) tap(CTL + 15); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 14); press(96); CHECK(got[n_got - 1].b[1] == 11); let(96); tap(CTL + 15); tap(CTL + 15); CHECK(c->song.keys_octave == 0 && !unbalanced());
+    // Ctrl shows the scale: roots yellow, thirds and fifths green, the rest white, nothing else
+    for (int sc = 1; sc < 3; sc++) { T(0).v[AP_SCALE] = (int16_t)sc; T(0).v[AP_ROOT] = 2; key(CTL + 6, 1); look(); for (int k = 0; k < 112; k++) { int up = (30 + (7 - k / 16) * 5 + k % 16 + 10) % 12, hue = seen[k].color / 8; bool in = agar_scale(&T(0)) >> (up + 2) % 12 & 1; CHECK(in == !!seen[k].color); if (in) CHECK(hue == (up == 0 ? 3 : up == 7 || up == (sc == 1 ? 4 : 3) ? 6 : 0)); } tap(100); key(CTL + 6, 0); CHECK(c->song.latch == LATCH_NONE); }
+    // over a running track: stopping the host leaves the finger's note alone
+    reset(); tap(CTL + 11); host = true; seconds(1); press(96 + 10); seconds(3); host = false; block(256); CHECK(c->voice_count == 1); seconds(1); CHECK(c->voice_count == 1); let(96 + 10); CHECK(c->voice_count == 0 && !unbalanced());
+    // the track plays the very note that is held: it comes again, and stays until the finger goes
+    reset(); solo(16, 4); T(0).notes[0] = 45; tap(CTL + 11); press(96 + 10); host = true; seconds(1.9); CHECK(ons(0, 0, 0, 0) == 5 && c->voice_count == 1); let(96 + 10); CHECK(c->voice_count == 0); host = false; block(64); CHECK(!unbalanced());
+    // leaving the page with a key down, extra channels, a very short tap, a grid that is unplugged
+    reset(); T(0).more_channels = 4; tap(CTL + 11); press(40); tap(CTL + 11); CHECK(c->song.view == AV_STEPS && c->voice_count == 2); let(40); CHECK(c->voice_count == 0 && !unbalanced() && c->song.cur == 0); tap(CTL + 11);
+    n_got = 0; agar_key(&c->from_link, 40, 1); agar_key(&c->from_link, 40, 0); block(256); CHECK(c->voice_count == 2); block(256); block(256); CHECK(c->voice_count == 0 && !unbalanced() && got[2].at - got[0].at > 400);
+    press(40); press(50); key(CTL + 3, 1); atomic_store(&c->let_go, 1); block(256); CHECK(c->voice_count == 0 && !unbalanced()); for (int k = 0; k < 128; k++) CHECK(!atomic_load(&c->down[k])); let(40); CHECK(!unbalanced());
+    // opening a song with a key down
+    press(40); static char text[1 << 16]; int n = agar_store(c, text, sizeof text); CHECK(agar_restore(c, text, n)); block(64); let(40); CHECK(c->voice_count == 0 && !unbalanced());
+}
+
 static void tidy(agar_pattern *p) {  // what a step's locks hold when they are off doesn't matter
-    for (int i = 0; i < 16; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
+    for (int i = 0; i < AGAR_TRACKS; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
         if (!(t->locked[s] >> AL_NOTES & 1)) t->lock_note_count[s] = 0;
         for (int k = t->lock_note_count[s]; k < 8; k++) t->lock_notes[s][k] = 0; } }
 }
@@ -217,7 +277,7 @@ static void saving(void) {
 }
 
 static void mashing(void) {
-    srand(11);
+    srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 11);
     for (int round = 0; round < 12; round++) {
         reset(); int down[128] = {0};
         for (int i = 0; i < 12000; i++) {
@@ -227,7 +287,7 @@ static void mashing(void) {
             if (rand() % 600 == 0) beat = rand() % 640 / 7. - 4;
             if (rand() % 300 == 0) tempo = 20 + rand() % 280;
             block(32u << rand() % 7);
-            for (int t = 0; t < 16; t++) { agar_track *q = &T(t); CHECK(q->note_count >= 1 && q->note_count <= 8); for (int p = 0; p < AP_COUNT; p++) CHECK(q->v[p] >= AGAR_PARAMS[p].lo && q->v[p] <= AGAR_PARAMS[p].hi); }
+            for (int t = 0; t < AGAR_TRACKS; t++) { agar_track *q = &T(t); CHECK(q->note_count >= 1 && q->note_count <= 8); for (int p = 0; p < AP_COUNT; p++) CHECK(q->v[p] >= AGAR_PARAMS[p].lo && q->v[p] <= AGAR_PARAMS[p].hi); }
             if (i % 50 == 0) { agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); for (int k = 0; k < 128; k++) CHECK(v[k].color < 128 && strlen(v[k].label) < 11);
                 for (int w = 0; w < 2; w++) if (agar_knob_param(&s, w) >= 0) { int lo, hi, x; agar_knob_range(&s, w, &lo, &hi, &x); CHECK(lo <= x && x <= hi); } }
             if (i % 1500 == 0) saving();
@@ -237,12 +297,14 @@ static void mashing(void) {
     }
     // opening a saved song while playing
     reset(); host = true; seconds(1); solo(7, 3); c->song.p.t[4].v[AP_TIMING] = 1; c->dirty = true; block(64); int n = agar_store(c, text, sizeof text); reset(); host = true; seconds(1.03);
+    // a song from the first version, which had 16 tracks: the ones we have, and nothing of the others
+    const char *old = "agar 2\ncurrent 12\ntrack 6 pulses 5 notes 1 50\ntrack 9 pulses 9 notes 1 70\nstep 3 hand 1\ntrack 15 steps 32\nend\n"; agar_song *o = calloc(1, sizeof *o); CHECK(agar_load(o, old, (int)strlen(old)) && o->cur == 6 && o->p.t[6].v[AP_PULSES] == 5 && o->p.t[6].v[AP_STEPS] == 16 && !o->p.t[6].hand[3]); free(o);
     CHECK(agar_restore(c, text, n)); CHECK(agar_store(c, text2, sizeof text2) == n && !memcmp(text, text2, (size_t)n)); block(64); CHECK(T(0).v[AP_STEPS] == 7 && !unbalanced()); CHECK(!agar_restore(c, "rubbish", 7) && !agar_restore(c, "", 0));
 }
 
 int main(void) {
     c = malloc(sizeof *c);
-    rhythm(); timing(); repeats(); pitches(); keys(); mashing();
+    rhythm(); timing(); repeats(); pitches(); keys(); all_tracks(); fingers(); mashing();
     // lights: the first picture is all 128 keys, then only changes; an unchanged picture sends nothing
     reset(); agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); sent = 0;
     CHECK(agar_lights(c, v, count_send, NULL) == 128 && sent == 129); sent = 0; CHECK(agar_lights(c, v, count_send, NULL) == 0 && sent == 0);

@@ -52,7 +52,7 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v);
 
 // ---------------------------------------------------------------- the song
 
-#define AGAR_TRACKS 16
+#define AGAR_TRACKS 7  // one per row, with the bottom row left for the control keys
 #define AGAR_STEPS 64
 #define AGAR_POOL 8  // notes in a track
 
@@ -90,12 +90,13 @@ typedef struct {
 
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
 
-enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH };
+enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS };
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL };
 
 typedef struct {
     agar_pattern p;
     int view, par, cur, step, window, latch, octave, chord;  // step -1 = the whole track
+    int keys_octave;                                         // the Keys page, 0 = like a LinnStrument
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp;
     int undos;
@@ -111,6 +112,7 @@ int agar_pool(const agar_track *t, int step, int out[AGAR_POOL]);  // the notes,
 void agar_set_pool(agar_track *t, int step, const int *heard, int count);
 uint16_t agar_scale(const agar_track *t);              // pitch classes, bit 0 = C
 int agar_nearest(int note, uint16_t scale);
+void agar_sort(int *notes, int count);
 int agar_shift(int note, int scale_steps, uint16_t scale);
 void agar_format(int param, int value, char *out, size_t size);
 extern const char *const AGAR_NOTE_NAMES[12];
@@ -148,6 +150,7 @@ typedef struct {
     _Atomic uint32_t hit_ms[AGAR_TRACKS];
     _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
+    _Atomic int let_go;                      // set it to release every key, for a grid that was unplugged
     _Atomic double place;                    // song position in 16ths
     _Atomic uint32_t published_seq;
     agar_song published;
@@ -172,6 +175,9 @@ typedef struct {
     double down_at[AGAR_KEYS];
     uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];
     int preview[AGAR_POOL], preview_count;   // notes to play once, because a key asked for it
+    int live, live_new;                      // the Keys page: key + 1 pressed with this note, -(key + 1) let go, 0 nothing
+    int8_t live_note[AGAR_KEYS];             // the note each key holds, -1 for none
+    uint16_t live_channels[AGAR_KEYS];
 
     // Lights thread only.
     uint8_t shown[AGAR_KEYS];

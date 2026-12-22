@@ -153,6 +153,7 @@ static char kOnQueue;
         atomic_store(&st->route, route = AgarRouteNone);
         _grid = 0;
         self.gridName = @"";
+        atomic_store(&st->core.let_go, 1);  // no key stays down, no note keeps sounding
     }
 
     if (_tick++ % 30 == 0) {

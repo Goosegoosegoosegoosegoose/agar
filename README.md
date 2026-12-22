@@ -44,9 +44,14 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | --- | --- |
 | 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone |
 | 5 | 16 values for the chosen parameter |
-| 6 | The parameters. **Tap** to see one on all 16 tracks, **hold** for its own page, tap again to go back |
-| 7 | The 16 tracks |
-| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, four free keys, Prev, Next |
+| 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
+| 7 | The 7 tracks on the left, a mute key for each on the right |
+| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Tracks, Keys, two free keys, Prev, Next |
+
+Two keys turn rows 1-7 into something else. Tap them again to go back; row 8 always stays.
+
+- **Tracks** shows all 7 tracks at once, a row each. Tap to add or remove a hit in any of them. Hold a key to open its track.
+- **Keys** is for playing. The notes lie exactly where a LinnStrument has them, without its lowest row: a semitone per key, a fourth per row, C red and the other naturals blue. It plays the chosen track's channel, and the notes the track plays light up too. Ctrl shows the track's scale instead: root yellow, third and fifth green, the rest white. The window names the notes, intervals and chords you hold.
 
 Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else.
 
@@ -54,12 +59,12 @@ Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold
 | --- | --- |
 | Play | Stops and restarts Agar while AUM plays. Runs Agar on its own when AUM is stopped |
 | Temp | Change anything. Letting go, or tapping it again, brings everything back |
-| Mute | Pick tracks. They drop out or come back together when you let go or tap it again |
+| Mute | Pick several tracks. They drop out or come back together when you let go or tap it again |
 | Clear | Resets the next parameter, track or step you tap |
 | Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity |
 | Length | When the track starts over |
 | Undo | Takes back the last 50 changes, one at a time |
-| Prev, Next | Which 16 steps the pages with one column per step show |
+| Prev, Next | Which 16 steps to show, for longer tracks. An octave down or up on the Keys page |
 
 The song is saved with the AUM session.
 

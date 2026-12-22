@@ -144,6 +144,11 @@ int agar_nearest(int n, uint16_t s) {
     return n;
 }
 
+void agar_sort(int *n, int count) {
+    for (int i = 1; i < count; i++)
+        for (int j = i; j > 0 && n[j] < n[j - 1]; j--) { int x = n[j]; n[j] = n[j - 1]; n[j - 1] = x; }
+}
+
 int agar_shift(int n, int d, uint16_t s) {
     n = agar_nearest(n, s);
     int u = d < 0 ? -1 : 1;
@@ -278,11 +283,17 @@ bool agar_load(agar_song *s, const char *text, int length) {
     if (!word(&r, w) || strcmp(w, "agar") || number(&r) < 2) return false;
     agar_song_reset(s);
     for (int i = 0; i < AGAR_TRACKS; i++) agar_track_reset(&s->p.t[i], i);
-    agar_track *t = &s->p.t[0];
+    agar_track *t = &s->p.t[0], spare;  // tracks we don't have are read, but not kept
     int step = -1;
     while (word(&r, w) && strcmp(w, "end")) {
         if (!strcmp(w, "current")) { s->cur = clamp(number(&r), 0, AGAR_TRACKS - 1); continue; }
-        if (!strcmp(w, "track")) { t = &s->p.t[clamp(number(&r), 0, AGAR_TRACKS - 1)]; step = -1; continue; }
+        if (!strcmp(w, "track")) {
+            int i = number(&r);
+            t = i >= 0 && i < AGAR_TRACKS ? &s->p.t[i] : &spare;
+            if (t == &spare) agar_track_reset(t, 0);
+            step = -1;
+            continue;
+        }
         if (!strcmp(w, "step")) { step = clamp(number(&r), 0, AGAR_STEPS - 1); continue; }
         if (!strcmp(w, "hand") && step >= 0) { t->hand[step] = (int8_t)clamp(number(&r), -1, 1); continue; }
         if (!strcmp(w, "mute")) { t->mute = number(&r) != 0; continue; }

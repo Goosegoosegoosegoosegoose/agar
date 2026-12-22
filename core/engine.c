@@ -15,6 +15,7 @@
 
 #define JUST_BEFORE 1e-4
 #define TOGETHER .02           // two notes this close count as one
+#define SHORTEST .1            // for a note played by hand
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int64_t mod64(int64_t a, int64_t n) { return ((a % n) + n) % n; }
@@ -83,6 +84,7 @@ static void voice_end(agar_core *c, sink *o, int i, double at) {
 static void voice_start(agar_core *c, sink *o, int track, int channel, int note, int velocity, double at, double length) {
     int i = c->voice_at[channel][note];
     if (i >= 0) {
+        if (isinf(c->voices[i].off)) length = INFINITY;  // a finger is still on it
         if (at - c->voices[i].on < TOGETHER) {  // the same note twice at once: play it once
             if (at + length > c->voices[i].off) c->voices[i].off = at + length;
             return;
@@ -112,17 +114,42 @@ static void track_note(agar_core *c, sink *o, int track, int note, int velocity,
         if (channels >> ch & 1) voice_start(c, o, track, ch, note, clamp(velocity, 1, 127), at, length);
 }
 
-static void all_off(agar_core *c, sink *o) {
-    while (c->voice_count) voice_end(c, o, c->voice_count - 1, o->start);
+static void all_off(agar_core *c, sink *o, bool fingers_too) {
+    for (int i = c->voice_count - 1; i >= 0; i--)
+        if (fingers_too || !isinf(c->voices[i].off)) voice_end(c, o, i, o->start);
     for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
 }
 
-// ---------------------------------------------------------------- one pulse and its repeats
-
-static void sort_notes(int *n, int count) {
-    for (int i = 1; i < count; i++)
-        for (int j = i; j > 0 && n[j] < n[j - 1]; j--) { int x = n[j]; n[j] = n[j - 1]; n[j - 1] = x; }
+// The Keys page: a note lasts as long as its key is down.
+static void let_go(agar_core *c, sink *o, int key) {
+    int note = c->live_note[key];
+    if (note < 0) return;
+    unsigned channels = c->live_channels[key];
+    c->live_note[key] = -1;
+    for (int k = 0; k < AGAR_KEYS; k++) if (c->live_note[k] == note) channels &= ~(unsigned)c->live_channels[k];  // held somewhere else too
+    for (int ch = 0; ch < 16; ch++) {
+        int i = c->voice_at[ch][note];
+        if (!(channels >> ch & 1) || i < 0 || !isinf(c->voices[i].off)) continue;
+        if (c->clock - c->voices[i].on < SHORTEST) c->voices[i].off = c->voices[i].on + SHORTEST;  // pressed and let go in one block
+        else voice_end(c, o, i, c->clock);
+    }
 }
+
+static void play_live(agar_core *c, sink *o) {
+    int key = abs(c->live) - 1, track = c->song.cur;
+    bool on = c->live > 0;
+    c->live = 0;
+    let_go(c, o, key);
+    if (!on) return;
+    const agar_track *t = &c->song.p.t[track];
+    unsigned channels = t->more_channels | 1u << (t->v[AP_CHANNEL] - 1);
+    c->live_note[key] = (int8_t)c->live_new;
+    c->live_channels[key] = (uint16_t)channels;
+    for (int ch = 0; ch < 16; ch++)
+        if (channels >> ch & 1) voice_start(c, o, track, ch, c->live_new, agar_get(t, AP_VELOCITY, -1), c->clock, INFINITY);
+}
+
+// ---------------------------------------------------------------- one pulse and its repeats
 
 static void echo_play(agar_core *c, sink *o, agar_echo *e) {
     bool skip = e->done && e->chance > 0 && c->chance[e->track][mod64(e->at + e->done * 3, 16)] < e->chance / 8.f;
@@ -155,11 +182,11 @@ static void pulse(agar_core *c, sink *o, int track, const spot *p, double at) {
         default: break;
     }
     int turns = (int)lround(t->v[AP_VOICING] * motion);
-    if (turns) sort_notes(n, count);
+    if (turns) agar_sort(n, count);
     for (int i = 0; i < abs(turns); i++) {
         int from = turns > 0 ? 0 : count - 1;
         n[from] += turns > 0 ? 12 : -12;
-        sort_notes(n, count);
+        agar_sort(n, count);
     }
 
     // Range moves everything along the phrase, in steps of the scale.
@@ -218,14 +245,16 @@ void agar_init(agar_core *c) {
     atomic_store(&c->tempo_x100, 12000);
     for (int i = 0; i < AGAR_TRACKS; i++) atomic_store(&c->at_step[i], -1);
     for (int ch = 0; ch < 16; ch++) for (int n = 0; n < 128; n++) c->voice_at[ch][n] = -1;
+    memset(c->live_note, -1, sizeof c->live_note);
     c->rng = 0x9E3779B9u;
     for (int i = 0; i < AGAR_TRACKS; i++) for (int k = 0; k < 16; k++) c->chance[i][k] = (float)(dice(c) >> 8) / 16777216.f;
     publish(c);
 }
 
-static void take(agar_core *c, uint32_t v) {
+static void take(agar_core *c, sink *o, uint32_t v) {
     if (v >> 31) agar_pages_knob(c, v >> 16 & 1, v >> 17 & 3, (int16_t)(v & 0xFFFF));
     else agar_pages_key(c, v & 0x7F, v & 0x100);
+    if (c->live) play_live(c, o);
 }
 
 void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double beat, bool playing,
@@ -246,7 +275,8 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     if (atomic_compare_exchange_strong(&c->incoming_state, &ready, 2)) {
         memcpy(&c->song, &c->incoming, sizeof c->song);
         atomic_store(&c->incoming_state, 0);
-        all_off(c, &o);
+        all_off(c, &o, true);
+        memset(c->live_note, -1, sizeof c->live_note);
         agar_pages_loaded(c);
     }
 
@@ -254,16 +284,18 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     bool was_running = atomic_load(&c->running);
     if (playing != c->was_playing) atomic_store(&c->running, playing);
     uint32_t v;
-    while (agar_ring_pop(&c->from_link, &v)) take(c, v);
-    while (agar_ring_pop(&c->from_screen, &v)) take(c, v);
-    while (agar_ring_pop(&c->from_host, &v)) take(c, v);
+    while (agar_ring_pop(&c->from_link, &v)) take(c, &o, v);
+    while (agar_ring_pop(&c->from_screen, &v)) take(c, &o, v);
+    while (agar_ring_pop(&c->from_host, &v)) take(c, &o, v);
+    if (atomic_exchange(&c->let_go, 0))
+        for (uint32_t k = 0; k < AGAR_KEYS; k++) if (atomic_load(&c->down[k])) take(c, &o, k);
     agar_pages_tick(c);
     bool running = atomic_load(&c->running);
 
     double pos = playing ? beat * 4 : c->free_pos;
     if (running && !was_running && !playing) pos = 0;
     double pos_end = pos + frames * per_frame, clock_end = c->clock + frames * per_frame;
-    if (was_running && !running) all_off(c, &o);
+    if (was_running && !running) all_off(c, &o, false);
     if (running && (!was_running || playing != c->was_playing || fabs(pos - c->expected) > .5)) {  // started or jumped
         for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
         for (int i = 0; i < AGAR_TRACKS; i++) c->last[i] = pos - JUST_BEFORE;
@@ -342,7 +374,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
 
 void agar_silence(agar_core *c, agar_emit emit, void *ctx) {
     sink o = {emit, ctx, c->clock, 1, 1};
-    all_off(c, &o);
+    all_off(c, &o, true);
 }
 
 // ---------------------------------------------------------------- for the other threads

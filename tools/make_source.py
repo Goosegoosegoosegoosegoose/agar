@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "The first real sequencer: 16 tracks, a page for every parameter, step locks, mutes, Temp and Undo.",
+        "localizedDescription": "All 7 tracks on the grid at once, a mute key for each, and a Keys page laid out like a LinnStrument.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},
