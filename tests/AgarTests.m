@@ -139,7 +139,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
     XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
     XCTAssertEqualObjects(AgarHand(20).familyName, @"Patrick Hand");
-    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 12) ];
+    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 13) ];
     for (NSNumber *page in pages) {
         if (page.intValue) [self tap:page.intValue on:unit for:.5];
         if (page.intValue == 112 + 11) for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, true);  // A C E
@@ -147,6 +147,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
             for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, false);
             agar_do(&unit.state->core.from_screen, AGAR_DO_ROOT, 2);
             agar_do(&unit.state->core.from_screen, AGAR_DO_SCALE, 1);
+            agar_do(&unit.state->core.from_screen, AGAR_DO_LIGHTS, LIGHTS_SCALE);
             [self tap:112 on:unit for:.05];
         }
         [self render:unit seconds:.05];

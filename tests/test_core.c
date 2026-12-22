@@ -416,6 +416,9 @@ static void together(void) {
     tap(CTL + 5); tap(PAR + 8); CHECK(agar_get(&T(0), AP_VELOCITY, 0) == 95 && agar_get(&T(0), AP_VELOCITY, 8) == 95 && T(0).locked[8]); tap(8); CHECK(c->song.step == -1 && !c->song.more_steps); tap(8); CHECK(!agar_hit(&T(0), 8)); tap(8);
     key(1, 1); key(5, 1); key(9, 1); tap(PAR + 9); tap(VAL + 3); for (int i = 0; i < 16; i++) CHECK(agar_get(&T(0), AP_SUSTAIN, i) == (i == 1 || i == 5 || i == 9 ? 40 : 100)); key(5, 0); CHECK(c->song.step == 1 && c->song.more_steps == 1 << 9); key(1, 0); CHECK(c->song.step == 9 && !c->song.more_steps); key(9, 0); CHECK(c->song.step == -1 && !agar_hit(&T(0), 1) && !agar_hit(&T(0), 9));
     key(2, 1); key(3, 1); seconds(.5); CHECK(c->song.step == 2 && c->song.more_steps == 8); key(2, 0); key(3, 0); CHECK(c->song.step == 2 && c->song.more_steps == 8); tap(3); CHECK(c->song.step == -1);
+    // or hold one and tap others, like tracks. A change while it is held: letting go ends it for all of them
+    key(2, 1); seconds(.5); tap(6); tap(10); tap(6); tap(14); key(2, 0); CHECK(c->song.step == 2 && c->song.more_steps == (1 << 10 | 1 << 14) && !agar_hit(&T(0), 6) && !agar_hit(&T(0), 10)); tap(10); CHECK(c->song.step == -1);
+    key(2, 1); seconds(.5); tap(6); tap(PAR + 8); tap(VAL + 15); CHECK(agar_get(&T(0), AP_VELOCITY, 2) == 127 && agar_get(&T(0), AP_VELOCITY, 6) == 127 && agar_get(&T(0), AP_VELOCITY, 10) == 95); key(2, 0); CHECK(c->song.step == -1 && !agar_hit(&T(0), 2)); tap(6); CHECK(agar_hit(&T(0), 6)); tap(6);
     // a track that gets shorter lets go of steps it no longer has
     T(0).v[AP_STEPS] = 32; hold(20); tap(PAR); tap(VAL + 3); CHECK(T(0).v[AP_STEPS] == 16 && c->song.step == -1);
     // things a step can't have for itself stay as they are

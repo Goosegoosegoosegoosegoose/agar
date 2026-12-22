@@ -674,6 +674,11 @@ static void pick_more(agar_song *s, int step) {  // in or out, next to the other
     say_steps(s);
 }
 
+static bool step_held(agar_core *c, int but) {  // a picked step that is still held down, besides this one
+    for (int k = 0; k < AGAR_STEPS; k++) if (k != but && chosen_step(&c->song, k) && atomic_load(&c->down[k])) return true;
+    return false;
+}
+
 static void flip(ctx *x, int s) {  // adds or takes out a hit
     agar_track *t = x->t;
     bool hit = hit_at(x, s);
@@ -705,7 +710,7 @@ static cell view_steps(ctx *x) {
     if (x->tap) {
         x->did = true;
         if (x->clear) reset_step(x->s, x->track, s);
-        else if (x->s->latch == LATCH_CTRL) pick_more(x->s, s);
+        else if (x->s->latch == LATCH_CTRL || step_held(x->c, s)) pick_more(x->s, s);
         else if (x->s->step >= 0) pick_step(x->s, s);
         else flip(x, s);
         return dark();
@@ -1051,7 +1056,10 @@ static void switch_latch(agar_core *c, int x) {
     end_latch(s);
     s->latch = copy ? LATCH_COPY : latch;
     c->opened[112 + x] = 1;
-    SAY(s, HINTS[s->latch], "%s on", copy ? "Copy" : CONTROLS[x]);
+    const char *hint = HINTS[s->latch];
+    if (s->latch == LATCH_CTRL && s->view == AV_KEYS) hint = "The steps: root yellow, 3rd and 5th green, the rest white";
+    if (s->latch == LATCH_CTRL && s->view == AV_PAGE && s->par == P_PITCH) hint = "Harmony on the Values row. The Oct keys move the notes";
+    SAY(s, hint, "%s on", copy ? "Copy" : CONTROLS[x]);
     if (latch != LATCH_CLEAR || copy || s->par != P_REPEATS || (s->view != AV_PAGE && s->view != AV_MIX)) return;
     for (int i = 0; i < AGAR_ECHOES; i++) if (s->view == AV_MIX || chosen(s, c->echoes[i].track)) c->echoes[i].active = false;
     DETAIL(s, "Repeats that were running have stopped. %s", HINTS[LATCH_CLEAR]);
@@ -1236,10 +1244,8 @@ static void hold(agar_core *c, int key) {
     if (!holdable(s, key)) return;  // something else happened since it was pressed
     if (s->view == AV_TRACKS) { choose_track(s, key / 16); s->view = AV_STEPS; return; }
     if (key / 16 == 5) { open_page(s, key % 16); return; }
-    bool others = false;  // steps held together are picked together
-    for (int k = 0; k < AGAR_STEPS; k++) others |= k != key && chosen_step(s, k) && atomic_load(&c->down[k]);
-    if (others) { if (!chosen_step(s, key)) pick_more(s, key); }
-    else pick_step(s, key);
+    if (!step_held(c, key)) pick_step(s, key);
+    else if (!chosen_step(s, key)) pick_more(s, key);  // steps held together are picked together
 }
 
 void agar_pages_key(agar_core *c, int key, bool is_down) {
@@ -1277,7 +1283,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
         c->pending[key] = 0;
         if (c->live_note[key] >= 0) c->live = -(key + 1);
         if (waited && (view == AV_TRACKS || (view == AV_STEPS && r < 4))) tap(c, key);
-        if (r < 4 && c->used[key]) drop_step(s, key);
+        if (r < 4 && c->used[key]) { if (step_held(c, key)) drop_step(s, key); else drop_steps(s); }
         if (r == 7 && c->opened[key] && c->used[key]) {  // held while something else was pressed: letting go ends it
             if (x == K_TEMP && s->temp) end_temp(c);
             if ((x == K_MUTE && s->latch == LATCH_MUTE) || (x == K_CLEAR && s->latch == LATCH_CLEAR) || (x == K_CTRL && s->latch == LATCH_CTRL)) end_latch(s);

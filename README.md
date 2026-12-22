@@ -1,10 +1,14 @@
-# Agar
+![Petri](docs/petri.png)
 
-A S.C.I.E.N.C.E. lab project. Agar is what grows inside the Petri dish.
+# Petri
 
-Agar is a sequencer for the FREEPOET Grid that runs as a MIDI plugin (AUv3) in AUM on the iPad. It follows the rules of the Torso T-1, as its manual describes them: a track is a rhythm plus a few notes, and everything else reshapes that pair.
+Petri is a sequencer for the FREEPOET Grid. It runs on the iPad, as a MIDI plugin (AUv3) in AUM. Its rules are those of the Torso T-1: a track is a rhythm and a few notes, and everything else reshapes them.
 
-![The Keys page in the plugin's window](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
+![Petri's window in AUM: the grid's keys with their names, on papyrus](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
+
+The window shows the grid with a name on every key. It comes in Papyrus and in Night, for the stage. Tap the moon or the sun at the top right to change it.
+
+In the files and in AUM's MIDI list it still goes by its first name, Agar: what grows in a Petri dish. That way updates and saved AUM sessions keep working.
 
 ## Install
 
@@ -15,26 +19,26 @@ Agar is a sequencer for the FREEPOET Grid that runs as a MIDI plugin (AUv3) in A
 
    `https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/apps.json`
 
-3. Install Agar from that source. If AltStore asks about app extensions, **keep** them: the plugin is one.
+3. Install Petri from that source. If AltStore asks about app extensions, **keep** them: the plugin is one.
 
 Later versions show up as an Update button. A free Apple ID needs a renewal every 7 days. AltStore tries that by itself while AltServer runs on a PC on the same Wi-Fi.
 
 ### On the grid
 
-The grid needs the RGB firmware from the Petri repository (`FP-Grid-260826-rgb.uf2`) and has to be in iii mode.
+The grid needs the RGB firmware from the older Petri's repository (`FP-Grid-260826-rgb.uf2`) and has to be in iii mode.
 
-1. If Petri starts with the grid, run `first("idle.lua")` in diii, then unplug and replug.
+1. If the older Petri (`petri.lua`) starts with the grid, run `first("idle.lua")` in diii, then unplug and replug.
 2. Upload `grid/agar.lua`.
 3. Run `first("agar.lua")`, then unplug and replug. One orange key blinks at the bottom right: it is waiting for the iPad.
 
 To put a newer `agar.lua` on the grid, do the same three steps again. Older ones keep working.
 
-To get Petri back: `first("petri.lua")`, then unplug and replug. Nothing of Petri is changed.
+To get the older Petri back: `first("petri.lua")`, then unplug and replug. Nothing of it is changed.
 
 ## Play
 
 1. Plug the grid into the iPad's hub.
-2. In AUM, add a MIDI track and pick **Agar**. The grid lights up by itself, and Agar's window in AUM shows the same keys with names on them.
+2. In AUM, add a MIDI track and pick **Petri**. The grid lights up by itself, and Petri's window shows the same keys with names on them.
 3. In AUM's MIDI routing, connect **Agar notes** to a synth. Leave **Agar grid lights** alone; it is only a second way to reach the grid.
 4. Press play in AUM. Track 1 starts with a small arpeggio in A minor.
 
@@ -44,26 +48,30 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 
 | Row | What it does |
 | --- | --- |
-| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone |
+| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone. Tap others while you hold it, to change them together |
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
-| 7 | The 7 tracks on the left, a mute key for each on the right |
+| 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
 | 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Tracks, Keys, two free keys, Prev, Next |
 
 Two keys in the bottom row open something bigger. Tap them again to go back.
 
 - **Tracks** shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
-- **Keys** is for playing, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a semitone per key, a fourth per row, C red and the other naturals blue. It plays the chosen track's channel, and row 7 still chooses the track. The notes the track plays light up too. Ctrl shows the track's scale instead: root yellow, third and fifth green, the rest white. The window names the notes, intervals and chords you hold.
+- **Keys** is for playing and for learning scales, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
+  - C is always red and the root always yellow. Other naturals are blue, sharps and flats green.
+  - **Layout** steps through five pictures: the first five notes, one hand position with finger numbers, the full scale, only C and the root, and what a LinnStrument shows by itself. **Move** puts the hand position somewhere else.
+  - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 
-Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else.
+Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else. A tapped Clear switches itself off after one reset.
 
 | Key | What it does |
 | --- | --- |
-| Play | Stops and restarts Agar while AUM plays. Runs Agar on its own when AUM is stopped |
+| Play | Stops and restarts Petri while AUM plays. Runs Petri on its own when AUM is stopped |
 | Temp | Change anything. Letting go, or tapping it again, brings everything back |
 | Mute | Pick several tracks. They drop out or come back together when you let go or tap it again |
-| Clear | Resets the next parameter, track or step you tap |
-| Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity |
+| Clear | Resets what you tap next: a value, a parameter, a step or a track. With a note on the Pitch page it keeps only that note. With Play it ends every note, for a synth that got stuck |
+| Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity. Steps: tap several to change them together. Pitch page: the Oct keys move the notes |
+| Ctrl and Clear | Copy. Tap a track, a step or a parameter, then tap where it goes |
 | Length | When the track starts over |
 | Undo | Takes back the last 50 changes, one at a time |
 | Prev, Next | Which 16 steps to show, for longer tracks. An octave down or up on the Keys page |
@@ -74,27 +82,30 @@ The song is saved with the AUM session.
 
 Cycles, Random, Bank and Pattern stay dark for now. FX tracks, track-to-track Output and CC tracks come later too. Tempo is set in AUM.
 
-The manual gives no numbers for how far Range, Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
+The T-1's manual gives no numbers for how far Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
 
 ### If something is off
 
-**A synth plays when you press any key on the grid.** It hears the grid directly, besides Agar. Open AUM's MIDI matrix and remove every connection from the grid (its name has "iii" or "freepoet" in it) to a synth; only **Agar notes** should go to synths. A synth app that is open outside AUM can listen to the grid too. The grid script from December 22 on can't cause this any more: its messages make no sound.
+**A synth plays when you press any key on the grid.** It hears the grid directly, besides Petri. Open AUM's MIDI matrix and remove every connection from the grid (its name has "iii" or "freepoet" in it) to a synth; only **Agar notes** should go to synths. A synth app that is open outside AUM can listen to the grid too. The grid script from December 22 on can't cause this any more: its messages make no sound.
 
 While AUM is stopped, the Pitch page plays the note or chord you pick, on purpose. The Keys page always plays.
 
-The last line of the window shows which version of Agar is running and the connection to the grid. AUM keeps a plugin until you close AUM completely, so an update may still show the old number. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
+The last line of the window shows which version of Petri is running and the connection to the grid. In a small window it shows hints instead, unless the grid is missing. AUM keeps a plugin until you close AUM completely, so an update may still show the old number. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
 
 ## How it is put together
 
 | Folder | What |
 | --- | --- |
-| `core/` | The sequencer in plain C, without anything that needs an iPad: `song.c` tracks and parameters, `engine.c` notes and timing, `pages.c` keys and lights, `agar.c` the link to the grid |
+| `core/` | The sequencer in plain C, without anything that needs an iPad: `song.c` tracks and parameters, `engine.c` notes and timing, `pages.c` keys and lights, `theory.c` scales and intervals, `agar.c` the link to the grid |
 | `grid/` | `agar.lua`, the script for the grid |
-| `plugin/` | The AUv3 plugin around the core: link to the grid, link to the host, the window |
+| `plugin/` | The AUv3 plugin around the core: link to the grid, link to the host, the window. `AgarTheme` has its colors, letters and ornaments |
 | `app/` | The small app that carries the plugin |
 | `tests/` | Core and grid script tested together without hardware, and the plugin in the iPad simulator |
+| `tools/` | `make_source.py` writes the list AltStore reads, `pictures.py` draws every page for the manual |
 | `.github/workflows/` | Tests, builds and publishes on GitHub's computers |
 
 The messages between the plugin and the grid are listed at the top of `core/agar.h`.
 
 Plans, decisions and how to work on it: [NOTES.md](NOTES.md).
+
+The letters are Cinzel and Patrick Hand, both under the SIL Open Font License (`plugin/fonts/`).

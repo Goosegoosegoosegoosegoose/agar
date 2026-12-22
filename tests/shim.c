@@ -11,6 +11,12 @@ void shim_view(agar_core *c, uint8_t *color, char *label) {
     agar_view(c, &song, v);
     for (int k = 0; k < AGAR_KEYS; k++) { color[k] = v[k].color; for (int i = 0; i < 11; i++) label[k * 11 + i] = v[k].label[i]; }
 }
+int shim_cells(agar_core *c, agar_cell *v) {  // returns how many rows the open view has
+    agar_read(c, &song);
+    agar_view(c, &song, v);
+    return agar_view_rows(&song);
+}
+void shim_do(agar_core *c, int command, int value) { agar_do(&c->from_screen, command, value); }
 void shim_lights(agar_core *c, agar_send s) { agar_cell v[AGAR_KEYS]; agar_read(c, &song); agar_view(c, &song, v); agar_lights(c, v, s, 0); }
 void shim_key(agar_core *c, int k, int d) { agar_key(&c->from_link, k, d); }
 int shim_message(agar_core *c, const uint8_t *b) { return agar_key_message(c, &c->from_link, b); }
