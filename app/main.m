@@ -38,8 +38,9 @@
         @"3.  In AUM's MIDI routing, connect \"Agar notes\" to a synth.\n\n"
         @"4.  Press play in AUM.\n\n"
         @"The grid lights up by itself. If it stays dark, open Petri in AUM and read its last line.\n\n"
+        @"For a heading font of your own, hold the word Petri at the top of its window in AUM.\n\n"
         @"Version %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
-    steps.font = AgarHand(23);
+    steps.font = AgarHand(22);
     steps.textColor = AgarColor(AgarInk);
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[ title, steps ]];
     stack.axis = UILayoutConstraintAxisVertical;

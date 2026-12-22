@@ -3,6 +3,7 @@
 #import "AgarPane.h"
 #import "AgarTheme.h"
 #import "AgarViews.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #pragma mark The plugin's window
 
@@ -18,7 +19,7 @@ static void Hide(UIView *view, BOOL hidden) {
     if (view.hidden != hidden) view.hidden = hidden;
 }
 
-@interface AgarViewController () <UIPickerViewDataSource, UIPickerViewDelegate>
+@interface AgarViewController () <UIPickerViewDataSource, UIPickerViewDelegate, UIDocumentPickerDelegate>
 @end
 
 @implementation AgarViewController {
@@ -28,6 +29,7 @@ static void Hide(UIView *view, BOOL hidden) {
     AgarKnob *_first, *_second;
     AgarWords *_words;
     AgarOrnament *_frieze, *_mascot, *_picture;
+    UIView *_name;
     UILabel *_status, *_chords;
     AgarCircle *_circle;
     AgarSteps *_steps;
@@ -76,6 +78,10 @@ static void Hide(UIView *view, BOOL hidden) {
     _frieze = [AgarOrnament with:^(CGRect r) { AgarDrawFrieze(r); }];
     _mascot = [AgarOrnament with:^(CGRect r) { AgarDrawMascot(r); }];
     _picture = [AgarOrnament with:^(CGRect r) { AgarDrawVignette(r); }];
+    _name = [UIView new];  // over the word Petri in the frieze
+    _name.isAccessibilityElement = YES;
+    _name.accessibilityLabel = @"Petri. Hold to choose a heading font";
+    [_name addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(holdName:)]];
     _words = [AgarWords new];
     _status = [self label:15 color:AgarColor(AgarSoft)];
     _grid = [AgarGridView new];
@@ -134,7 +140,7 @@ static void Hide(UIView *view, BOOL hidden) {
         [_all insertArrangedSubview:pane atIndex:_all.arrangedSubviews.count - 1];
     }
     _all.axis = UILayoutConstraintAxisVertical;
-    for (UIView *v in @[ _frieze, _all ]) {
+    for (UIView *v in @[ _frieze, _all, _name ]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [self.view addSubview:v];
     }
@@ -160,6 +166,8 @@ static void Hide(UIView *view, BOOL hidden) {
     [NSLayoutConstraint activateConstraints:@[
         _top, _bottom, _left, _right, _header, _knobHeight, _sideWidth, round, [_circle.heightAnchor constraintLessThanOrEqualToAnchor:_circle.widthAnchor],
         [_mascot.widthAnchor constraintEqualToConstant:52],
+        [_name.topAnchor constraintEqualToAnchor:safe.topAnchor], [_name.centerXAnchor constraintEqualToAnchor:_frieze.centerXAnchor],
+        [_name.widthAnchor constraintEqualToConstant:150], [_name.heightAnchor constraintEqualToConstant:26],
         [_frieze.topAnchor constraintEqualToAnchor:safe.topAnchor constant:2], [_frieze.heightAnchor constraintEqualToConstant:13],
         [_frieze.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8], [_frieze.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
     ]];
@@ -195,6 +203,7 @@ static void Hide(UIView *view, BOOL hidden) {
     if (_sideWidth.active == _tall) _sideWidth.active = !_tall;
     if (_tabletHeight.active != _tall) _tabletHeight.active = _tall;
     Hide(_frieze, _small);
+    Hide(_name, _small);
     Hide(_mascot, room.width < 480);
     Hide(_steps, _small);
     Hide(_chords, _small);
@@ -205,6 +214,41 @@ static void Hide(UIView *view, BOOL hidden) {
 - (void)light {
     AgarSetNight(!AgarNight());
     [self dress];
+}
+
+#pragma mark A heading font of the user's own
+
+- (void)holdName:(UILongPressGestureRecognizer *)hold {
+    if (hold.state != UIGestureRecognizerStateBegan || self.presentedViewController) return;
+    NSString *name = AgarOwnFont();
+    if (!name) { [self chooseFont]; return; }
+    UIAlertController *ask = [UIAlertController alertControllerWithTitle:@"Heading font" message:name preferredStyle:UIAlertControllerStyleAlert];
+    [ask addAction:[UIAlertAction actionWithTitle:@"Choose another font" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self chooseFont]; }]];
+    [ask addAction:[UIAlertAction actionWithTitle:@"Back to Cinzel" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self useFont:nil]; }]];
+    [ask addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ask animated:YES completion:nil];
+}
+
+- (void)chooseFont {
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeFont ] asCopy:YES];
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)files { if (files.firstObject) [self useFont:files.firstObject]; }
+
+- (void)useFont:(NSURL *)file {
+    NSString *wrong = AgarUseFont(file);
+    if (wrong) {
+        UIAlertController *say = [UIAlertController alertControllerWithTitle:@"Heading font" message:wrong preferredStyle:UIAlertControllerStyleAlert];
+        [say addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:say animated:YES completion:nil];
+        return;
+    }
+    for (AgarKnob *knob in @[ _first, _second ]) [knob setNeedsDisplay];
+    [_frieze setNeedsDisplay];
+    for (AgarTabs *tabs in @[ _tabs, _layouts ]) [tabs refont];
+    [_move invalidateIntrinsicContentSize];
+    [_move setNeedsDisplay];
 }
 
 - (void)connect {

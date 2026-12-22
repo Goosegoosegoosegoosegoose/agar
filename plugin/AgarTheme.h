@@ -4,7 +4,7 @@
 // itself, through overrideUserInterfaceStyle. A view that uses these colors in its labels and in drawRect needs no code
 // for the switch.
 //
-// Letters: AgarGreek is Cinzel, for fixed words such as names, tabs and buttons. It has no small letters, so notes,
+// Letters: AgarGreek is Cinzel, or a heading font of the user's own, for fixed words such as names, tabs and buttons. It has no small letters, so notes,
 // chords and intervals must never be in it: Bb, m3 and ii would read BB, M3 and II. AgarHand is Patrick Hand, for the rest.
 // It is small for its size: 15 of it reads like 13 of the iPad's own.
 //
@@ -36,6 +36,12 @@ void AgarSetNight(BOOL night);
 
 UIFont *AgarGreek(CGFloat size);
 UIFont *AgarHand(CGFloat size);
+
+// The user's own heading font. It stays on their iPad, in this plugin's own folder; none comes with Petri.
+NSString *_Nullable AgarUseFont(NSURL *_Nullable file);  // copies it and uses it from now on, NULL goes back to Cinzel. Returns what went wrong, in plain words
+NSString *_Nullable AgarOwnFont(void);                   // its name. Cinzel is bold and it may not be: write it strong
+void AgarReadFont(void);                                 // finds it again, as after a restart. AgarGreek does this by itself
+
 // One line of text, made smaller if it has to be. strong thickens AgarHand, which has no bold of its own.
 void AgarWrite(NSString *text, CGPoint middle, CGFloat width, CGFloat size, BOOL strong, UIColor *ink);  // like DrawText, in AgarHand
 void AgarWriteIn(CGRect room, NSString *text, CGFloat align, UIFont *font, BOOL strong, UIColor *ink);   // align: 0 left, .5 middle, 1 right

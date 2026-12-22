@@ -8,6 +8,8 @@ Petri is a sequencer for the FREEPOET Grid. It runs on the iPad, as a MIDI plugi
 
 The window shows the grid with a name on every key. It comes in Papyrus and in Night, for the stage. Tap the moon or the sun at the top right to change it.
 
+The headings are in Cinzel. To use a font of your own, hold the word Petri at the top of the window and pick a .ttf or .otf file. It stays on your iPad. Hold the word again to change it or to go back.
+
 In the files and in AUM's MIDI list it still goes by its first name, Agar: what grows in a Petri dish. That way updates and saved AUM sessions keep working.
 
 ## Install

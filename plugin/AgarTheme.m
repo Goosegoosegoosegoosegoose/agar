@@ -37,9 +37,74 @@ static UIFont *Letters(NSString *name, NSDictionary *more, CGFloat size) {
     look[UIFontDescriptorNameAttribute] = name;
     return [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithFontAttributes:look] size:size];
 }
-UIFont *AgarGreek(CGFloat size) {
+static UIFont *Cinzel(CGFloat size) {
     static const int weight = 'wght';  // one file holds every weight
     return Letters(@"Cinzel-Regular", @{(__bridge id)kCTFontVariationAttribute: @{@(weight): @700}}, size);
+}
+
+static NSString *const kFont = @"heading font";  // the name of its copy
+static NSString *own;                            // the name the font gives itself, nil for Cinzel
+static CGFloat ownScale;                         // makes its capitals as high as Cinzel's
+static BOOL looked;
+
+static NSURL *Copy(NSString *name) {
+    NSURL *folder = [NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:NULL];
+    return [folder URLByAppendingPathComponent:name];
+}
+
+// Makes a font file known and measures it. NO if it can't be used for headings.
+static BOOL Open(NSURL *file, NSString **name, CGFloat *scale) {
+    NSArray *fonts = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)file));
+    if (!fonts.count) return NO;
+    CTFontRef font = CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)fonts.firstObject, 100, NULL);
+    const UniChar letters[] = {'H', 'P', 'e', 't', 'r', 'i', 'a', 'z', '1'};
+    CGGlyph glyphs[9];
+    BOOL all = CTFontGetGlyphsForCharacters(font, letters, glyphs, 9);
+    CGFloat high = CTFontGetBoundingRectsForGlyphs(font, kCTFontOrientationHorizontal, glyphs, NULL, 1).size.height;
+    *name = CFBridgingRelease(CTFontCopyPostScriptName(font));
+    CFRelease(font);
+    if (!all || high < 20) return NO;
+    *scale = Cinzel(100).capHeight / high;
+    CTFontManagerRegisterFontsForURL((__bridge CFURLRef)file, kCTFontManagerScopeProcess, NULL);  // it may be known already, that is fine
+    return [UIFont fontWithName:*name size:20] != nil;
+}
+
+void AgarReadFont(void) {
+    NSString *copy = [NSUserDefaults.standardUserDefaults stringForKey:kFont], *name = nil;
+    looked = YES;
+    own = copy && Open(Copy(copy), &name, &ownScale) ? name : nil;
+}
+
+NSString *AgarOwnFont(void) {
+    if (!looked) AgarReadFont();
+    return own;
+}
+
+NSString *AgarUseFont(NSURL *file) {
+    NSUserDefaults *kept = NSUserDefaults.standardUserDefaults;
+    NSString *before = [kept stringForKey:kFont], *copy = nil;
+    if (file) {
+        NSString *name = nil;
+        CGFloat scale;
+        copy = [NSString stringWithFormat:@"heading-%@.%@", NSUUID.UUID.UUIDString, file.pathExtension.length ? file.pathExtension : @"ttf"];
+        if (![NSFileManager.defaultManager copyItemAtURL:file toURL:Copy(copy) error:NULL]) return @"The file could not be read. The font stays as it was.";
+        if (!Open(Copy(copy), &name, &scale)) {
+            [NSFileManager.defaultManager removeItemAtURL:Copy(copy) error:NULL];
+            return @"This file does not work as a heading font. The font stays as it was.";
+        }
+    }
+    if (before) {
+        CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)Copy(before), kCTFontManagerScopeProcess, NULL);
+        [NSFileManager.defaultManager removeItemAtURL:Copy(before) error:NULL];
+    }
+    [kept setObject:copy forKey:kFont];
+    AgarReadFont();
+    return nil;
+}
+
+UIFont *AgarGreek(CGFloat size) {
+    NSString *name = AgarOwnFont();
+    return name ? Letters(name, @{UIFontDescriptorCascadeListAttribute: @[ Cinzel(size).fontDescriptor ]}, size * ownScale) : Cinzel(size);  // Cinzel steps in for letters it lacks
 }
 UIFont *AgarHand(CGFloat size) { return Letters(@"PatrickHand-Regular", @{}, size); }
 
@@ -236,7 +301,7 @@ void AgarDrawLaurel(CGRect room, BOOL toLeft) {
 // The name between two laurels, in the middle of a meander.
 void AgarDrawFrieze(CGRect room) {
     CGFloat h = room.size.height, name = h * 4.1, leaf = h * 2.3, gap = h * .35, middle = CGRectGetMidX(room), side = middle - room.origin.x - name / 2 - leaf - 2 * gap;
-    AgarWriteIn(CGRectMake(middle - name / 2, room.origin.y, name, h), @"Petri", .5, AgarGreek(h * 1.18), NO, AgarColor(AgarTitle));
+    AgarWriteIn(CGRectMake(middle - name / 2, room.origin.y, name, h), @"Petri", .5, AgarGreek(h * 1.18), AgarOwnFont() != nil, AgarColor(AgarTitle));
     AgarDrawLaurel(CGRectMake(middle - name / 2 - leaf, room.origin.y, leaf, h), YES);
     AgarDrawLaurel(CGRectMake(middle + name / 2, room.origin.y, leaf, h), NO);
     if (side < 40) return;

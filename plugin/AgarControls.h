@@ -16,6 +16,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface AgarTabs : UIControl
 - (instancetype)initWithItems:(NSArray<NSString *> *)items;
 @property (nonatomic) NSInteger selectedSegmentIndex;
+- (void)refont;  // the heading font is another one now
 @end
 
 // Used like UISlider. It can be dragged from anywhere along its line and never jumps to the finger.

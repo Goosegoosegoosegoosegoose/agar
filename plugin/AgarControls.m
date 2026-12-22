@@ -15,20 +15,15 @@
 
 #pragma mark Buttons and tabs
 
-@implementation AgarButton
+@implementation AgarButton { NSString *_words; }
 + (instancetype)with:(NSString *)title {
     AgarButton *b = [self new];
+    b->_words = title;
     b.contentMode = UIViewContentModeRedraw;
-    b.titleLabel.font = AgarGreek(14);
-    b.titleLabel.adjustsFontSizeToFitWidth = YES;
-    b.titleLabel.minimumScaleFactor = .7;
-    [b setTitle:title forState:UIControlStateNormal];
-    [b setTitleColor:AgarColor(AgarInk) forState:UIControlStateNormal];
-    [b setTitleColor:AgarColor(AgarOnChosen) forState:UIControlStateSelected];
+    b.accessibilityLabel = title;
     return b;
 }
-- (CGSize)intrinsicContentSize { return CGSizeMake(ceil([self.currentTitle sizeWithAttributes:@{NSFontAttributeName: AgarGreek(14)}].width) + 26, 34); }
-- (CGRect)titleRectForContentRect:(CGRect)rect { return CGRectInset(self.bounds, 8, 0); }
+- (CGSize)intrinsicContentSize { return CGSizeMake(ceil([_words sizeWithAttributes:@{NSFontAttributeName: AgarGreek(14)}].width) + 26, 34); }
 - (void)setSelected:(BOOL)selected {
     if (selected == self.selected) return;
     [super setSelected:selected];
@@ -39,7 +34,8 @@
     [self setNeedsDisplay];
 }
 - (void)drawRect:(CGRect)rect {
-    AgarDrawBox(self.bounds, self.currentTitle.hash, AgarColor(self.selected ? AgarChosen : AgarPlate), AgarColor(self.highlighted ? AgarBorder : AgarInk));
+    AgarDrawBox(self.bounds, _words.hash, AgarColor(self.selected ? AgarChosen : AgarPlate), AgarColor(self.highlighted ? AgarBorder : AgarInk));
+    AgarWriteIn(CGRectInset(self.bounds, 8, 0), _words, .5, AgarGreek(14), AgarOwnFont() != nil, AgarColor(self.selected ? AgarOnChosen : AgarInk));
 }
 @end
 
@@ -71,6 +67,13 @@
 - (void)setSelectedSegmentIndex:(NSInteger)index {
     _selectedSegmentIndex = index;
     [_row.arrangedSubviews enumerateObjectsUsingBlock:^(UIView *b, NSUInteger i, BOOL *stop) { ((AgarButton *)b).selected = (NSInteger)i == index; }];
+}
+- (void)refont {
+    for (UIView *b in _row.arrangedSubviews) {
+        [b invalidateIntrinsicContentSize];
+        [b setNeedsDisplay];
+    }
+    [self invalidateIntrinsicContentSize];
 }
 - (void)pick:(AgarButton *)button {
     self.selectedSegmentIndex = (NSInteger)[_row.arrangedSubviews indexOfObject:button];

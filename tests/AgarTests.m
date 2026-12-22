@@ -1,6 +1,7 @@
 // Runs in the iPad simulator, inside the app.
 #import <AVFoundation/AVFoundation.h>
 #import <CoreAudioKit/CoreAudioKit.h>
+#import <CoreText/CoreText.h>
 #import <XCTest/XCTest.h>
 #import "../plugin/AgarAudioUnit.h"
 #import "../plugin/AgarTheme.h"
@@ -183,6 +184,45 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         window.hidden = YES;
         [unit deallocateRenderResources];
     }
+}
+
+// A heading font of the user's own. Patrick Hand under another name plays that part.
+- (void)testOwnFont {
+    NSURL *folder = [NSURL fileURLWithPath:NSTemporaryDirectory()], *font = [folder URLByAppendingPathComponent:@"mine.ttf"], *broken = [folder URLByAppendingPathComponent:@"broken.ttf"];
+    [NSFileManager.defaultManager removeItemAtURL:font error:NULL];
+    XCTAssertTrue([NSFileManager.defaultManager copyItemAtURL:[NSBundle.mainBundle URLForResource:@"PatrickHand" withExtension:@"ttf"] toURL:font error:NULL]);
+    XCTAssertTrue([[@"not a font" dataUsingEncoding:NSUTF8StringEncoding] writeToURL:broken atomically:YES]);
+    XCTAssertNil(AgarUseFont(nil));
+    XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
+    CGFloat high = AgarGreek(20).capHeight;
+
+    XCTAssertNotNil(AgarUseFont(broken));  // nothing changes, and it says so
+    XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
+    XCTAssertNil(AgarUseFont(font));
+    [NSFileManager.defaultManager removeItemAtURL:font error:NULL];  // it has its own copy
+    AgarReadFont();                                                 // as after a restart
+    XCTAssertEqualObjects(AgarOwnFont(), @"PatrickHand-Regular");
+    XCTAssertEqualObjects(AgarGreek(20).familyName, @"Patrick Hand");
+    XCTAssertEqualWithAccuracy(AgarGreek(20).capHeight, high, .4);
+    NSString *delta = @"\u0394";  // Patrick Hand lacks it, Cinzel has it
+    UIFont *other = CFBridgingRelease(CTFontCreateForString((__bridge CTFontRef)AgarGreek(20), (__bridge CFStringRef)delta, CFRangeMake(0, 1)));
+    XCTAssertEqualObjects(other.familyName, @"Cinzel");
+    XCTAssertNotNil(AgarUseFont(broken));
+    XCTAssertEqualObjects(AgarGreek(20).familyName, @"Patrick Hand");
+
+    AgarAudioUnit *unit = [self unitPlayingSong];
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
+    [self tap:112 + 11 on:unit for:.05];
+    [self picture:window named:@"window_ownfont"];
+    window.hidden = YES;
+    [unit deallocateRenderResources];
+
+    XCTAssertNil(AgarUseFont(nil));
+    AgarReadFont();
+    XCTAssertNil(AgarOwnFont());
+    XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
 }
 
 // The app's own screen, by day and with the iPad set to dark.

@@ -162,7 +162,7 @@ void SetText(UILabel *label, NSString *text) {
 - (void)drawRect:(CGRect)rect {
     CGRect r = self.words;
     CGFloat value = MIN([_value sizeWithAttributes:@{NSFontAttributeName: AgarHand(21)}].width + 2, r.size.width * .5);
-    AgarWriteIn(CGRectMake(r.origin.x, r.origin.y, r.size.width - value - 6, r.size.height), _name, 0, AgarGreek(16), NO, AgarColor(AgarInk));
+    AgarWriteIn(CGRectMake(r.origin.x, r.origin.y, r.size.width - value - 6, r.size.height), _name, 0, AgarGreek(16), AgarOwnFont() != nil, AgarColor(AgarInk));
     AgarWriteIn(CGRectMake(CGRectGetMaxX(r) - value, r.origin.y, value, r.size.height), _value, 1, AgarHand(21), YES, AgarColor(AgarTitle));
 }
 
@@ -220,15 +220,15 @@ void SetText(UILabel *label, NSString *text) {
 
 - (CGFloat)size { return MIN(self.bounds.size.width, self.bounds.size.height); }
 - (CGPoint)place:(int)i {
-    CGFloat r = self.size * .41, a = i * M_PI / 6;
+    CGFloat r = self.size * .4, a = i * M_PI / 6;
     return CGPointMake(CGRectGetMidX(self.bounds) + r * sin(a), CGRectGetMidY(self.bounds) - r * cos(a));
 }
 
 - (void)drawRect:(CGRect)rect {
-    CGFloat size = self.size, r = size * .078;
+    CGFloat size = self.size, r = size * .076;
     if (size < 40 || !_lesson.count) return;
     CGPoint middle = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
-    AgarDrawRing(middle, size * .41, 1.6, AgarColor(AgarBorder));
+    AgarDrawRing(middle, size * .4, 1.6, AgarColor(AgarBorder));
     for (int i = 0; i < 12; i++) {  // the notes of the scale in their colors: most scales are neighbors here
         int pc = i * 7 % 12;
         const agar_degree *d = agar_find_degree(&_lesson, pc);
@@ -245,9 +245,9 @@ void SetText(UILabel *label, NSString *text) {
     lines.lineHeightMultiple = .84;
     [@(_lesson.about) drawInRect:CGRectMake(middle.x - size * .29, middle.y - size * .05, size * .58, size * .34)
                   withAttributes:@{NSFontAttributeName: AgarHand(MAX(size * .069, 14)), NSForegroundColorAttributeName: AgarColor(AgarInk), NSParagraphStyleAttributeName: lines}];
-    CGFloat edge = MAX(size * .065, 14);
-    AgarWriteIn(CGRectMake(middle.x - size / 2, middle.y - size / 2, size * .24, edge * 1.3), @"4ths \u21BA", 0, AgarHand(edge), NO, AgarColor(AgarInk));
-    AgarWriteIn(CGRectMake(middle.x + size * .26, middle.y - size / 2, size * .24, edge * 1.3), @"5ths \u21BB", 1, AgarHand(edge), NO, AgarColor(AgarInk));
+    CGFloat edge = MAX(size * .065, 13);
+    AgarWriteIn(CGRectMake(middle.x - size / 2 + 1, middle.y - size / 2, size * .25, edge * 1.3), @"4ths \u21BA", 0, AgarHand(edge), NO, AgarColor(AgarInk));
+    AgarWriteIn(CGRectMake(middle.x + size * .25 - 2, middle.y - size / 2, size * .25, edge * 1.3), @"5ths \u21BB", 1, AgarHand(edge), NO, AgarColor(AgarInk));
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
