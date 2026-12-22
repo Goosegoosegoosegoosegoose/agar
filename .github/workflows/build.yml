@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_core.c -lm -o /tmp/test_core && /tmp/test_core
+      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_roll.c -lm -o /tmp/test_roll && /tmp/test_roll
       - run: pip install --break-system-packages lupa && python3 tests/test_link.py
   ipad:
     needs: core

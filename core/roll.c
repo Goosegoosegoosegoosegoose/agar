@@ -301,11 +301,14 @@ bool agar_roll_harmony(agar_core *c, int up) {
         int m = agar_pool(t, j < 0 ? -1 : (j + t->v[AP_ROTATE]) % t->v[AP_STEPS], n);
         for (int i = 0; i < m; i++) if (!in[in_midi(n[i])]) { in[in_midi(n[i])] = true; list[count++] = (uint8_t)in_midi(n[i]); }
     }
-    int at = t->harmony_at % count;
-    if (up < 0) at = mod(at - 1, count);
-    int from = list[at], to = from;
-    do to = agar_shift(to, up, agar_scale(t)); while (to > 0 && to < 128 && in[to]);  // over a note that is already there
-    if (to < 12 || to > 120) { SAY(s, "That is as far as it goes", "Harmony"); return true; }
+    int first = up > 0 ? t->harmony_at : t->harmony_at - 1, at = 0, from = 0, to = 0;
+    for (int i = 0; i < count && !to; i++) {  // the next one with a free step beside it, so no two become the same
+        at = mod(first + i * up, count);
+        from = list[at];
+        to = agar_shift(from, up, agar_scale(t));
+        if (to < 12 || to > 120 || in[to]) to = 0;
+    }
+    if (!to) { SAY(s, "That is as far as it goes", "Harmony"); return true; }
     for (int i = 0; i < AGAR_TRACKS; i++) {
         if (!chosen(s, i)) continue;
         agar_track *q = &s->p.t[i];

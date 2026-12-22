@@ -219,6 +219,7 @@ static int voiced(const agar_track *t, int step, uint32_t k, int out[AGAR_POOL])
 // song, for Phrase and Groove. since: the time since the pulse.
 static int sounds(const agar_track *t, int step, int done, uint32_t k, double x, double since, sound out[AGAR_POOL]) {
     int n[AGAR_POOL], count = voiced(t, step, k, n);
+    x += 1e-6;  // a note on the edge between two parts of a shape belongs to the new one, however x was rounded
     double phrase = x / (16 * (1 << t->v[AP_PHRASE_LENGTH])), groove = x / (16 * (1 << t->v[AP_GROOVE_LENGTH]));
     int move = (int)lround(agar_get(t, AP_RANGE, step) * agar_phrase(t->v[AP_PHRASE], phrase - floor(phrase)));
     double accent = agar_get(t, AP_ACCENT, step) * ACCENT_PER_STEP * agar_groove(t->v[AP_GROOVE], groove - floor(groove));
@@ -401,7 +402,12 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     if (running && (!was_running || playing != c->was_playing || fabs(pos - c->expected) > .5)) {  // started or jumped
         for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
         for (int i = 0; i < AGAR_TRACKS; i++) { c->last[i] = pos - JUST_BEFORE; c->walk[i] = 0; }
-        for (int i = 0; i < c->voice_count; i++) if (c->voices[i].slot >= 0 && !isinf(c->voices[i].off)) c->voices[i].off = c->clock;  // a long note belongs to the place we left
+        for (int i = 0; i < c->voice_count; i++) {  // a long note belongs to the place we left
+            agar_voice *v = &c->voices[i];
+            if (v->slot < 0 || isinf(v->off)) continue;
+            v->off = c->clock;
+            v->slot = -1;
+        }
         jumped = true;
     }
     if (c->panic) {  // every note, on every channel, also ones we never started
