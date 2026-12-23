@@ -1555,7 +1555,7 @@ static void tap(agar_core *c, int key) {
     }
     if (x.r < agar_view_rows(s)) {
         top(&x);
-        if (s->view == AV_PAGE && s->par == P_PITCH && s->step < 0 && x.x < 13 && x.x != 7 && agar_roll_all_drawn(x.t)) DETAIL(s, "These notes are for Pulses, and this track is all drawn. Hold a step to change its notes, or use Biblion");
+        if (s->view == AV_PAGE && s->par == P_PITCH && s->step < 0 && x.x < 13 && x.x != 7 && agar_roll_all_drawn(x.t)) DETAIL(s, "These notes are for Pulses, and this track is all drawn. Pick a step with Ctrl, or use Biblion");
     } else if (x.r == 4) {
         const par_info *p = &PARS[s->par];
         bool second = s->latch == LATCH_CTRL;
