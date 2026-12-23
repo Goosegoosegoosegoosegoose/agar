@@ -41,6 +41,7 @@ typedef struct {
     uint8_t lesson;                       // what was open on the grid when we last looked
     agar_rolled notes[AGAR_ROLLED];
     int count, now, round;                // the step and the round of the track that play now
+    bool fill;                            // the Fill key is on
     int64_t turn;                         // how many rounds there were before
     agar_heard heard[AGAR_ROLLED];        // what this round plays, with Random
     int heards;

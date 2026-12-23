@@ -19,10 +19,10 @@ Judge a new feature by whether it serves this idea.
 ## Where it stands
 
 - It runs in AUM on a real iPad with a real grid, installed through AltStore with a free Apple ID.
-- 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
+- 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), steps that play only in some rounds or only in a Fill (When), Direction, Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
 - Recording into Biblion, with a count-in and with MPE (`core/record.c`). Curves can be drawn in the window.
 - The window follows the grid in all three modes (`core/window.c`).
-- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, Random and drawing curves.
+- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, Direction, Random and drawing curves.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
 ## Decisions
@@ -45,7 +45,10 @@ Judge a new feature by whether it serves this idea.
 - **One round's values are put into the tracks while a key or knob works,** and taken out again (`agar_cycle_in`, `agar_cycle_out`), so the pages don't have to know about rounds. Whoever copies or replaces a whole track calls `agar_cycle_out` first. The engine plays `in_round(c, track, round)`, never the track itself.
 - **Random is worked out, not stored:** from the track's seed, the step and the round. So it sounds the same from wherever the song starts, and the roll can show it.
 - **The count-in plays on the track's own synth,** because the plugin has no sound. With AUM stopped it starts the song a few bars before its beginning, where nothing plays.
-- **Prev and Next are keys 14 and 15 of row 8 in every mode, and key 16 belongs to the mode.** So Down lies right under Up, and Layout under Move.
+- **Prev and Next are keys 14 and 15 of row 8 in every mode, and key 16 belongs to the mode.** So Down lies right under Up, and Layout under Move. In Euclid it is Fill.
+- **A place is not a step.** A track goes through its places in time, and `agar_step_at` says which step is there: another one if the track runs backwards. Swing, Phrase and the end of a pass go by the place, everything a step has for itself by the step.
+- **Rounds and Fill are asked last,** in `agar_due`. The step stays a hit, so Pulses, Freeze and Biblion don't change, and Style doesn't count a pulse that is silent. `tests/test_when.c` works all of it out a second time and compares.
+- **Fill isn't part of the song:** it isn't saved, and Undo leaves it alone.
 - A step's own settings turn with the hits when Rotate moves them.
 - **Names:** what people see says Petri. What identifies the plugin stays Agar: bundle ids, component `aumi agar Scnc`, the word `agar` in saved songs, this repository's address, the release's file names, `agar.lua`. Changing those breaks updates and saved sessions.
 

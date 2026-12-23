@@ -95,6 +95,7 @@ PICTURES = {
     "pitch": lambda: page(PITCH, "Higher octave,\nblack keys", "white keys", "Lower octave,\nblack keys", "white keys"),
     "scale": lambda: page(SCALE, "Scale", "Root", "More scales", "Your own"),
     "channel": lambda: page(CHANNEL, "MIDI channel", "Extra channels", "Records from", "Any, MPE"),
+    "when": lambda: Agar().hold(PAR + 15).tap(51, 58, 3, 51, 58).picture(["Rounds", "Which one", "Fill", "Steps", *BELOW]),
     "length": lambda: Agar().tap(CTL + 7).picture(["Length", "", "", "", *BELOW]),
     "compare": lambda: Agar().tap(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
     "tracks": lambda: Agar().tap(CTL + 10).picture([*[f"Track {i}" for i in range(1, 8)], "Controls"]),

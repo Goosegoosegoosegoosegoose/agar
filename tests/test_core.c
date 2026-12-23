@@ -236,8 +236,8 @@ static void keys(void) {
     tap(PAR + 8); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_PROBABILITY] == -7); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_VELOCITY] == 7);
     key(CTL + 6, 1); tap(VAL + 15); key(CTL + 6, 0); CHECK(T(0).v[AP_PROBABILITY] == 8 && c->song.latch == LATCH_NONE);
     // compare tracks: every key gives its own level. For names instead of amounts: the upper half goes one further, the lower half one back
-    static const int8_t BOTH[16][2] = {{AP_STEPS, -1}, {AP_PULSES, AP_ROTATE}, {AP_DIVISION, -1}, {AP_CYCLES, -1}, {AP_REPEATS, AP_RAMP}, {AP_TIME, AP_PACE}, {AP_VOICING, AP_STYLE}, {AP_RANGE, AP_PHRASE}, {AP_VELOCITY, AP_PROBABILITY}, {AP_SUSTAIN, -1}, {AP_RANDOM, AP_RANDOM_VELOCITY}, {AP_TIMING, AP_DELAY}, {AP_PITCH, -1}, {AP_SCALE, AP_ROOT}, {AP_CHANNEL, -1}, {-1, -1}};
-    reset(); for (int p = 0; p < 16; p++) { if (p == 15) continue; tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p);
+    static const int8_t BOTH[16][2] = {{AP_STEPS, -1}, {AP_PULSES, AP_ROTATE}, {AP_DIVISION, AP_DIRECTION}, {AP_CYCLES, -1}, {AP_REPEATS, AP_RAMP}, {AP_TIME, AP_PACE}, {AP_VOICING, AP_STYLE}, {AP_RANGE, AP_PHRASE}, {AP_VELOCITY, AP_PROBABILITY}, {AP_SUSTAIN, -1}, {AP_RANDOM, AP_RANDOM_VELOCITY}, {AP_TIMING, AP_DELAY}, {AP_PITCH, -1}, {AP_SCALE, AP_ROOT}, {AP_CHANNEL, -1}, {AP_ROUNDS, AP_FILL}};
+    reset(); for (int p = 0; p < 16; p++) { tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p);
         for (int half = 0; half < 2; half++) for (int r = 0; r < 4; r++) { int par = BOTH[p][half], k = r * 16 + half * 8 + 5; agar_song s; agar_cell v[128]; int was = par < 0 ? 0 : T(5).v[par]; tap(k); agar_read(c, &s); agar_view(c, &s, v);
             if (par < 0) { CHECK(!v[k].color); continue; }
             if (AGAR_PARAMS[par].kind == AGAR_CHOICE || par == AP_CHANNEL) { int want = was + (r < 2 ? 1 : -1); if (want > AGAR_PARAMS[par].hi || want < AGAR_PARAMS[par].lo) want = was; CHECK(T(5).v[par] == want); }

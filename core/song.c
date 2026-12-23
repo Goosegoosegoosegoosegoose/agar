@@ -20,6 +20,9 @@ static const char *const SPREAD_NAMES[] = {"x1", "x2", "x4"};
 static const char *const TAIL_NAMES[] = {"Choke", "Tail"};
 static const char *const DRIFT_NAMES[] = {"Same", "16 rounds", "12 rounds", "8 rounds", "6 rounds", "4 rounds", "3 rounds", "2 rounds", "Always new"};  // how long a step keeps its random amounts
 static const char *const ORDER_NAMES[] = {"Up", "Down"};
+static const char *const DIRECTION_NAMES[] = {"Forward", "Reverse", "Ping-pong"};
+static const char *const FILL_NAMES[] = {"Always", "In Fill", "No Fill"};
+static const char *const ROUND_NAMES[] = {"All", "1 of 2", "2 of 2", "1 of 3", "2 of 3", "3 of 3", "1 of 4", "2 of 4", "3 of 4", "4 of 4", "1 of 5", "2 of 5", "3 of 5", "4 of 5", "5 of 5", "1 of 6", "2 of 6", "3 of 6", "4 of 6", "5 of 6", "6 of 6", "1 of 7", "2 of 7", "3 of 7", "4 of 7", "5 of 7", "6 of 7", "7 of 7", "1 of 8", "2 of 8", "3 of 8", "4 of 8", "5 of 8", "6 of 8", "7 of 8", "8 of 8"};  // in the order of AGAR_ONE_OF
 // Half steps above the root, one bit each. core/theory.c names the same notes; the tests compare the two.
 static const uint16_t SCALES[AGAR_SCALES] = {0xFFF, 0xAB5, 0x5AD, 0x4A9, 0x18D, 0x463, 0x891, 0, 0x295, 0x4E9, 0x9AD, 0x6AD, 0x5AB, 0xAD5, 0x6B5, 0x56B, 0xAAD, 0x555, 0xB6D};
 #define USER_SCALE 7
@@ -65,6 +68,9 @@ const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_RANDOM_VELOCITY] = PLAIN("randomvelocity", "Random velocity", 0, 15, 0, -1, "", UPTO16),
     [AP_RANDOM_SUSTAIN] = PLAIN("randomsustain", "Random length", 0, 15, 0, -1, "", UPTO16),
     [AP_DRIFT] = CHOICE("drift", "Drift", DRIFT_NAMES, 0, -1),
+    [AP_DIRECTION] = CHOICE("direction", "Direction", DIRECTION_NAMES, 0, -1),
+    [AP_ROUNDS] = {"rounds", "Rounds", AGAR_CHOICE, 0, 35, 0, AL_ROUNDS, 16, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 20, 28, 31, 33, 35}, ROUND_NAMES, ""},
+    [AP_FILL] = CHOICE("fill", "Fill", FILL_NAMES, 0, AL_FILL),
 };
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -160,6 +166,48 @@ bool agar_hit(const agar_track *t, int step) {
     if (t->hand[j]) return t->hand[j] > 0;
     int q = clamp(t->v[AP_PULSES] + taken_out(t), 0, n);  // the others stay where they are when one is taken out
     return q > 0 && j * q % n < q;                        // spread as evenly as possible
+}
+
+// ---------------------------------------------------------------- which way it runs, and which rounds a step plays in
+
+void agar_which_round(int value, int *which, int *count) {
+    *count = 1;
+    while (*count < 8 && AGAR_ONE_OF(1, *count + 1) <= value) ++*count;
+    *which = *count < 2 ? 1 : value - AGAR_ONE_OF(1, *count) + 1;
+}
+
+bool agar_backwards(const agar_track *t, int64_t pass) { return t->v[AP_DIRECTION] == REVERSE || (t->v[AP_DIRECTION] == PING_PONG && pass & 1); }
+
+int agar_step_at(const agar_track *t, int place, int64_t pass) { return agar_backwards(t, pass) ? t->v[AP_STEPS] - 1 - place : place; }
+
+static int places(const agar_track *t) {  // how many steps there is time for before Length starts the track over
+    double n = AGAR_LENGTHS[t->v[AP_LENGTH]] / AGAR_DIVISIONS[t->v[AP_DIVISION]];
+    return n > 1e6 ? 0 : (int)fmax(ceil(n - 1e-6), 1);  // 0: no end
+}
+
+// A long Length has room for several passes. They are counted on, so Ping-pong turns round in the next one as well.
+int64_t agar_pass_number(const agar_track *t, double start) {
+    double len = AGAR_DIVISIONS[t->v[AP_DIVISION]], loop = AGAR_LENGTHS[t->v[AP_LENGTH]];
+    int n = t->v[AP_STEPS], room = places(t);
+    if (!room) return (int64_t)floor(start / (n * len) + 1e-6);
+    double turn = floor(start / loop + 1e-9);
+    return (int64_t)turn * ((room + n - 1) / n) + (int64_t)floor((start - turn * loop) / len + 1e-6) / n;
+}
+
+bool agar_due(const agar_track *t, int step, int64_t round, bool fill) {
+    int rounds = agar_get(t, AP_ROUNDS, step), only = agar_get(t, AP_FILL, step), which, count;
+    if (only && fill != (only == FILL_ONLY)) return false;
+    if (!rounds) return true;
+    agar_which_round(rounds, &which, &count);
+    return ((round % count) + count) % count == which - 1;
+}
+
+void agar_unheard(const agar_track *t, int *from, int *to) {
+    int n = t->v[AP_STEPS], room = places(t), way = t->v[AP_DIRECTION];
+    if (!room || room > n) room = n;
+    *from = way == REVERSE ? 0 : room;
+    *to = way == FORWARD ? n : n - room;
+    if (*to < *from) *to = *from;
 }
 
 uint16_t agar_scale(const agar_track *t) {

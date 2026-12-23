@@ -45,10 +45,10 @@ static uint32_t lighter(uint32_t c, double by) {
 
 typedef struct { const char *name; int hue, count, param[2]; } column;
 static const column COLUMNS[16] = {
-    {"Steps", 9, 2, {AP_STEPS, AP_LENGTH}}, {"Pulses", 8, 2, {AP_PULSES, AP_ROTATE}}, {"Division", 7, 1, {AP_DIVISION}}, {"Cycles", 15, 1, {AP_CYCLES}},
+    {"Steps", 9, 2, {AP_STEPS, AP_LENGTH}}, {"Pulses", 8, 2, {AP_PULSES, AP_ROTATE}}, {"Division", 7, 2, {AP_DIVISION, AP_DIRECTION}}, {"Cycles", 15, 1, {AP_CYCLES}},
     {"Repeats", 2, 2, {AP_REPEATS, AP_RAMP}}, {"Time", 3, 2, {AP_TIME, AP_PACE}}, {"Voicing", 12, 2, {AP_VOICING, AP_STYLE}}, {"Range", 13, 2, {AP_RANGE, AP_PHRASE}},
     {"Velocity", 1, 2, {AP_VELOCITY, AP_PROBABILITY}}, {"Sustain", 6, 1, {AP_SUSTAIN}}, {"Random", 14, 2, {AP_RANDOM, AP_RANDOM_VELOCITY}}, {"Timing", 5, 2, {AP_TIMING, AP_DELAY}},
-    {"Pitch", 10, 1, {AP_PITCH}}, {"Scale", 11, 2, {AP_SCALE, AP_ROOT}}, {"Channel", 0, 1, {AP_CHANNEL}}, {"", 0, 0, {0}}};
+    {"Pitch", 10, 1, {AP_PITCH}}, {"Scale", 11, 2, {AP_SCALE, AP_ROOT}}, {"Channel", 0, 1, {AP_CHANNEL}}, {"When", 4, 2, {AP_ROUNDS, AP_FILL}}};
 static const int BESIDE_ROLL[5][2] = {{AP_PULSES, 8}, {AP_ROTATE, 9}, {AP_REPEATS, 2}, {AP_RANGE, 13}, {AP_VELOCITY, 1}};
 
 static uint32_t hue_of(int hue) {  // clear on the dark plates. Some hues are too dark there as they are
@@ -291,6 +291,22 @@ static void picture(pen *d, int which, double x, double y, double w, double h) {
             text(d, e->x + (cx - r) * k, e->y + (cy - r) * k, 2 * r * k, 2 * r * k, number, FONT_KEYS, fmax(13, r * .8 * k), i == live || own ? BLACK : WHITE);
             zone(d, Z_ROUND, i, e->x + (cx - each / 2) * k, e->y + (cy - each / 2) * k, each * k, each * k);
         }
+    } else if (which == 15) {  // a torch for every round it goes by. The burning one plays
+        int one, count;
+        agar_which_round(V(AP_ROUNDS), &one, &count);
+        int across = count > 4 ? 4 : count, down = count > 4 ? 2 : 1, only = V(AP_FILL), live = win->round < 0 ? -1 : (int)(((win->turn % count) + count) % count);
+        for (int i = 0; i < count; i++) {
+            int row = i / 4, in_row = row ? count - 4 : across;
+            double mx = 80 + (i % 4 - (in_row - 1) / 2.) * (across > 1 ? 37 : 0), size = down > 1 ? .5 : across > 2 ? .72 : 1, foot = down > 1 ? 90 + row * 78 : 166;
+            bool burns = i == one - 1 && (!only || win->fill == (only == FILL_ONLY));
+            uint32_t wood = i == live ? WHITE : dim(c, .6), fire = burns ? shade(2, 7) : 0;
+            agar_ink *q = edge(ink(d, INK_SHAPE, 0, 0, 0, 0, wood), 0, 0);  // the handle
+            corner(d, q, e->x + (mx - 11 * size) * k, e->y + (foot - 72 * size) * k); corner(d, q, e->x + (mx + 11 * size) * k, e->y + (foot - 72 * size) * k); corner(d, q, e->x + mx * k, e->y + foot * k);
+            e_box(e, mx - 16 * size, foot - 82 * size, 32 * size, 9 * size, wood, 0, 0);
+            q = edge(ink(d, INK_SHAPE, 0, 0, 0, 0, fire), 2.4 * k, i == one - 1 ? shade(2, 7) : FAINT);  // the flame
+            static const double FLAME[8][2] = {{-8, 0}, {-15, -16}, {-10, -30}, {-3, -38}, {1, -54}, {11, -34}, {15, -17}, {8, 0}};
+            if (i == one - 1) for (int f = 0; f < 8; f++) corner(d, q, e->x + (mx + FLAME[f][0] * size) * k, e->y + (foot - 84 * size + FLAME[f][1] * size) * k);
+        }
     } else {  // how far each step is thrown: up and down the notes, the size of a stone its velocity
         int from = (int)limit(win->song.window, 0, (n - 1) / 16) * 16;
         int64_t turn = win->turn;
@@ -318,7 +334,7 @@ static void strip(pen *d, double y, double h) {  // the 16 steps with their note
     for (int i = 0; i < 16; i++) {
         int step = from + i;
         bool there = step < n, mine = there && agar_hit(t, step) && agar_own(t, step), hit = there && agar_hit(t, step);
-        agar_ink *q = box(d, i * wide, y, wide - GAP, h, 9, step == w->now ? shade(0, 7) : hit ? shade(mine ? 2 : 9, 3) : there ? shade(9, 0) : 0x1E1A17FF);
+        agar_ink *q = box(d, i * wide, y, wide - GAP, h, 9, step == w->now ? shade(0, 7) : hit ? shade(mine ? 2 : 9, agar_due(t, step, w->turn, w->fill) || w->now < 0 ? 3 : 1) : there ? shade(9, 0) : 0x1E1A17FF);
         if (there && (step == w->song.step || w->song.more_steps >> step & 1)) edge(q, 3, WHITE);
         if (there) zone(d, Z_STEP, step, i * wide - GAP / 2, y, wide, h);
         if (there && !hit) { char number[4]; snprintf(number, sizeof number, "%d", step + 1); text(d, i * wide, y + h - 21, wide - GAP, 18, number, FONT_HAND, 15, step == w->now ? BLACK : 0x8FB4BCFF); }
@@ -332,11 +348,11 @@ static void strip(pen *d, double y, double h) {  // the 16 steps with their note
             char name[8];
             bool now = q->step == w->now;
             if (!pass) { if (q->steps > 1) box(d, x, top, long_, tall, 6, shade(14, 5)); continue; }
-            uint32_t c = shade(q->made ? 9 : 2, 7);
+            uint32_t c = shade(q->made ? 9 : 2, q->rests ? 3 : 7);  // dark: silent this time
             edge(box(d, x, top, first, tall, 6, q->made ? 0x0A1E22FF : c), 2.5, now ? 0x0B6170FF : c);
             agar_spelled(&l, q->pitch, name);
             if (first < 34) name[strcspn(name, "-0123456789")] = 0;
-            text(d, x + 2, top, first - 4, tall, name, FONT_BOLD, fmin(tall * .84, 18), q->made ? WHITE : BLACK);
+            text(d, x + 2, top, first - 4, tall, name, FONT_BOLD, fmin(tall * .84, 18), q->made ? q->rests ? 0x8FB4BCFF : WHITE : on(c));
         }
 }
 
@@ -660,7 +676,7 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
         strip(d, 0, top);
         if (w->width < 640) section(d, w->song.par, 0, top + 6, w->width, high, true);
         else {
-            int first = w->song.par & 12, count = first == 12 ? 3 : 4;  // the last one of row 6 is free
+            int first = w->song.par & 12, count = 4;
             for (int i = 0; i < count; i++) section(d, first + i, i * (w->width + GAP) / count, top + 6, (w->width + GAP) / count - GAP, high, false);
         }
         keys(d, ROW_PARAMETERS, 1, p.parameters, k7, 0);
@@ -695,7 +711,8 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
     double pass = runs ? atomic_load(&c->pass_start[song->cur]) : 0;
     w->round = atomic_load(&c->at_round[song->cur]);
     w->turn = agar_round(track(w), pass);
-    w->heards = agar_pass(track(w), pass, runs ? atomic_load(&c->pass_walk[song->cur]) : 0, false, w->heard, AGAR_ROLLED);
+    w->fill = atomic_load(&c->fill);
+    w->heards = agar_pass(track(w), pass, runs ? atomic_load(&c->pass_walk[song->cur]) : 0, atomic_load(&c->fill), false, w->heard, AGAR_ROLLED);
     if (song->learn.mode && !w->lesson) w->petri = PETRI_LEARN;  // opened on the grid: here too
     if (!song->learn.mode && w->petri == PETRI_LEARN) w->petri = PETRI_KEYS;
     if (points) w->petri = PETRI_KEYS;

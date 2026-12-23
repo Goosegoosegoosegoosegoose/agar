@@ -19,7 +19,7 @@
 
 // What makes up the grid of time belongs to the whole track, and so does its synth.
 bool agar_cycled(int param) {
-    return param != AP_STEPS && param != AP_DIVISION && param != AP_LENGTH && param != AP_CYCLES && param != AP_CHANNEL && param != AP_DRIFT;
+    return param != AP_STEPS && param != AP_DIVISION && param != AP_LENGTH && param != AP_CYCLES && param != AP_CHANNEL && param != AP_DRIFT && param != AP_ROUNDS;
 }
 
 void agar_as_round(agar_track *t, int round) {

@@ -383,17 +383,19 @@ static void draw_others(const agar_biblion *b, const agar_core *c, picture *p) {
     agar_rolled list[AGAR_ROLLED];
     for (int i = 0; i < AGAR_TRACKS; i++) {
         const agar_track *t = &b->song.p.t[i];
+        bool back = atomic_load(&c->backwards[b->song.cur]) && atomic_load(&c->running);
         double each = AGAR_DIVISIONS[t->v[AP_DIVISION]], loop = AGAR_LENGTHS[t->v[AP_LENGTH]];
         if (i == b->song.cur || t->mute) continue;
         int count = agar_roll_notes(c, t, i, list), n = t->v[AP_STEPS];
         long per = isinf(loop) ? 0 : (long)ceil(loop / each - 1e-6), k = per ? (long)floor(from / loop + 1e-9) * per : (long)floor(from / each + 1e-9);
         for (long end = k + 4000; count && k < end && p->count < AGAR_SHAPES / 2; k++) {
             double at = per ? (double)(k / per) * loop + (double)(k % per) * each : (double)k * each, x = step_x(b, (at - from) / len);
-            int step = (int)((per ? k % per : k) % n);
-            if (at >= to || x > b->width) break;
+            int step = agar_step_at(t, (int)((per ? k % per : k) % n), agar_pass_number(t, at));
+            if (at >= to || (!back && x > b->width)) break;
             for (int q = 0; q < count; q++) {
                 double y = pitch_y(b, list[q].pitch), h = pitch_h(b, list[q].pitch), w = fmax(list[q].length, .2) * each / len * b->step;
-                if (list[q].step != step || h < 1 || x + w < PIANO || y + h < rows_from(b) || y > b->height) continue;
+                if (back) x = step_x(b, mine->v[AP_STEPS] - (at - from) / len) - w;  // my track runs from right to left
+                if (list[q].step != step || list[q].rests || h < 1 || x + w < PIANO || y + h < rows_from(b) || y > b->height) continue;
                 box(p, fmax(x, PIANO), y + h * .5 - 2.5, w - fmax(PIANO - x, 0) - 1, 5, 0xFFFFFF70)->round = 2;
             }
         }
@@ -403,8 +405,8 @@ static void draw_others(const agar_biblion *b, const agar_core *c, picture *p) {
 static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, const agar_rolled *q, const agar_lesson *lesson, int now) {
     int n = track(b)->v[AP_STEPS];
     double y = pitch_y(b, q->pitch) + 1, h = pitch_h(b, q->pitch) - 2, wide = q->steps * b->step, heard = q->length * b->step;
-    bool sounds = now >= 0 && (now - q->step + n) % n < q->steps && atomic_load(&c->sounding[q->pitch]) >> b->song.cur & 1;
-    uint32_t color = grid_color(q->made ? 9 : 2, 7);
+    bool sounds = now >= 0 && ((atomic_load(&c->backwards[b->song.cur]) ? q->step - now : now - q->step) + n) % n < q->steps && atomic_load(&c->sounding[q->pitch]) >> b->song.cur & 1;
+    uint32_t color = grid_color(q->made ? 9 : 2, q->rests ? 3 : 7);  // dark: silent this time, because of Rounds or Fill
     char text[8];
     if (y + h < rows_from(b) || y > b->height) return;
     if (b->loud) snprintf(text, sizeof text, "%d", q->velocity); else agar_spelled(lesson, q->pitch, text);
@@ -417,7 +419,7 @@ static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, con
             if (to > end) box(p, end - 3, y + h * .4, to - end + 3, h * .2, color);
         }
         if (end < PIANO || x > b->width) continue;
-        agar_mark *s = box(p, x, y, end - x, h, b->loud || q->made ? 0x101616FF : grid_color(14, 5));
+        agar_mark *s = box(p, x, y, end - x, h, b->loud || q->made ? 0x101616FF : grid_color(14, q->rests ? 1 : 5));
         s->round = 5; s->line = 2.5f; s->edge = color;
         if (b->loud) {
             if (!round) box(p, x + 3, y + 3, (first - 6) * q->velocity / 127, h - 6, grid_color(1, 6))->round = 3;
@@ -436,7 +438,7 @@ static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, con
         if (b->aligned && b->pick == q->step && b->pick_pitch == q->pitch) { s = box(p, x - 1, y - 1, end - x + 2, h + 2, 0); s->round = 6; s->line = 3; s->edge = 0xFFFFFFFF; }
         if (!round && h >= SMALLEST + 1 && first >= 22) {
             s = box(p, x, y, first, h, 0);
-            words(s, text, limit(h * .62, SMALLEST, 18), sounds || (!q->made && !b->loud) ? 0x000000FF : 0xFFFFFFFF);
+            words(s, text, limit(h * .62, SMALLEST, 18), sounds || (!q->made && !b->loud && !q->rests) ? 0x000000FF : 0xFFFFFFFF);
         }
     }
 }
@@ -448,11 +450,13 @@ static void draw_heard(const agar_biblion *b, const agar_core *c, picture *p, bo
     agar_heard list[AGAR_ROLLED];
     double len = AGAR_DIVISIONS[t->v[AP_DIVISION]];
     bool running = atomic_load(&c->running);
-    int count = agar_pass(t, running ? atomic_load(&c->pass_start[b->song.cur]) : 0, running ? atomic_load(&c->pass_walk[b->song.cur]) : 0, true, list, AGAR_ROLLED);
+    int count = agar_pass(t, running ? atomic_load(&c->pass_start[b->song.cur]) : 0, running ? atomic_load(&c->pass_walk[b->song.cur]) : 0, atomic_load(&c->fill), true, list, AGAR_ROLLED);
     for (int i = 0; i < count; i++) {
         bool seen = (list[i].done > 0) != repeats, own = agar_own(t, list[i].step);
         for (int k = 0; k < b->count && !repeats && !seen; k++) seen = b->notes[k].step == list[i].step && b->notes[k].pitch == list[i].pitch;
-        double x = step_x(b, list[i].done ? list[i].at / len : list[i].step), y = pitch_y(b, list[i].pitch), h = pitch_h(b, list[i].pitch);
+        bool back = agar_backwards(t, running ? agar_pass_number(t, atomic_load(&c->pass_start[b->song.cur])) : 0);
+        if (list[i].rests && running) continue;
+        double x = step_x(b, list[i].done ? (back ? t->v[AP_STEPS] - list[i].at / len : list[i].at / len) : list[i].step), y = pitch_y(b, list[i].pitch), h = pitch_h(b, list[i].pitch);
         if (seen || x < PIANO - 6 || x > b->width || y + h < rows_from(b) || y > b->height) continue;
         agar_mark *s = repeats ? box(p, x, y + h - 7, 5, 6, 0xFFFFFFFF) : box(p, x + 1, y + h * .2, limit(list[i].length / len * b->step - 2, 5, b->step - 2), h * .6, 0x101616C0);
         s->round = repeats ? 1 : 3; s->line = repeats ? 1 : 1.5f; s->edge = repeats ? 0x000000FF : grid_color(own ? 2 : 9, 7);
@@ -537,7 +541,8 @@ int agar_biblion_shapes(const agar_biblion *b, const agar_core *c, agar_mark out
     agar_lesson lesson;
     if (b->width < 1 || b->height < 1 || !b->step) return 0;
     agar_teach(&b->song, &lesson);
-    double len = AGAR_DIVISIONS[t->v[AP_DIVISION]], cut = AGAR_LENGTHS[t->v[AP_LENGTH]] / len;
+    int cut, cut_to;
+    agar_unheard(t, &cut, &cut_to);
     int now = atomic_load(&c->at_step[b->song.cur]);
     box(&p, 0, bar(b), b->width, b->height - bar(b), b->aligned ? 0 : 0x141818FF);  // the first shape: the dark plate. The buttons stand above it, on the page
     draw_rows(b, &p);
@@ -546,8 +551,8 @@ int agar_biblion_shapes(const agar_biblion *b, const agar_core *c, agar_mark out
     for (int i = 0; i < b->count; i++) if (b->notes[i].made) draw_note(b, c, &p, &b->notes[i], &lesson, now);
     for (int i = 0; i < b->count; i++) if (!b->notes[i].made) draw_note(b, c, &p, &b->notes[i], &lesson, now);
     draw_heard(b, c, &p, true);
-    if (cut < t->v[AP_STEPS]) {  // never heard: Length starts the track over before
-        double x = fmax(step_x(b, cut), PIANO), end = fmin(step_x(b, t->v[AP_STEPS]), b->width);
+    if (cut < cut_to) {  // never heard: Length starts the track over before
+        double x = fmax(step_x(b, cut), PIANO), end = fmin(step_x(b, cut_to), b->width);
         if (end > x) box(&p, x, rows_from(b), end - x, rows_high(b), 0x141818B8);
     }
     if (b->aligned) { draw_names(b, &p, &lesson); return p.count; }
@@ -571,7 +576,8 @@ double agar_biblion_playhead(const agar_biblion *b, const agar_core *c, double *
     if (atomic_load(&c->at_step[b->song.cur]) < 0 || b->width < 1) return -1;
     if (!isinf(loop)) at -= floor(at / loop) * loop;
     at /= AGAR_DIVISIONS[t->v[AP_DIVISION]];
-    double x = step_x(b, at - floor(at / t->v[AP_STEPS]) * t->v[AP_STEPS]);
+    at -= floor(at / t->v[AP_STEPS]) * t->v[AP_STEPS];
+    double x = step_x(b, atomic_load(&c->backwards[b->song.cur]) ? t->v[AP_STEPS] - at : at);
     *top = rows_from(b);
     *bottom = b->height;
     return x < PIANO || x > b->width ? -1 : x;

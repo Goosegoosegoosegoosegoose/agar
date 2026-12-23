@@ -43,6 +43,8 @@ Small white ticks are repeats. A small hollow orange note shows where Voicing, S
 | Pulses | Adds hits with the track's own notes between the drawn ones. Never moves or removes a drawn one |
 | Rotate | Turns the drawing, with lengths, velocities and everything else a step has for itself |
 | Division | The same drawing, faster or slower. Lengths are in steps |
+| Direction | The steps come in another order. Each note keeps its length and still sounds from its start |
+| When | A step can play in some rounds only, or only in a Fill. Its notes are dark while it is silent |
 | Length | Starts the drawing over, wherever it is |
 | Repeats, Time, Pace, Ramp | Play the drawn note or chord again. The repeats of a long note end where it ends |
 | Voicing | Moves the chord drawn on a step, as it does the track's chord. Each note keeps its length |

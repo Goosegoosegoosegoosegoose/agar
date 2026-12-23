@@ -9,6 +9,7 @@
 //   roll.c    Biblion, the piano roll: notes drawn on a track
 //   window.h  the plugin's window: what it shows and what a finger does. biblion.h is its piano roll
 //   record.c  recording an instrument into Biblion, with bend, pressure and slide
+//   (Rounds, Fill and Direction: agar_due and agar_step_at in song.c)
 //   patterns.c  16 banks of 16 patterns, the rounds of a track (Cycles), and Random
 //
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
@@ -72,7 +73,7 @@ enum {
     AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
     AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_TIMING, AP_DELAY, AP_PITCH,
     AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_TIMING_SPREAD, AP_TAIL, AP_ORDER,
-    AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, AP_DRIFT,
+    AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, AP_DRIFT, AP_DIRECTION, AP_ROUNDS, AP_FILL,
     AP_COUNT
 };
 enum { AGAR_PLAIN, AGAR_TWO_SIDED, AGAR_CHOICE };
@@ -89,8 +90,11 @@ typedef struct {
 extern const agar_param AGAR_PARAMS[AP_COUNT];
 
 // What one step can have for itself.
-enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_TIMING, AL_VALUES, AL_NOTES = AL_VALUES };
+enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_TIMING, AL_ROUNDS, AL_FILL, AL_VALUES, AL_NOTES = AL_VALUES };
 #define AGAR_ENDLESS 49  // repeats without end
+enum { FORWARD, REVERSE, PING_PONG };
+enum { FILL_ALWAYS, FILL_ONLY, FILL_NOT };  // plays always, only while Fill is on, only while it is off
+#define AGAR_ONE_OF(which, count) ((count) * ((count) - 1) / 2 + (which) - 1)  // AP_ROUNDS: round 1-count of every count, 2-8. 0 is every round
 
 typedef struct { uint8_t pitch, steps; int8_t louder; uint8_t zero; uint16_t curve; } agar_note;  // a step's own note: how many steps it lasts, its velocity next to the step's, and its curve (0: none). zero fills a gap, so notes can be compared
 
@@ -172,6 +176,12 @@ int agar_shift(int note, int scale_steps, uint16_t scale);
 void agar_format(int param, int value, char *out, size_t size);
 extern const char *const AGAR_NOTE_NAMES[12];
 extern const double AGAR_DIVISIONS[12], AGAR_LENGTHS[16];  // in 16ths
+void agar_which_round(int value, int *which, int *count);  // the other way round
+bool agar_backwards(const agar_track *t, int64_t pass);  // does this pass through its steps run from the last to the first?
+int agar_step_at(const agar_track *t, int place, int64_t pass);  // the step that comes at this place of a pass
+int64_t agar_pass_number(const agar_track *t, double start);  // which pass this place in the song is in
+bool agar_due(const agar_track *t, int step, int64_t round, bool fill);  // do Rounds and Fill let it play?
+void agar_unheard(const agar_track *t, int *from, int *to);  // the steps that Length never gets to
 double agar_phrase(int shape, double x);  // x 0-1 over the whole length, result -1 to 1
 int agar_save(const agar_song *s, char *out, int size);     // returns the length, or -1 if it doesn't fit
 bool agar_load(agar_song *s, const char *text, int length);  // leaves s alone if it isn't a saved song
@@ -289,6 +299,8 @@ typedef struct agar_core {
     _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
     _Atomic int old_script;                  // the grid runs version 1 of its script
+    _Atomic int fill;                        // the Fill key is down, or was tapped
+    _Atomic int backwards[AGAR_TRACKS];      // this pass runs from the last step to the first
     _Atomic int let_go;                      // set it to release every key, for a grid that was unplugged
     _Atomic double place;                    // song position in 16ths
     _Atomic double pass_start[AGAR_TRACKS];  // where each track's pass through its steps began,
@@ -373,8 +385,10 @@ typedef struct {
     uint8_t step, done, from, pitch, velocity;  // done: which repeat, 0 = the pulse. from: which of the step's notes
     int k;                                      // how often the track had played
     float at, length;                           // in 16ths. at is counted from the start of the pass
+    uint8_t place;                              // of the step in this pass: another one if it runs backwards
+    bool rests;                                 // Rounds or Fill keep it silent this time
 } agar_heard;
-int agar_pass(const agar_track *t, double start, int walk, bool repeats, agar_heard *out, int max);
+int agar_pass(const agar_track *t, double start, int walk, bool fill, bool repeats, agar_heard *out, int max);
 
 // Any one thread per queue.
 bool agar_key(agar_ring *r, int key, bool is_down);
@@ -400,10 +414,12 @@ bool agar_roll(agar_ring *r, int command, int track, int step, int note, int val
 typedef struct {
     uint8_t step, pitch, steps, velocity;
     bool made;     // by Pulses, not drawn
+    bool rests;    // Rounds or Fill keep it silent this time
     uint16_t curve;  // 0: none
     float length;  // how long it sounds, in steps
 } agar_rolled;
 #define AGAR_ROLLED (AGAR_STEPS * AGAR_POOL)
+bool agar_resting(const agar_core *c, const agar_track *t, int step);  // while it runs: silent in this round, because of Rounds or Fill
 int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rolled out[AGAR_ROLLED]);
 
 // Any thread.

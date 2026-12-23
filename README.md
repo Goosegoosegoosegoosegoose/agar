@@ -62,7 +62,7 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
-| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Petri, Biblion, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, free in Euclid |
+| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Petri, Biblion, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, Fill in Euclid |
 
 Keys 11, 12 and 13 of the bottom row are the three modes. They are there on every page, and the lit one is where you are.
 
@@ -111,6 +111,20 @@ Nothing has to be saved: whatever you do in a pattern stays in it. A pattern tha
 ### Cycles: rounds that differ
 
 Hold **Cycles** for its page. Row 1 is how many rounds the track has. Row 2 shows them; the white one plays. Tap a round, then change anything on any page: pulses, notes up or down, velocity. It counts for that round only, and the Cycles key blinks to remind you. Tap the round again, or **All** (row 4, key 1), to change every round again. Clear and a round makes it like the others. What you draw belongs to every round, and so do Steps, Division, Length and Channel.
+
+### When a step plays: rounds and Fill
+
+Hold **When** (row 6, key 16) for its page.
+
+- **Rounds:** row 1 is how many rounds to count, row 2 which of them it plays in. "of 4" and then 4: only every fourth round. The white key is the round that plays now.
+- **Fill:** row 3. **In Fill** plays only while Fill is on, **No Fill** only while it is off. **Fill** is the last key of row 8 in Euclid. Hold it for as long as you want the fill, or tap it on and off.
+- **Row 4** has the steps. Tap the ones you mean, then choose above. With none picked, it counts for the whole track. Steps with a setting of their own are orange. Clear and a step takes it away.
+
+A step that is silent this time is dark, on the grid and in the window. Every step counts for itself: one can play every 3rd round and another every 4th.
+
+### Direction
+
+Row 3 of the **Division** page: **Forward**, **Reverse** from the last step to the first, or **Ping-pong**, there and back. Each track has its own. With Cycles, a single round can run backwards. Notes are not turned round: each one still starts and then lasts, and swing stays where it was.
 
 ### Random
 

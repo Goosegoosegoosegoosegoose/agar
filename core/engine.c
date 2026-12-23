@@ -28,8 +28,8 @@ static uint32_t dice(agar_core *c) {  // xorshift
 }
 
 // Where Timing and Delay put a step that starts here.
-static double shoved(const agar_track *t, int step, double start) {
-    bool moves = step >> t->v[AP_TIMING_SPREAD] & 1 || t->locked[agar_slot(t, step)] >> AL_TIMING & 1;
+static double shoved(const agar_track *t, int step, int place, double start) {  // place: in its pass. Swing goes by it, also backwards
+    bool moves = place >> t->v[AP_TIMING_SPREAD] & 1 || t->locked[agar_slot(t, step)] >> AL_TIMING & 1;
     return start + (moves ? agar_get(t, AP_TIMING, step) * TIMING_PER_STEP * AGAR_DIVISIONS[t->v[AP_DIVISION]] : 0) + t->v[AP_DELAY] * DELAY_PER_STEP;
 }
 
@@ -48,7 +48,7 @@ static const agar_track *in_round(agar_core *c, int track, int64_t round) {
     return own;
 }
 
-typedef struct { double start, time; int64_t count, round; int step; } spot;
+typedef struct { double start, time; int64_t count, round, pass; int step, place; } spot;  // the place is the step, unless the track runs backwards
 
 // The first step that starts after `last`.
 static spot spot_after(agar_core *c, int track, double last) {
@@ -59,8 +59,8 @@ static spot spot_after(agar_core *c, int track, double last) {
     if (isinf(loop)) {
         p.count = (int64_t)floor(last / len + 1e-6) + 1;
         p.start = (double)p.count * len;
-        p.step = (int)mod64(p.count, n);
-        p.round = (p.count - p.step) / n;
+        p.place = (int)mod64(p.count, n);
+        p.round = p.pass = (p.count - p.place) / n;
     } else {
         int64_t per_loop = (int64_t)ceil(loop / len - 1e-6), turn = (int64_t)floor(last / loop + 1e-9);
         if (per_loop < 1) per_loop = 1;
@@ -68,11 +68,14 @@ static spot spot_after(agar_core *c, int track, double last) {
         if (k < 0) k = 0;
         if (k >= per_loop) { turn++; k = 0; }
         p.start = (double)turn * loop + (double)k * len;
-        p.step = (int)(k % n);
+        p.place = (int)(k % n);
         p.count = turn * per_loop + k;
         p.round = turn;
+        p.pass = turn * ((per_loop + n - 1) / n) + k / n;
     }
-    p.time = shoved(in_round(c, track, p.round), p.step, p.start);
+    t = in_round(c, track, p.round);
+    p.step = agar_step_at(t, p.place, p.pass);
+    p.time = shoved(t, p.step, p.place, p.start);
     return p;
 }
 
@@ -98,7 +101,7 @@ static spot nearest_spot(agar_core *c, int track, double pos) {
 
 static bool plays(agar_core *c, int track, const spot *p) {
     const agar_track *t = in_round(c, track, p->round);
-    if (t->mute || !agar_hit(t, p->step)) return false;
+    if (t->mute || !agar_hit(t, p->step) || !agar_due(t, p->step, p->round, atomic_load(&c->fill))) return false;
     int chance = agar_get(t, AP_PROBABILITY, p->step);
     return c->chance[track][mod64(p->count, 16)] >= abs(chance) / (chance > 0 ? 8.f : 7.f);
 }
@@ -460,23 +463,29 @@ static void follow(agar_core *c) {
 }
 
 // What one pass through a track's steps plays, if Probability leaves nothing out.
-int agar_pass(const agar_track *t, double start, int walk, bool repeats, agar_heard *out, int max) {
+int agar_pass(const agar_track *t, double start, int walk, bool fill, bool repeats, agar_heard *out, int max) {
     double len = AGAR_DIVISIONS[t->v[AP_DIVISION]];
     int n = t->v[AP_STEPS], count = 0;
     bool tail = t->v[AP_TAIL];
-    int64_t round = agar_round(t, start);
-    for (int step = 0; step < n; step++) {
+    int64_t round = agar_round(t, start), pass = agar_pass_number(t, start);
+    for (int place = 0; place < n; place++) {
+        int step = agar_step_at(t, place, pass);
         if (!agar_hit(t, step)) continue;
-        double at = shoved(t, step, step * len), next = INFINITY, gap = AGAR_DIVISIONS[agar_get(t, AP_TIME, step)], since = 0;
-        for (int i = 1; i <= n && isinf(next); i++) if (agar_hit(t, (step + i) % n)) next = shoved(t, (step + i) % n, (step + i) * len);
-        int times = agar_get(t, AP_REPEATS, step);
+        double at = shoved(t, step, place, place * len), next = INFINITY, gap = AGAR_DIVISIONS[agar_get(t, AP_TIME, step)], since = 0;
+        bool rests = !agar_due(t, step, round, fill);
+        for (int i = 1; i <= n && isinf(next); i++) {
+            int then = agar_step_at(t, (place + i) % n, pass + (place + i) / n);
+            if (agar_hit(t, then) && agar_due(t, then, round + (place + i) / n, fill)) next = shoved(t, then, (place + i) % n, (place + i) * len);
+        }
+        if (isinf(next)) next = (place + n) * len;  // nothing in the next pass: far enough, or endless repeats would never end here
+        int times = rests ? 0 : agar_get(t, AP_REPEATS, step);
         for (int done = 0; done <= times || times == AGAR_ENDLESS; done++) {
             if (done && (tail ? since >= n * len : at + since > next - TOGETHER)) break;  // cut off by the next pulse
             sound now[AGAR_POOL];
-            int k = tail ? done : walk++, m = 0;
-            if ((!done || repeats) && count < max) m = sounds(t, step, round, done, k < 0 ? 0 : (uint32_t)k, start + step * len + since, since, now);
+            int k = tail ? done : rests ? walk : walk++, m = 0;
+            if ((!done || repeats) && count < max) m = sounds(t, step, round, done, k < 0 ? 0 : (uint32_t)k, start + place * len + since, since, now);
             for (int i = 0; i < m && count < max; i++)
-                out[count++] = (agar_heard){(uint8_t)step, (uint8_t)(done < 255 ? done : 255), (uint8_t)now[i].from, (uint8_t)now[i].pitch, (uint8_t)clamp(now[i].velocity, 1, 127), k, (float)(at + since), (float)now[i].length};
+                out[count++] = (agar_heard){(uint8_t)step, (uint8_t)(done < 255 ? done : 255), (uint8_t)now[i].from, (uint8_t)now[i].pitch, (uint8_t)clamp(now[i].velocity, 1, 127), k, (float)(at + since), (float)now[i].length, (uint8_t)place, rests};
             since += gap;
             gap = next_gap(t, step, gap);
         }
@@ -488,12 +497,12 @@ int agar_pass(const agar_track *t, double start, int walk, bool repeats, agar_he
 static void new_pass(agar_core *c, int track, const spot *p) {
     const agar_track *t = in_round(c, track, p->round);
     agar_heard h[AGAR_STEPS * AGAR_POOL];
-    double start = p->start - p->step * AGAR_DIVISIONS[t->v[AP_DIVISION]];
-    int before = 0, count = p->step ? agar_pass(t, start, 0, false, h, AGAR_STEPS * AGAR_POOL) : 0;
-    for (int i = count - 1; i >= 0; i--) if (h[i].step >= p->step) before = h[i].k;
+    double start = p->start - p->place * AGAR_DIVISIONS[t->v[AP_DIVISION]];
+    int before = 0, count = p->place ? agar_pass(t, start, 0, atomic_load(&c->fill), false, h, AGAR_STEPS * AGAR_POOL) : 0;
+    for (int i = count - 1; i >= 0; i--) if (h[i].place >= p->place) before = h[i].k;
     atomic_store(&c->pass_start[track], start);
     atomic_store(&c->pass_walk[track], (int)c->walk[track] - before);
-    c->pass_known[track] = p->step != 0;
+    c->pass_known[track] = p->place != 0;
 }
 
 static void pulse(agar_core *c, sink *o, int track, const spot *p, double at) {
@@ -615,6 +624,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         atomic_store(&c->incoming_library, atomic_exchange(&c->library, atomic_load(&c->incoming_library)));  // the old one is freed by the next agar_restore
         atomic_fetch_add(&c->curves_freed, 1);
         atomic_store(&c->incoming_state, 0);
+        atomic_store(&c->fill, 0);
         memset(c->live_note, -1, sizeof c->live_note);
         agar_pages_loaded(c);
     }
@@ -750,7 +760,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         } else if (kind == 2) {
             spot *p = &next[which];
             bool hit = plays(c, which, p);
-            if (!p->step || (hit && !c->pass_known[which])) new_pass(c, which, p);
+            if (!p->place || (hit && !c->pass_known[which])) new_pass(c, which, p);
             if (hit) pulse(c, &o, which, p, best);
             float *used = &c->chance[which][mod64(p->count, 16)];
             if (dice(c) % 1000 < CHANCE_DRIFT * 1000) *used = (float)(dice(c) >> 8) / 16777216.f;
@@ -771,11 +781,13 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     for (int i = 0; i < AGAR_TRACKS; i++) {
         int step = -1, round = -1;
         if (running && (playing || pos_end >= 0)) {  // the step we are in now: the one before the next
-            const agar_track *t = &c->song.p.t[i];
+            const agar_track *t = in_round(c, i, agar_round(&c->song.p.t[i], pos_end));
             double loop = AGAR_LENGTHS[t->v[AP_LENGTH]], x = pos_end;
+            int64_t pass = agar_pass_number(t, pos_end);
             if (!isinf(loop)) x -= floor(x / loop) * loop;
-            step = (int)mod64((int64_t)floor(x / AGAR_DIVISIONS[t->v[AP_DIVISION]] + 1e-9), t->v[AP_STEPS]);
+            step = agar_step_at(t, (int)mod64((int64_t)floor(x / AGAR_DIVISIONS[t->v[AP_DIVISION]] + 1e-9), t->v[AP_STEPS]), pass);
             round = (int)mod64(agar_round(t, pos_end), t->v[AP_CYCLES]);
+            atomic_store(&c->backwards[i], agar_backwards(t, pass));
         }
         atomic_store(&c->at_step[i], step);
         atomic_store(&c->at_round[i], round);

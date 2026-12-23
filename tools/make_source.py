@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "Down is right under Up now. For that, Prev and Next moved one key to the left in every mode, and Layout is under Move. New in 0.1.36: patterns and banks, Cycles, Random, a count before recording, and MPE curves you can draw. Close AUM completely after updating.",
+        "localizedDescription": "New: the When page. A step can play only every few rounds, or only while you hold Fill, the last key of row 8 in Euclid. And Direction, on the Division page: forward, reverse or ping-pong for each track. Close AUM completely after updating.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},
