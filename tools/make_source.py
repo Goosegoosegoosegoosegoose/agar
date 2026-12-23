@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "The name is Petri now, with a Greek look in Papyrus and Night. New: Biblion, a piano roll on the grid and on the screen. New: Learn, with 50 short theory pages and four practice games. For your own heading font, hold the word Petri in the window.",
+        "localizedDescription": "Three modes, always one key away: Euclid makes patterns, Biblion is the piano roll, Petri is for playing and learning. New window, laid out and colored like the grid. Edit the notes Euclid makes in Biblion. New: record an instrument into Biblion, also with MPE. New: a page for every interval and every note of the scale. Notes are colored by their interval from the root. Close AUM completely after updating.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},
