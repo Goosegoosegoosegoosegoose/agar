@@ -23,8 +23,9 @@ static void until(double end) { while (now_ < (uint64_t)(end * SIXTEENTH)) { uin
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_when line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH, TEMPO, UNDO, EUCLID, BIB, PETRI };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
-static void tap(int k) { key(k, 1); key(k, 0); }
-static void hold(int k) { key(k, 1); for (int i = 0; i < 80; i++) block(256); key(k, 0); }
+static void tap_(int k) { key(k, 1); key(k, 0); }
+static void tap(int k) { if (k / 16 == 4 && c->song.view == AV_PAGE && agar_values_above(&c->song)) tap_(80 + c->song.par); tap_(k); }  // the Values row is on the page with the steps
+static void open_par(int p) { tap(80 + p); if (c->song.view != AV_PAGE) tap(80 + p); }
 static void reset(void) { agar_free(c); agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; for (int i = 0; i < AGAR_TRACKS; i++) { T(i).v[AP_PULSES] = 0; T(i).v[AP_SCALE] = 0; T(i).v[AP_STYLE] = 0; T(i).v[AP_SUSTAIN] = 50; T(i).note_count = 1; T(i).notes[0] = (uint8_t)(60 + i); } }
 static void run(void) { host = false; for (int i = 0; i < 100; i++) block(256); host = true; now_ = 0; beat = 0; n_got = 0; }
 static int ons(int ch, int note, double from, double to) { int n = 0; for (int i = 0; i < n_got; i++) n += got[i].b[0] >> 4 == 9 && (ch < 0 || (got[i].b[0] & 15) == ch) && (note < 0 || got[i].b[1] == note) && got[i].at >= from - .001 && got[i].at < to - .001; return n; }
@@ -111,18 +112,18 @@ static void the_fill_key(void) {
 }
 
 static void the_pages(void) {
-    reset(); T(0).v[AP_PULSES] = 16; hold(PAR + 15); CHECK(S->view == AV_PAGE && S->par == 15); look(); CHECK(!strcmp(seen[0].label, "All") && seen[0].color % 8 == 7 && !strcmp(seen[3].label, "of 4") && !seen[16].color && !strcmp(seen[33].label, "In Fill") && !strcmp(seen[PAR + 15].label, "When"));
+    reset(); T(0).v[AP_PULSES] = 16; open_par(15); CHECK(S->view == AV_PAGE && S->par == 15); look(); CHECK(!strcmp(seen[0].label, "All") && seen[0].color % 8 == 7 && !strcmp(seen[3].label, "of 4") && !seen[16].color && !strcmp(seen[33].label, "In Fill") && !strcmp(seen[PAR + 15].label, "When"));
     tap(3); CHECK(T(0).v[AP_ROUNDS] == AGAR_ONE_OF(4, 4) && strstr(S->title, "4 of 4")); tap(7); CHECK(T(0).v[AP_ROUNDS] == 35); tap(16 + 1); CHECK(T(0).v[AP_ROUNDS] == AGAR_ONE_OF(2, 8)); tap(2); CHECK(T(0).v[AP_ROUNDS] == AGAR_ONE_OF(2, 3)); look(); CHECK(seen[17].color % 8 == 7 && seen[18].color && !seen[19].color); tap(0); CHECK(!T(0).v[AP_ROUNDS]);
     // steps alone
     tap(48 + 4); tap(48 + 12); CHECK(S->step == 4 && S->more_steps == 1ull << 12); tap(1); tap(32 + 1); for (int i = 0; i < 16; i++) CHECK(agar_get(&T(0), AP_ROUNDS, i) == (i == 4 || i == 12 ? 2 : 0) && agar_get(&T(0), AP_FILL, i) == (i == 4 || i == 12)); CHECK(!T(0).v[AP_ROUNDS] && !T(0).v[AP_FILL]);
     tap(48 + 4); tap(48 + 12); CHECK(S->step < 0); look(); CHECK(seen[48 + 4].color / 8 == HUE_CHANGED && seen[48 + 5].color / 8 == 9);
     static char text[200000], again[200000]; int n = agar_store(c, text, sizeof text); CHECK(n > 0 && strstr(text, " rounds 2") && strstr(text, " fill 1")); CHECK(agar_restore(c, text, n)); block(64); CHECK(agar_get(&T(0), AP_ROUNDS, 12) == 2 && agar_store(c, again, sizeof again) == n && !memcmp(text, again, (size_t)n));
-    hold(PAR + 15); tap(CLEAR); tap(48 + 4); CHECK(!agar_get(&T(0), AP_ROUNDS, 4) && !agar_get(&T(0), AP_FILL, 4) && agar_get(&T(0), AP_ROUNDS, 12) == 2 && S->latch == LATCH_NONE); tap(UNDO); CHECK(agar_get(&T(0), AP_ROUNDS, 4) == 2); tap(CLEAR); tap(PAR + 15); CHECK(!agar_get(&T(0), AP_ROUNDS, 12) && !agar_get(&T(0), AP_FILL, 12));
+    open_par(15); tap(CLEAR); tap(48 + 4); CHECK(!agar_get(&T(0), AP_ROUNDS, 4) && !agar_get(&T(0), AP_FILL, 4) && agar_get(&T(0), AP_ROUNDS, 12) == 2 && S->latch == LATCH_NONE); tap(UNDO); CHECK(agar_get(&T(0), AP_ROUNDS, 4) == 2); tap(CLEAR); tap(PAR + 15); CHECK(!agar_get(&T(0), AP_ROUNDS, 12) && !agar_get(&T(0), AP_FILL, 12));
     // the whole row of values, and every value there is
     for (int v = 0, x, y; v < 36; v++) { char is[16], want[16] = "All"; agar_which_round(v, &x, &y); agar_format(AP_ROUNDS, v, is, sizeof is); if (v) snprintf(want, sizeof want, "%d of %d", x, y); CHECK(!strcmp(is, want) && x >= 1 && x <= y && y <= 8 && (!v || AGAR_ONE_OF(x, y) == v)); }
-    look(); CHECK(!seen[VAL].color); tap(VAL + 3); CHECK(!T(0).v[AP_ROUNDS] && strstr(S->title, "rows above")); tap(PAR + 15); tap(PAR + 15); for (int i = 0; i < 16; i++) { tap(VAL + i); CHECK(T(0).v[AP_ROUNDS] == AGAR_PARAMS[AP_ROUNDS].keys[i]); } T(0).v[AP_ROUNDS] = 0;
+    look(); CHECK(!seen[VAL].color); tap_(VAL + 3); CHECK(!T(0).v[AP_ROUNDS] && !strcmp(S->title, "Nothing here")); tap(PAR + 15); tap(PAR + 15); for (int i = 0; i < 16; i++) { tap(VAL + i); CHECK(T(0).v[AP_ROUNDS] == AGAR_PARAMS[AP_ROUNDS].keys[i]); } T(0).v[AP_ROUNDS] = 0;
     // direction, on the pages of Division and Time
-    hold(PAR + 2); tap(33); CHECK(T(0).v[AP_DIRECTION] == REVERSE); look(); CHECK(seen[33].color % 8 == 7 && !strcmp(seen[34].label, "Ping") && !strcmp(seen[34].under, "pong") && !seen[35].color); hold(PAR + 5); tap(34); CHECK(T(0).v[AP_DIRECTION] == PING_PONG); tap(CLEAR); tap(PAR + 2); CHECK(!T(0).v[AP_DIRECTION]);
+    open_par(2); tap(33); CHECK(T(0).v[AP_DIRECTION] == REVERSE); look(); CHECK(seen[33].color % 8 == 7 && !strcmp(seen[34].label, "Ping") && !strcmp(seen[34].under, "pong") && !seen[35].color); open_par(5); tap(34); CHECK(T(0).v[AP_DIRECTION] == PING_PONG); tap(CLEAR); tap(PAR + 2); CHECK(!T(0).v[AP_DIRECTION]);
     // one round backwards, with Cycles
     T(0).v[AP_CYCLES] = 4; agar_do(&c->from_screen, AGAR_DO_ROUND, 3); block(64); tap(33); CHECK(!T(0).v[AP_DIRECTION] && T(0).cycle[3][AP_DIRECTION] == REVERSE);
     for (int i = 0; i < 16; i++) { int p = 40 + i; agar_set_pool(&T(0), i, &p, 1); } c->edits++; run(); until(80); for (int i = 0; i < 80; i++) CHECK(ons(0, i / 16 == 3 ? 55 - i % 16 : 40 + i % 16, i, i + 1) == 1);
@@ -132,7 +133,7 @@ static void the_pages(void) {
 // Ties on their row of the Sustain page, on notes from Pulses and on drawn ones.
 static void ties(void) {
     enum { SUSTAIN = PAR + 9 };
-    reset(); T(0).v[AP_PULSES] = 4; hold(SUSTAIN); tap(48 + 1); tap(48 + 2); look(); CHECK(!strcmp(seen[49].label, "Tie") && seen[49].color / 8 == 14 && strstr(S->title, "tied"));
+    reset(); T(0).v[AP_PULSES] = 4; open_par(9); tap(48 + 1); tap(48 + 2); look(); CHECK(!strcmp(seen[49].label, "Tie") && seen[49].color / 8 == 14 && strstr(S->title, "tied"));
     tap(48 + 4); CHECK(agar_tied(&T(0), 4) && !agar_hit(&T(0), 4) && T(0).v[AP_PULSES] == 4); T(0).v[AP_SUSTAIN] = 50; run(); until(32); CHECK(ons(0, 60, 0, 32) == 6 && ons(0, 60, 4, 5) == 0);
     double off = 0; for (int i = 0; i < n_got && !off; i++) if (got[i].b[0] == 0x80) off = got[i].at; CHECK(fabs(off - 2.5) < .02);  // steps 1, 2 and 3, which lasts as long as its own
     agar_rolled n[AGAR_ROLLED]; host = false; until(40); int count = agar_roll_notes(c, &T(0), 0, n); CHECK(count == 3 && n[0].steps == 3 && fabs(n[0].length - 2.5) < .01 && n[1].step == 8);

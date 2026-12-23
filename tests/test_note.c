@@ -18,7 +18,9 @@ static void block(uint32_t n) { agar_render(c, n, 48000, 120, beat, host, emit, 
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH_, TEMPO, UNDO, EUCLID, BIB, PETRI, PREV, NEXT, FILL };
 enum { NOTE = TRK, BEAT, BAR, NEXTBAR, THREE, EVERY, TRACK, SAME, VEL = PAR + 8, SUS = PAR + 9, TIMING = PAR + 11, PIT = PAR + 12, VOICE = PAR + 6 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
-static void tap(int k) { key(k, 1); key(k, 0); }
+static void tap_(int k) { key(k, 1); key(k, 0); }
+static void tap(int k) { if (k / 16 == 4 && c->song.view == AV_PAGE && agar_values_above(&c->song)) tap_(80 + c->song.par); tap_(k); }  // the Values row is on the page with the steps
+static void open_par(int p) { tap(80 + p); if (c->song.view != AV_PAGE) tap(80 + p); }
 static void rest(void) { for (int i = 0; i < 80; i++) block(256); }
 static void hold(int k) { key(k, 1); rest(); key(k, 0); }
 static agar_cell seen[128]; static agar_song shot;
@@ -106,7 +108,7 @@ static void marks(void) {
     // a step with settings of its own is green, in Euclid, in the menu and in Biblion. Clear takes it away
     reset(16, 4); agar_set(&T, AP_SUSTAIN, 4, 50); agar_set(&T, AP_SUSTAIN, 5, 50); look(); CHECK(hue(4) == HUE_CHANGED && hue(0) == 9 && hue(5) == 9); tap(4); look(); CHECK(hue(4) == 9); tap(4); look(); CHECK(hue(4) == HUE_CHANGED); hold(0); look(); CHECK(hue(4) == HUE_CHANGED && hue(8) == 9); tap(EUCLID); tap(BIB); S->roll_low = 60; look(); CHECK(hue(row_of(60) + 4) == HUE_CHANGED && hue(row_of(60)) == 9); tap(CLEAR); tap(row_of(60) + 4); look(); CHECK(hue(row_of(60) + 4) == 9); tap(EUCLID); look(); CHECK(hue(4) == 9);
     // a picked step: what can't be its own is dark, and says so
-    tap(CTRL); tap(4); tap(CTRL); look(); for (int p = 0; p < 16; p++) { int a, b; agar_key_params(p, &a, &b); CHECK(!!seen[PAR + p].color == (AGAR_PARAMS[a].lock >= 0)); } int was = S->par; tap(PAR + 1); CHECK(S->par == was && strstr(S->title, "whole track")); hold(PAR + 13); CHECK(S->view == AV_STEPS); tap(VEL); tap(VAL + 15); CHECK(vel(4) == 127 && vel(0) == 95); tap(4); tap(PAR + 1); CHECK(S->par == 1); tap(PAR + 1); tap(CTRL); tap(4); tap(CTRL); look(); CHECK(!seen[VAL].color); int p = T.v[AP_PULSES]; tap(VAL + 9); CHECK(T.v[AP_PULSES] == p);
+    tap(CTRL); tap(4); tap(CTRL); look(); for (int p = 0; p < 16; p++) { int a, b; agar_key_params(p, &a, &b); CHECK(!!seen[PAR + p].color == (AGAR_PARAMS[a].lock >= 0)); } int was = S->par; tap(PAR + 1); CHECK(S->par == was && strstr(S->title, "whole track")); open_par(13); CHECK(S->view == AV_STEPS); tap(VEL); tap(VAL + 15); CHECK(vel(4) == 127 && vel(0) == 95); tap(4); tap(PAR + 1); CHECK(S->par == 1); tap(PAR + 1); tap(CTRL); tap(4); tap(CTRL); look(); CHECK(!seen[VAL].color); int p = T.v[AP_PULSES]; tap(VAL + 9); CHECK(T.v[AP_PULSES] == p);
     // Prev and Next: dark at the ends, and white if the music is on a page that way
     reset(64, 64); look(); CHECK(!seen[PREV].color && seen[NEXT].color && !seen[UNDO].color && !strcmp(seen[NEXT].under, "1/4")); tap(NEXT); look(); CHECK(seen[PREV].color && seen[NEXT].color && !strcmp(seen[NEXT].under, "2/4")); tap(NEXT); tap(NEXT); look(); CHECK(seen[PREV].color && !seen[NEXT].color);
     host = true; tap(PREV); tap(PREV); int left = 0, right = 0, none = 0; for (int i = 0; i < 1400; i++) { block(256); if (i % 20) continue; look(); int at = atomic_load(&c->at_step[0]) / 16; CHECK((hue(PREV) == 0 && seen[PREV].color) == (at < 1) && (hue(NEXT) == 0 && seen[NEXT].color) == (at > 1)); left += at < 1; right += at > 1; none += at == 1; } CHECK(left && right && none);
@@ -116,7 +118,7 @@ static void doors(void) {
     // held and changed: letting go closes it. Held only: it stays, and its mode's key closes it
     reset(16, 4); tap(VEL); tap(EUCLID); if (S->view != AV_STEPS) tap(EUCLID); key(4, 1); rest(); CHECK(S->view == AV_NOTE); tap(VEL); key(4, 0); CHECK(S->view == AV_NOTE); tap(EUCLID); key(4, 1); rest(); tap(VEL); tap(VAL + 15); CHECK(S->view == AV_NOTE); key(4, 0); CHECK(S->view == AV_STEPS && vel(4) == 127 && S->undos);
     // quick: a value without waiting. A parameter of the whole track is still that
-    key(8, 1); tap(VAL + 1); key(8, 0); CHECK(S->view == AV_STEPS && vel(8) == 15 && agar_hit(&T, 8)); key(8, 1); tap(PAR + 1); key(8, 0); CHECK(S->view == AV_MIX && S->par == 1); tap(EUCLID);
+    key(8, 1); tap(VAL + 1); key(8, 0); CHECK(S->view == AV_STEPS && vel(8) == 15 && agar_hit(&T, 8)); key(8, 1); tap(PAR + 1); key(8, 0); CHECK(S->view == AV_PAGE && S->par == 1); tap(EUCLID);
     // two steps at once are picked together, as before
     key(1, 1); key(2, 1); rest(); CHECK(S->view == AV_STEPS && S->step == 1 && S->more_steps == 4); key(1, 0); key(2, 0); tap(2); 
     // an empty step gets a hit first; a tied one belongs to the note before it

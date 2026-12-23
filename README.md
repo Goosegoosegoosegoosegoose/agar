@@ -59,8 +59,8 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | Row | What it does |
 | --- | --- |
 | 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step for the note menu, see below. Hold several at once, or tap them with **Ctrl**, to change them together with rows 5 and 6 |
-| 5 | 16 values for the chosen parameter. It is dark on a parameter's own page, because row 1 has them there |
-| 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
+| 5 | 16 values for the chosen parameter. It is dark on pages that have no use for it |
+| 6 | The parameters. **Tap** one to open its page, tap it again to go back to the steps. **Hold** one that is an amount, like Velocity, to see it on all 7 tracks: a column for each track, and its second function on the right |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
 | 8 | Play, Help, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Biblion, Petri, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, Fill in Euclid |
 
@@ -122,10 +122,12 @@ Hold a note for a third of a second, in Euclid or Biblion, on the grid or in the
 
 ### The window
 
-It has the grid's rows, columns and colors, so your hands learn one thing. The keys at the bottom are the grid's own.
+It shows the page that is open on the grid and nothing else: the same rows, columns and colors. A key that is dark on the grid leaves its place empty here. Every group of keys has its name above it, and you can tap them here too.
 
-- **Euclid:** the 16 steps on top, with their notes. Tap a step to switch it on or off. **Hold** it for the note menu. From there, Biblion opens at that step. Below are four parameters with a picture and knobs; the row of parameters changes which four. Drag a knob up or to the right. Hold a parameter for its whole page, exactly as on the grid. **Patterns** at the top opens the patterns.
-- **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length. Drag the note itself to move it; start up or down if it is one step long. **Hold** it for the note menu. Euclid's knobs stay below: turn Pulses and your own notes stay. Velocity, Rec and MPE are at the top.
+The room that is left has one panel about the open page: a picture, what it is set to right now, and what it does. The Scale page has the circle of fifths there, the notes of the scale with their distance from the root, and the chord on each note. Notes the track plays have a white edge.
+
+- **Euclid:** the steps on top, with their notes. Below them the values of the chosen parameter, and its panel with one or two knobs for the values in between. Drag a knob up or to the right. Tap the panel to open the parameter's page. **Patterns** at the top opens the patterns.
+- **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length. Drag the note itself to move it; start up or down if it is one step long. **Hold** it for the note menu. Below the roll is the note you picked, with buttons to move it, make it longer or take it away. Velocity, Rec and MPE are at the top.
 - **Petri:** knobs for Scale and Root below the keys. Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and Learn. **Show me on the keys** lights one up on the grid too.
 
 ### Recording an instrument
@@ -137,7 +139,7 @@ It has the grid's rows, columns and colors, so your hands learn one thing. The k
 
 Notes outside the track's scale go to the nearest note that is in it, and you hear that too. Choose the scale Chrom to keep every note. Notes are kept to the step: for finer timing use a smaller Division. A track has 64 steps at most, 4 bars of 16ths.
 
-**Which instrument goes where:** hold the Channel parameter for its page. Row 1 is the channel the track plays on. Row 3 is the channel it records from. "Any in" takes everything while the track is shown. With a channel chosen, the track records that channel all the time, so two people can record two tracks at once.
+**Which instrument goes where:** tap Channel for its page. Row 1 is the channel the track plays on. Row 3 is the channel it records from. "Any in" takes everything while the track is shown. With a channel chosen, the track records that channel all the time, so two people can record two tracks at once.
 
 **MPE:** turn on **MPE** in the Biblion window or on the Channel page (row 4, key 3). Then every note keeps its own bend, pressure and slide, and plays them back. The track then plays through its own output, **Agar MPE**: connect that to a synth in MPE mode, with the same bend range as your controller (usually 48). All MPE tracks share this one output and its 15 channels, so use one MPE synth.
 
@@ -157,7 +159,7 @@ Nothing has to be saved: whatever you do in a pattern stays in it. A pattern tha
 
 ### Cycles: rounds that differ
 
-Hold **Cycles** for its page. Row 1 is how many rounds the track has. Row 2 shows them; the white one plays. Tap a round, then change anything on any page: pulses, notes up or down, velocity. It counts for that round only, and the Cycles key blinks to remind you. Tap the round again, or **All** (row 4, key 1), to change every round again. Clear and a round makes it like the others. What you draw belongs to every round, and so do Steps, Division, Length and Channel.
+Tap **Cycles** for its page. Row 1 is how many rounds the track has. Row 2 shows them; the white one plays. Tap a round, then change anything on any page: pulses, notes up or down, velocity. It counts for that round only, and the Cycles key blinks to remind you. Tap the round again, or **All** (row 4, key 1), to change every round again. Clear and a round makes it like the others. What you draw belongs to every round, and so do Steps, Division, Length and Channel.
 
 ### When a step plays: rounds and Fill
 
@@ -171,7 +173,7 @@ A step that is silent this time is dark, on the grid and in the window. Every st
 
 ### Ties
 
-Hold **Sustain** for its page. Row 4 has a key for each step: tap one to tie it. A tied step doesn't play. It holds the note before it, so two ties make a note three steps long. In the last step the note lasts as long as Sustain says. Ties work on hits from Pulses and on notes you drew, over the end of the track and in every direction. They turn along with Rotate.
+Tap **Sustain** for its page. Row 4 has a key for each step: tap one to tie it. A tied step doesn't play. It holds the note before it, so two ties make a note three steps long. In the last step the note lasts as long as Sustain says. Ties work on hits from Pulses and on notes you drew, over the end of the track and in every direction. They turn along with Rotate.
 
 Tied steps are pink, like the long notes in Biblion. Tap one on the steps and it plays again. With **When**, a tie can hold in some rounds only: in the others the step is silent.
 
@@ -181,11 +183,17 @@ Row 3 of the **Division** page: **Forward**, **Reverse** from the last step to t
 
 ### Random
 
-Hold **Random** for its page. Row 1 moves the notes along the scale, row 2 changes the velocity, row 3 the length. Every step gets its own amount and keeps it, so it is a part of the pattern: the roll shows it, and Freeze turns it into notes. **Drift** (row 4) says how often a step gets a new one. **New** (row 4, key 16) throws all of them again.
+Tap **Random** for its page. Row 1 moves the notes along the scale, row 2 changes the velocity, row 3 the length. Every step gets its own amount and keeps it, so it is a part of the pattern: the roll shows it, and Freeze turns it into notes. **Drift** (row 4) says how often a step gets a new one. **New** (row 4, key 16) throws all of them again.
 
 ### Learn
 
-**Learn**, in Petri mode, has 50 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
+**Learn**, in Petri mode, has 57 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
+
+**The rhythm paper** has a topic of its own there, row 6 of the list on the grid. Euclid's Pulses come from it: Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms", Bridges 2005, https://archive.bridgesmathart.org/2005/bridges2005-47.pdf
+
+- **The full paper** opens on its first page, in the window. The first time it comes from the archive above, so the iPad has to be online. After that the iPad keeps its own copy. The paper isn't part of Petri and isn't in this repository.
+- **Seven short pages** tell it in Petri's own words, with its rhythms to see and play, and the Steps, Pulses and Rotate that make them.
+- **The Pulses page** names a rhythm when it is a known one, or says which Rotate turns it into one.
 
 Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else. A tapped Clear switches itself off after one reset.
 

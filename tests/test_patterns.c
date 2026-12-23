@@ -24,6 +24,7 @@ static void until(double end) { while (now_ < (uint64_t)(end * SIXTEENTH)) { uin
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH, TEMPO, UNDO, EUCLID, BIB, PETRI };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); key(k, 0); }
+static void open_par(int p) { tap(80 + p); if (c->song.view != AV_PAGE) tap(80 + p); }
 static void hold(int k) { key(k, 1); for (int i = 0; i < 80; i++) block(256); key(k, 0); }
 static void reset(void) { agar_free(c); agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; for (int i = 0; i < AGAR_TRACKS; i++) { T(i).v[AP_PULSES] = 0; T(i).v[AP_SCALE] = 0; T(i).v[AP_STYLE] = 0; T(i).v[AP_SUSTAIN] = 50; T(i).note_count = 1; T(i).notes[0] = (uint8_t)(60 + i); } }
 static void run(void) { host = false; for (int i = 0; i < 100; i++) block(256); host = true; now_ = 0; beat = 0; n_got = 0; }
@@ -92,8 +93,8 @@ static void saving(void) {
 }
 
 static void rounds(void) {
-    reset(); T(0).v[AP_PULSES] = 16; hold(PAR + 3); CHECK(S->view == AV_PAGE && S->par == 3); tap(3); CHECK(T(0).v[AP_CYCLES] == 4); tap(16 + 1); CHECK(S->cycle == 1);
-    hold(PAR + 1); tap(3); CHECK(T(0).v[AP_PULSES] == 16 && T(0).cycle_has[1] == 1ull << AP_PULSES && T(0).cycle[1][AP_PULSES] == 4);  // only round 2
+    reset(); T(0).v[AP_PULSES] = 16; open_par(3); CHECK(S->view == AV_PAGE && S->par == 3); tap(3); CHECK(T(0).v[AP_CYCLES] == 4); tap(16 + 1); CHECK(S->cycle == 1);
+    open_par(1); tap(3); CHECK(T(0).v[AP_PULSES] == 16 && T(0).cycle_has[1] == 1ull << AP_PULSES && T(0).cycle[1][AP_PULSES] == 4);  // only round 2
     static agar_song shown; agar_look(c, &shown); CHECK(shown.p.t[0].v[AP_PULSES] == 4); CHECK(strstr(S->detail, "round 2 only"));
     tap(UNDO); CHECK(!T(0).cycle_has[1] && T(0).v[AP_PULSES] == 16); tap(3);
     run(); until(130); for (int r = 0; r < 8; r++) CHECK(ons(0, -1, r * 16, r * 16 + 16) == (r % 4 == 1 ? 4 : 16)); CHECK(S->cycle == 1);
@@ -102,7 +103,7 @@ static void rounds(void) {
     host = false; block(64); T(0).v[AP_LENGTH] = 10; c->edits++; run(); until(40); for (int r = 0; r < 9; r++) CHECK(ons(0, -1, r * 4, r * 4 + 4) == (r % 4 == 1 ? 1 : 4));
     // a knob; Clear takes the value away again; letting go; fewer rounds
     host = false; block(64); agar_turn(&c->from_screen, AP_VELOCITY, AGAR_KNOB_TURN, 40); block(64); CHECK(T(0).cycle[1][AP_VELOCITY] == 40 && T(0).v[AP_VELOCITY] == 95); tap(CLEAR); tap(PAR + 8); CHECK(!(T(0).cycle_has[1] >> AP_VELOCITY & 1) && T(0).v[AP_VELOCITY] == 95);
-    hold(PAR + 3); tap(CLEAR); tap(17); CHECK(!T(0).cycle_has[1]); tap(48); CHECK(S->cycle < 0); tap(17); tap(0); CHECK(S->cycle < 0 && T(0).v[AP_CYCLES] == 1);
+    open_par(3); tap(CLEAR); tap(17); CHECK(!T(0).cycle_has[1]); tap(48); CHECK(S->cycle < 0); tap(17); tap(0); CHECK(S->cycle < 0 && T(0).v[AP_CYCLES] == 1);
     // Rotate in one round: what is drawn there lands on the step that is seen
     reset(); T(0).v[AP_PULSES] = 4; T(0).v[AP_CYCLES] = 2; agar_do(&c->from_screen, AGAR_DO_ROUND, 1); block(64); agar_turn(&c->from_screen, AP_ROTATE, AGAR_KNOB_TURN, 1); agar_do(&c->from_screen, AGAR_DO_HIT, 7); block(64);
     agar_look(c, &shown); CHECK(agar_hit(&shown.p.t[0], 7) && agar_hit(&shown.p.t[0], 1) && !agar_hit(&shown.p.t[0], 0) && agar_hit(&T(0), 6) && agar_hit(&T(0), 0)); agar_roll(&c->from_screen, AGAR_ROLL_TAP, 0, 7, 61, 0); block(64); agar_look(c, &shown); CHECK(agar_own(&shown.p.t[0], 7) && agar_own(&T(0), 6));
@@ -112,7 +113,7 @@ static void rounds(void) {
 }
 
 static void randomly(void) {
-    reset(); T(0).v[AP_PULSES] = 16; T(0).v[AP_SCALE] = 1; hold(PAR + 10); CHECK(S->par == 10 && S->view == AV_PAGE); tap(8); tap(16 + 10); tap(32 + 6); CHECK(T(0).v[AP_RANDOM] == 8 && T(0).v[AP_RANDOM_VELOCITY] == 10 && T(0).v[AP_RANDOM_SUSTAIN] == 6);
+    reset(); T(0).v[AP_PULSES] = 16; T(0).v[AP_SCALE] = 1; open_par(10); CHECK(S->par == 10 && S->view == AV_PAGE); tap(8); tap(16 + 10); tap(32 + 6); CHECK(T(0).v[AP_RANDOM] == 8 && T(0).v[AP_RANDOM_VELOCITY] == 10 && T(0).v[AP_RANDOM_SUSTAIN] == 6);
     run(); until(64.5); int n[4][16], v[4][16]; for (int r = 0; r < 4; r++) for (int i = 0; i < 16; i++) for (int k = 0; k < n_got; k++) if (got[k].b[0] >> 4 == 9 && fabs(got[k].at - r * 16 - i) < .001) { n[r][i] = got[k].b[1]; v[r][i] = got[k].b[2]; }
     int kinds = 0; for (int i = 0; i < 16; i++) { for (int r = 1; r < 4; r++) CHECK(n[r][i] == n[0][i] && v[r][i] == v[0][i]); kinds += n[0][i] != n[0][0]; CHECK(0xAB5 >> (n[0][i] + 3) % 12 & 1); CHECK(abs(n[0][i] - 60) <= 12); } CHECK(kinds > 5);  // A major
     agar_rolled list[AGAR_ROLLED]; int m = agar_roll_notes(c, &T(0), 0, list); CHECK(m == 16); for (int i = 0; i < 16; i++) CHECK(list[i].pitch == n[0][i]);  // it is what is shown

@@ -45,6 +45,7 @@ targets:
       - sdk: CoreAudioKit.framework
       - sdk: CoreMIDI.framework
       - sdk: UIKit.framework
+      - sdk: PDFKit.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: lab.science.agar.plugin
@@ -71,6 +72,7 @@ targets:
       - sdk: AVFoundation.framework
       - sdk: CoreAudioKit.framework
       - sdk: CoreMIDI.framework
+      - sdk: PDFKit.framework
     settings:
       base: { PRODUCT_BUNDLE_IDENTIFIER: lab.science.agar.tests, GENERATE_INFOPLIST_FILE: YES }
 schemes:

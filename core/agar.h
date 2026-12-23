@@ -474,7 +474,7 @@ bool agar_restore(agar_core *c, const char *text, int length);
 typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
 void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 int agar_view_rows(const agar_song *s);              // how many rows the open view takes, from the top
-bool agar_values_above(const agar_song *s);           // the Values row is dark: the open page has them on row 1
+bool agar_values_above(const agar_song *s);           // the Values row is dark: the open page has no use for it
 int agar_knob_param(const agar_song *s, int which);  // -1 if this parameter has no second function
 void agar_knob_range(const agar_song *s, int which, int *lo, int *hi, int *value);
 
@@ -492,6 +492,9 @@ typedef struct { uint8_t row, rows, from, to; char name[64], text[260]; bool com
 void agar_help_where(const agar_help_item *q, char out[32]);  // "Row 3, keys 1 to 3"
 int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40]);  // the blocks of keys on rows 1-7. Returns how many
 const char *agar_help_control(const char *label, int view);
+const char *agar_param_about(int par);  // one of row 6, in a sentence or two
+void agar_about(const agar_song *s, char title[96], char text[260]);  // what the open page is set to, and what it does. about.c
+bool agar_rhythm(const agar_track *t, char *out, size_t size);  // the name of a known rhythm. False if it isn't one
 void agar_help_key(const agar_song *s, const agar_cell cells[AGAR_KEYS], int key, agar_help_item *out);
 
 // ---------------------------------------------------------------- between the files

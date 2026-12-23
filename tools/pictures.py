@@ -64,7 +64,7 @@ BELOW = ["Values", "Parameters", "Tracks, mutes", "Controls"]
 def page(par, *rows, before=()):
     a = Agar()
     for k in before: a.tap(k)
-    return a.hold(PAR + par).picture([*rows, *[""] * (4 - len(rows)), *BELOW])
+    return a.tap(PAR + par).picture([*rows, *[""] * (4 - len(rows)), *BELOW])
 
 def scale_page(layout, *extra):
     a = Agar(play=0).tap(TRK, CTL + 12)
@@ -87,25 +87,25 @@ PICTURES = {
     "voicing": lambda: page(VOICING, "Voicing", "Chords", "Single notes"),
     "range": lambda: page(RANGE, "Range", "Phrase, length", "Above", "Below"),
     "velocity": lambda: page(VELOCITY, "Loud", "Medium", "Soft", "Probability"),
-    "sustain": lambda: Agar().hold(PAR + SUSTAIN).tap(49, 50, 56).picture(["Long", "Medium", "Short", "Ties", *BELOW]),
+    "sustain": lambda: Agar().tap(PAR + SUSTAIN).tap(49, 50, 56).picture(["Long", "Medium", "Short", "Ties", *BELOW]),
     "random": lambda: page(RANDOM, "Notes", "Velocity", "Length", "Drift, New"),
-    "cycles": lambda: Agar().hold(PAR + CYCLES).tap(3, 17, PAR + PULSES, VAL + 3).hold(PAR + CYCLES).tap(17).picture(["How many", "The rounds", "", "All", *BELOW]),
-    "patterns": lambda: Agar().tap(CTL + 2, 1, 48).tap(TRK, PAR + PULSES, VAL + 5).tap(CTL + 2, 0, 50, 6).picture(["Patterns", "Banks", "", "It comes in", *BELOW]),
+    "cycles": lambda: Agar().tap(PAR + CYCLES, 3, 17, PAR + PULSES, 3, PAR + CYCLES, 17).picture(["How many", "The rounds", "", "All", *BELOW]),
+    "patterns": lambda: Agar().tap(CTL + 2, 1, 48).tap(TRK, PAR + PULSES, 5).tap(CTL + 2, 0, 50, 6).picture(["Patterns", "Banks", "", "It comes in", *BELOW]),
     "tempo": lambda: Agar().tap(CTL + 8).picture(["The beat", "Count-in", "Click", "", *BELOW]),
     "timing": lambda: page(TIMING, "Timing", "Delay", "", "Which steps"),
     "pitch": lambda: page(PITCH, "Higher octave,\nblack keys", "white keys", "Lower octave,\nblack keys", "white keys"),
     "scale": lambda: page(SCALE, "Scale", "Root", "More scales", "Your own"),
     "channel": lambda: page(CHANNEL, "MIDI channel", "Extra channels", "Records from", "Any, MPE"),
-    "when": lambda: Agar().hold(PAR + 15).tap(51, 58, 3).picture(["Rounds", "Which one", "Fill", "Steps", *BELOW]),
+    "when": lambda: Agar().tap(PAR + 15).tap(51, 58, 3).picture(["Rounds", "Which one", "Fill", "Steps", *BELOW]),
     "length": lambda: Agar().tap(CTL + 7).picture(["Length", "", "", "", *BELOW]),
-    "compare": lambda: Agar().tap(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
+    "compare": lambda: Agar().hold(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
     "tracks": lambda: Agar().tap(CTL + 10).picture([*[f"Track {i}" for i in range(1, 8)], "Controls"]),
     "picked": lambda: Agar().tap(CTL + 6, 3, 9, 13, CTL + 6, PAR + SUSTAIN).picture(["Steps", "", "", "", *BELOW]),
     "note": lambda: Agar(play=0).hold(4).tap(PAR + VELOCITY, TRK + 2, VAL + 9).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "note_pitch": lambda: Agar(play=0).hold(4).tap(PAR + PITCH, VAL + 3).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "note_same": lambda: Agar(play=0).tap(PAR, PAR, VAL + 15, PAR + PULSES, PAR + PULSES, VAL + 3).hold(4).tap(PAR + VELOCITY, TRK + 5, VAL + 11).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "biblion": biblion,
-    "learn": lambda: scale_page(0, CTL + 12).picture(["Theory", "", "", "", "Games", "", "Tracks, mutes", "Controls"]),
+    "learn": lambda: scale_page(0, CTL + 12).picture(["Theory", "", "", "", "Games", "The rhythm\npaper", "Tracks, mutes", "Controls"]),
     "keys_five": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_position": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_scale": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),

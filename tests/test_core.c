@@ -39,7 +39,9 @@ static int ons(int channel, uint64_t *at, int *note, int *vel) {
 }
 #define T(i) (c->song.p.t[i])
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
-static void tap(int k) { key(k, 1); block(480); key(k, 0); }
+static void tap_(int k) { key(k, 1); block(480); key(k, 0); }
+static void tap(int k) { if (k / 16 == 4 && c->song.view == AV_PAGE && agar_values_above(&c->song)) tap_(80 + c->song.par); tap_(k); }  // the Values row is on the page with the steps
+static void open_par(int p) { tap(80 + p); if (c->song.view != AV_PAGE) tap(80 + p); }
 static void pick(int k) { key(112 + 6, 1); tap(k); key(112 + 6, 0); }  // Ctrl and a step
 static void hold(int k) { key(k, 1); seconds(.4); key(k, 0); }
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112 };
@@ -138,7 +140,7 @@ static void repeats(void) {
         for (int i = 2; i < 5; i++) CHECK(p > 0 ? at[i] - at[i - 1] > at[i - 1] - at[i - 2] : at[i] - at[i - 1] < at[i - 1] - at[i - 2]); }
     // endless: with Choke it fills every gap to the next pulse, with Tail it goes on until the track stops or Clear is pressed
     reset(); solo(16, 4); T(0).v[AP_REPEATS] = AGAR_ENDLESS; host = true; seconds(4); n = ons(0, at, NULL, NULL); CHECK(n == 64);
-    reset(); solo(64, 1); T(0).v[AP_REPEATS] = AGAR_ENDLESS; T(0).v[AP_TIME] = 4; T(0).v[AP_TAIL] = 1; host = true; seconds(7.9); n = ons(0, at, NULL, NULL); CHECK(n == 64); T(0).v[AP_PULSES] = 0; hold(PAR + 4); n_got = 0; seconds(1); CHECK(ons(0, 0, 0, 0) >= 7);
+    reset(); solo(64, 1); T(0).v[AP_REPEATS] = AGAR_ENDLESS; T(0).v[AP_TIME] = 4; T(0).v[AP_TAIL] = 1; host = true; seconds(7.9); n = ons(0, at, NULL, NULL); CHECK(n == 64); T(0).v[AP_PULSES] = 0; open_par(4); n_got = 0; seconds(1); CHECK(ons(0, 0, 0, 0) >= 7);
     tap(CTL + 5); n_got = 0; seconds(1); CHECK(!ons(0, 0, 0, 0) && strstr(c->song.detail, "have stopped")); tap(CTL + 5);
     reset(); solo(16, 16); T(0).v[AP_REPEATS] = AGAR_ENDLESS; T(0).v[AP_TAIL] = 1; host = true; seconds(20); int alive = 0; for (int i = 0; i < AGAR_ECHOES; i++) alive += c->echoes[i].active; CHECK(alive <= 9); host = false; block(64); CHECK(!unbalanced());
     // turned down while repeats run: they stop
@@ -212,9 +214,9 @@ static void styles(void) {
 static void keys(void) {
     // tap and hold
     reset(); solo(16, 4);
-    tap(PAR + 8); CHECK(c->song.view == AV_MIX && c->song.par == 8); tap(PAR + 8); CHECK(c->song.view == AV_STEPS);
-    hold(PAR + 12); CHECK(c->song.view == AV_PAGE && c->song.par == 12); tap(PAR + 12); CHECK(c->song.view == AV_STEPS);
-    tap(PAR + 3); CHECK(c->song.par == 3 && c->song.view == AV_MIX); tap(PAR + 3);
+    tap(PAR + 8); CHECK(c->song.view == AV_PAGE && c->song.par == 8); tap(PAR + 8); CHECK(c->song.view == AV_STEPS); hold(PAR + 8); CHECK(c->song.view == AV_MIX && c->song.par == 8); tap(PAR + 8); CHECK(c->song.view == AV_STEPS); hold(PAR + 13); CHECK(c->song.view == AV_PAGE && c->song.par == 13); tap(PAR + 13);
+    open_par(12); CHECK(c->song.view == AV_PAGE && c->song.par == 12); tap(PAR + 12); CHECK(c->song.view == AV_STEPS);
+    tap(PAR + 3); CHECK(c->song.par == 3 && c->song.view == AV_PAGE); tap(PAR + 3);
     // steps by hand: sticky when placed, back again when taken out
     tap(1); CHECK(agar_hit(&T(0), 1)); tap(0); CHECK(!agar_hit(&T(0), 0));
     tap(PAR + 1); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 3); tap(VAL + 4); CHECK(T(0).v[AP_PULSES] == 5 && agar_hit(&T(0), 1) && agar_hit(&T(0), 0)); tap(1); CHECK(!T(0).hand[1]);
@@ -236,12 +238,11 @@ static void keys(void) {
     // second functions: switched on, or held
     tap(PAR + 8); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_PROBABILITY] == -7); tap(CTL + 6); tap(VAL + 0); CHECK(T(0).v[AP_VELOCITY] == 7);
     key(CTL + 6, 1); tap(VAL + 15); key(CTL + 6, 0); CHECK(T(0).v[AP_PROBABILITY] == 8 && c->song.latch == LATCH_NONE);
-    // compare tracks: every key gives its own level. For names instead of amounts: the upper half goes one further, the lower half one back
+    // compare tracks: every key gives its own level. Names instead of amounts have no columns
     static const int8_t BOTH[16][2] = {{AP_STEPS, -1}, {AP_PULSES, AP_ROTATE}, {AP_DIVISION, AP_DIRECTION}, {AP_CYCLES, -1}, {AP_REPEATS, AP_RAMP}, {AP_TIME, AP_PACE}, {AP_VOICING, AP_STYLE}, {AP_RANGE, AP_PHRASE}, {AP_VELOCITY, AP_PROBABILITY}, {AP_SUSTAIN, -1}, {AP_RANDOM, AP_RANDOM_VELOCITY}, {AP_TIMING, AP_DELAY}, {AP_PITCH, -1}, {AP_SCALE, AP_ROOT}, {AP_CHANNEL, -1}, {AP_ROUNDS, AP_FILL}};
-    reset(); for (int p = 0; p < 16; p++) { tap(PAR + p); if (c->song.view != AV_MIX) tap(PAR + p);
+    reset(); for (int p = 0; p < 16; p++) { hold(PAR + p); if (AGAR_PARAMS[BOTH[p][0]].kind == AGAR_CHOICE || p == 14) { CHECK(c->song.view == AV_PAGE); tap(PAR + p); continue; } CHECK(c->song.view == AV_MIX);
         for (int half = 0; half < 2; half++) for (int r = 0; r < 4; r++) { int par = BOTH[p][half], k = r * 16 + half * 8 + 5; agar_song s; agar_cell v[128]; int was = par < 0 ? 0 : T(5).v[par]; tap(k); agar_read(c, &s); agar_view(c, &s, v);
-            if (par < 0) { CHECK(!v[k].color); continue; }
-            if (AGAR_PARAMS[par].kind == AGAR_CHOICE || par == AP_CHANNEL) { int want = was + (r < 2 ? 1 : -1); if (want > AGAR_PARAMS[par].hi || want < AGAR_PARAMS[par].lo) want = was; CHECK(T(5).v[par] == want); }
+            if (par < 0 || AGAR_PARAMS[par].kind == AGAR_CHOICE) { CHECK(!v[k].color && (par < 0 || T(5).v[par] == was)); continue; }
             else if (p > 1) for (int q = 0; q < 4; q++) CHECK((v[q * 16 + half * 8 + 5].color % 8 > 1) == (q >= r)); } }
     CHECK(T(5).v[AP_VELOCITY] != 95 && T(0).v[AP_VELOCITY] == 95);
     // mutes land together
@@ -250,14 +251,14 @@ static void keys(void) {
     // or one at a time, with their own keys
     tap(TRK + 8 + 4); CHECK(T(4).mute && c->song.cur == 0); tap(TRK + 8 + 4); CHECK(!T(4).mute); tap(CTL + 4); tap(TRK + 8 + 4); CHECK(!T(4).mute && c->song.staged == 16); tap(CTL + 4); CHECK(T(4).mute); tap(TRK + 7); tap(TRK + 15); CHECK(c->song.cur == 0);
     // Temp: tapped, held, undone, and mutes that wait for it
-    reset(); agar_pattern was = c->song.p; tap(CTL + 3); CHECK(c->song.temp); tap(PAR + 8); tap(VAL + 0); hold(PAR + 1); tap(3); CHECK(memcmp(&was, &c->song.p, sizeof was)); tap(CTL + 3); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
+    reset(); agar_pattern was = c->song.p; tap(CTL + 3); CHECK(c->song.temp); tap(PAR + 8); tap(VAL + 0); open_par(1); tap(3); CHECK(memcmp(&was, &c->song.p, sizeof was)); tap(CTL + 3); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
     tap(PAR + 1); tap(PAR + 1); key(CTL + 3, 1); tap(VAL + 9); CHECK(memcmp(&was, &c->song.p, sizeof was)); key(CTL + 3, 0); CHECK(!c->song.temp && !memcmp(&was, &c->song.p, sizeof was));
     tap(CTL + 3); tap(CTL + 4); tap(TRK + 3); tap(CTL + 4); CHECK(!T(3).mute && c->song.staged); tap(CTL + 3); CHECK(T(3).mute && !c->song.staged);
     // Clear
-    reset(); hold(PAR + 12); CHECK(c->song.octave == 3); tap(48 + 1); CHECK(T(0).note_count == 4); tap(CTL + 5); tap(PAR + 12); CHECK(T(0).note_count == 1 && c->song.latch == LATCH_NONE);
+    reset(); open_par(12); CHECK(c->song.octave == 3); tap(48 + 1); CHECK(T(0).note_count == 4); tap(CTL + 5); tap(PAR + 12); CHECK(T(0).note_count == 1 && c->song.latch == LATCH_NONE);
     key(CTL + 5, 1); tap(PAR + 9); tap(TRK + 0); key(CTL + 5, 0); CHECK(T(0).v[AP_PULSES] == 0 && c->song.latch == LATCH_NONE); tap(CTL + 9); CHECK(T(0).v[AP_PULSES] == 7);
     // Pitch: chords on the ring, harmony forward and back, keys in and out
-    reset(); hold(PAR + 12); int p[8]; tap(7);
+    reset(); open_par(12); int p[8]; tap(7);
     tap(16 + 12); CHECK(agar_pool(&T(0), -1, p) == 3 && p[0] == 57 && p[1] == 60 && p[2] == 64); CHECK(!strcmp(c->song.title, "A minor: A3 C4 E4"));
     tap(9 + 1); CHECK(!strcmp(c->song.title, "C major: C4 E4 G4")); tap(48 + 12); CHECK(strstr(c->song.title, "B diminished"));
     tap(9 + 1); tap(15); agar_pool(&T(0), -1, p); CHECK(p[0] == 62 && p[1] == 64); tap(15); tap(15); agar_pool(&T(0), -1, p); CHECK(p[0] == 62 && p[1] == 65 && p[2] == 69); tap(47); tap(47); tap(47); agar_pool(&T(0), -1, p); CHECK(p[0] == 60 && p[1] == 64 && p[2] == 67); c->song.octave = 4;
@@ -266,7 +267,7 @@ static void keys(void) {
     // heard once while stopped
     seconds(1); n_got = 0; tap(50); seconds(1); int one = ons(0, 0, 0, 0); CHECK(one == 0 && !unbalanced()); tap(50); seconds(1); CHECK(ons(0, 0, 0, 0) == 1 && !unbalanced());
     // user scale
-    reset(); hold(PAR + 13); tap(48 + 1); CHECK(T(0).v[AP_SCALE] == 7 && agar_scale(&T(0)) >> 1 & 1); for (int i = 0; i < 12; i++) { while (agar_scale(&T(0)) >> i & 1 && agar_scale(&T(0)) != 1 << i) tap(48 + i); }
+    reset(); open_par(13); tap(48 + 1); CHECK(T(0).v[AP_SCALE] == 7 && agar_scale(&T(0)) >> 1 & 1); for (int i = 0; i < 12; i++) { while (agar_scale(&T(0)) >> i & 1 && agar_scale(&T(0)) != 1 << i) tap(48 + i); }
     CHECK(__builtin_popcount(agar_scale(&T(0))) == 1); host = true; seconds(2); host = false; block(64); CHECK(!unbalanced());
     // knobs: one undo for a whole turn
     reset(); tap(PAR + 8); int u = c->song.undos; agar_knob(&c->from_screen, 0, AGAR_KNOB_START, 0); for (int i = 1; i < 100; i++) { agar_knob(&c->from_screen, 0, AGAR_KNOB_TURN, i); block(64); } agar_knob(&c->from_screen, 0, AGAR_KNOB_END, 0); agar_knob(&c->from_screen, 1, AGAR_KNOB_TURN, -3); block(64);
@@ -275,7 +276,7 @@ static void keys(void) {
     uint8_t other[3] = {0x90, 60, 100}, cmd[3] = {0xAE, 3, 65};
     for (int old = 0; old < 2; old++) {  // both versions of the grid script; notes on channel 16 are only keys for the old one
         reset(); atomic_store(&c->old_script, old); uint8_t on[3] = {old ? 0x9F : 0xAD, PAR + 8, 127}, off[3] = {old ? 0x8F : 0xAD, PAR + 8, 0}, note[3] = {0x9F, PAR + 8, 127};
-        CHECK(agar_host_midi(c, on, 3) && agar_host_midi(c, off, 3) && agar_host_midi(c, cmd, 3) && !agar_host_midi(c, other, 3) && !agar_host_midi(c, on, 1)); block(64); CHECK(c->song.view == AV_MIX && !atomic_load(&c->down[PAR + 8]));
+        CHECK(agar_host_midi(c, on, 3) && agar_host_midi(c, off, 3) && agar_host_midi(c, cmd, 3) && !agar_host_midi(c, other, 3) && !agar_host_midi(c, on, 1)); block(64); CHECK(c->song.view == AV_PAGE && !atomic_load(&c->down[PAR + 8]));
         CHECK(agar_host_midi(c, note, 3) == old);
     }
 }
@@ -401,9 +402,9 @@ static void together(void) {
     tap(PAR + 2); tap(VAL + 3); for (int i = 0; i < 7; i++) CHECK(T(i).v[AP_DIVISION] == (i % 2 || i > 4 ? 4 : 3)); CHECK(!strcmp(c->song.detail, "Tracks 1 3 5")); int u = c->song.undos; tap(CTL + 9); CHECK(T(0).v[AP_DIVISION] == 4 && T(2).v[AP_DIVISION] == 4 && c->song.undos == u - 1); tap(VAL + 3);
     // even when the first one already has that value
     T(2).v[AP_DIVISION] = 6; tap(VAL + 3); CHECK(T(2).v[AP_DIVISION] == 3);
-    hold(PAR + 13); CHECK(!strcmp(c->song.title, "Scale page, tracks 1 3 5")); tap(1); tap(16 + 7); CHECK(T(0).v[AP_ROOT] == 7 && T(2).v[AP_ROOT] == 7 && T(4).v[AP_SCALE] == 1 && T(1).v[AP_SCALE] == 2 && T(1).v[AP_ROOT] == 9); tap(48 + 6); CHECK(T(4).v[AP_SCALE] == 7 && agar_scale(&T(4)) == agar_scale(&T(0)) && T(3).v[AP_SCALE] == 2);
-    hold(PAR + 12); tap(CTL + 9); tap(8 + 3); CHECK(T(0).note_count == 3 && T(2).note_count == 3 && T(4).note_count == 3 && T(1).note_count == 1); hold(PAR + 14); tap(16 + 9); CHECK(T(0).more_channels == 512 && T(4).more_channels == 512 && !T(1).more_channels); tap(8); CHECK(T(0).v[AP_CHANNEL] == 9 && T(2).v[AP_CHANNEL] == 9);
-    hold(PAR + 4); tap(32 + 15); CHECK(T(4).v[AP_TAIL] == 1 && !T(3).v[AP_TAIL]); hold(PAR + 6); tap(32 + 15); tap(32 + 6); CHECK(T(4).v[AP_ORDER] == 1 && T(4).v[AP_STYLE] == 5 && T(1).v[AP_STYLE] == 0); hold(PAR + 7); tap(16 + 15); CHECK(T(2).v[AP_PHRASE_LENGTH] == 6); hold(PAR + 11); tap(48 + 1); CHECK(T(2).v[AP_TIMING_SPREAD] == 1); tap(CTL + 7); tap(3); CHECK(T(2).v[AP_LENGTH] == 3 && T(1).v[AP_LENGTH] == 8);
+    open_par(13); CHECK(!strcmp(c->song.title, "Scale page, tracks 1 3 5")); tap(1); tap(16 + 7); CHECK(T(0).v[AP_ROOT] == 7 && T(2).v[AP_ROOT] == 7 && T(4).v[AP_SCALE] == 1 && T(1).v[AP_SCALE] == 2 && T(1).v[AP_ROOT] == 9); tap(48 + 6); CHECK(T(4).v[AP_SCALE] == 7 && agar_scale(&T(4)) == agar_scale(&T(0)) && T(3).v[AP_SCALE] == 2);
+    open_par(12); tap(CTL + 9); tap(8 + 3); CHECK(T(0).note_count == 3 && T(2).note_count == 3 && T(4).note_count == 3 && T(1).note_count == 1); open_par(14); tap(16 + 9); CHECK(T(0).more_channels == 512 && T(4).more_channels == 512 && !T(1).more_channels); tap(8); CHECK(T(0).v[AP_CHANNEL] == 9 && T(2).v[AP_CHANNEL] == 9);
+    open_par(4); tap(32 + 15); CHECK(T(4).v[AP_TAIL] == 1 && !T(3).v[AP_TAIL]); open_par(6); tap(32 + 15); tap(32 + 6); CHECK(T(4).v[AP_ORDER] == 1 && T(4).v[AP_STYLE] == 5 && T(1).v[AP_STYLE] == 0); open_par(7); tap(16 + 15); CHECK(T(2).v[AP_PHRASE_LENGTH] == 6); open_par(11); tap(48 + 1); CHECK(T(2).v[AP_TIMING_SPREAD] == 1); tap(CTL + 7); tap(3); CHECK(T(2).v[AP_LENGTH] == 3 && T(1).v[AP_LENGTH] == 8);
     // the slider moves them all by the same amount
     T(2).v[AP_VELOCITY] = 60; tap(PAR + 8); agar_knob(&c->from_screen, 0, AGAR_KNOB_TURN, 105); block(64); CHECK(T(0).v[AP_VELOCITY] == 105 && T(2).v[AP_VELOCITY] == 70 && T(4).v[AP_VELOCITY] == 105 && T(1).v[AP_VELOCITY] == 95);
     // Clear, and out again; a hit goes to the first track alone
@@ -436,9 +437,9 @@ static void together(void) {
     // Clear. A value: that function alone. The parameter: its whole page
     reset(); T(0).v[AP_PROBABILITY] = 3; T(0).v[AP_VELOCITY] = 20; tap(PAR + 8); tap(CTL + 5); tap(VAL + 2); CHECK(T(0).v[AP_VELOCITY] == 95 && T(0).v[AP_PROBABILITY] == 3 && c->song.latch == LATCH_NONE); tap(CTL + 5); tap(PAR + 8); CHECK(T(0).v[AP_PROBABILITY] == 0);
     // one track in the comparison, one step on the Velocity page
-    T(4).v[AP_PROBABILITY] = 5; T(4).v[AP_VELOCITY] = 5; tap(CTL + 5); tap(32 + 8 + 4); CHECK(T(4).v[AP_PROBABILITY] == 0 && T(4).v[AP_VELOCITY] == 5); hold(PAR + 8); tap(3); tap(4); CHECK(T(0).locked[3] && T(0).locked[4]); tap(CTL + 5); tap(16 + 3); CHECK(!T(0).locked[3] && T(0).locked[4]);
+    hold(PAR + 8); T(4).v[AP_PROBABILITY] = 5; T(4).v[AP_VELOCITY] = 5; tap(CTL + 5); tap(32 + 8 + 4); CHECK(T(4).v[AP_PROBABILITY] == 0 && T(4).v[AP_VELOCITY] == 5); open_par(8); tap(3); tap(4); CHECK(T(0).locked[3] && T(0).locked[4]); tap(CTL + 5); tap(16 + 3); CHECK(!T(0).locked[3] && T(0).locked[4]);
     // notes: only this one; back to the root
-    hold(PAR + 12); tap(CTL + 5); tap(48 + 5); int p[8]; CHECK(agar_pool(&T(0), -1, p) == 1 && p[0] == 57); T(0).v[AP_ROOT] = 2; tap(CTL + 5); tap(PAR + 12); CHECK(T(0).note_count == 1 && T(0).notes[0] == 62);
+    open_par(12); tap(CTL + 5); tap(48 + 5); int p[8]; CHECK(agar_pool(&T(0), -1, p) == 1 && p[0] == 57); T(0).v[AP_ROOT] = 2; tap(CTL + 5); tap(PAR + 12); CHECK(T(0).note_count == 1 && T(0).notes[0] == 62);
     // with Ctrl the notes move by octaves, and the keyboard with them
     T(0).v[AP_ROOT] = 9; tap(9 + 1); agar_pool(&T(0), -1, p); int low = p[0], oct = c->song.octave; tap(CTL + 6); look(); CHECK(!strcmp(seen[7].label, "Notes +8")); tap(7); agar_pool(&T(0), -1, p); CHECK(p[0] == low + 12 && p[2] == low + 19 && c->song.octave == oct + 1); tap(23); tap(23); agar_pool(&T(0), -1, p); CHECK(p[0] == low - 12); tap(CTL + 6); tap(7); agar_pool(&T(0), -1, p); CHECK(p[0] == low - 12);
     // Length, a mute, all notes off
@@ -448,12 +449,12 @@ static void together(void) {
     reset(); tap(CTL + 3); tap(PAR + 8); tap(VAL + 15); agar_pattern *temp = malloc(sizeof *temp); memcpy(temp, &c->song.p, sizeof *temp); tap(CTL + 3); CHECK(T(0).v[AP_VELOCITY] == 95); tap(CTL + 9); CHECK(!c->song.temp && !memcmp(temp, &c->song.p, sizeof *temp)); free(temp);
 
     // Prev and Next: only as far as there are steps, and they turn Rotate and Pulses over too
-    reset(); solo(64, 0); hold(PAR + 1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[32].label, "0") && !strcmp(seen[48].label, "1")); tap(CTL + 13); CHECK(c->song.window == 0); for (int i = 0; i < 5; i++) tap(CTL + 14); CHECK(c->song.window == 3); look(); CHECK(!strcmp(seen[0].label, "33") && !strcmp(seen[32].label, "48") && !strcmp(seen[48].label, "49")); tap(31); CHECK(T(0).v[AP_PULSES] == 64); tap(32 + 15); CHECK(T(0).v[AP_ROTATE] == 63); tap(48); CHECK(!agar_hit(&T(0), 48) && T(0).v[AP_PULSES] == 63);
+    reset(); solo(64, 0); open_par(1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[32].label, "0") && !strcmp(seen[48].label, "1")); tap(CTL + 13); CHECK(c->song.window == 0); for (int i = 0; i < 5; i++) tap(CTL + 14); CHECK(c->song.window == 3); look(); CHECK(!strcmp(seen[0].label, "33") && !strcmp(seen[32].label, "48") && !strcmp(seen[48].label, "49")); tap(31); CHECK(T(0).v[AP_PULSES] == 64); tap(32 + 15); CHECK(T(0).v[AP_ROTATE] == 63); tap(48); CHECK(!agar_hit(&T(0), 48) && T(0).v[AP_PULSES] == 63);
     tap(TRK + 1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[48].label, "1")); tap(CTL + 14); CHECK(c->song.window == 0);
     // steps that Length cuts off are dim, and really silent
     reset(); solo(32, 32); T(0).v[AP_LENGTH] = 0; block(64); c->dirty = true; block(64); look(); for (int i = 0; i < 32; i++) CHECK((seen[i].color % 8 > 3) == (i < 16));
     // the Pulses page is a step sequencer too
-    reset(); solo(16, 4); hold(PAR + 1); tap(48 + 2); CHECK(agar_hit(&T(0), 2)); tap(48); CHECK(!agar_hit(&T(0), 0)); tap(CTL + 5); tap(48); CHECK(agar_hit(&T(0), 0));
+    reset(); solo(16, 4); open_par(1); tap(48 + 2); CHECK(agar_hit(&T(0), 2)); tap(48); CHECK(!agar_hit(&T(0), 0)); tap(CTL + 5); tap(48); CHECK(agar_hit(&T(0), 0));
     // a song from the version before: Pulses counted hits that were taken out, 1 bar was the normal Length, Delay went by the step
     const char *old = "agar 2\ncurrent 0\ntrack 0 pulses 7 delay 4 range 9 notes 1 57\nstep 0 hand -1\ntrack 1 steps 32 pulses 5 notes 1 60\ntrack 2 steps 8 division 3 pulses 3 notes 1 60\ntrack 3 length 3 notes 1 60\nend\n"; agar_song *o = calloc(1, sizeof *o); CHECK(agar_load(o, old, (int)strlen(old)));
     int hits = 0; for (int i = 0; i < 16; i++) hits += agar_hit(&o->p.t[0], i); CHECK(hits == 6 && !agar_hit(&o->p.t[0], 0) && o->p.t[0].v[AP_PULSES] == 6 && o->p.t[0].v[AP_DELAY] == 5 && o->p.t[0].v[AP_RANGE] == 9 && o->p.t[0].v[AP_LENGTH] == 8 && o->p.t[1].v[AP_LENGTH] == 0 && o->p.t[2].v[AP_LENGTH] == 8 && o->p.t[3].v[AP_LENGTH] == 3 && o->p.t[4].v[AP_LENGTH] == 8); free(o);

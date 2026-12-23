@@ -867,16 +867,16 @@ static void show_me(agar_core *c) {
     say(c);
 }
 
-// The list on the grid: eight chapters, two in a row, a key for each page. Below them the four games, four keys wide.
+// The list on the grid: eight chapters, two in a row, a key for each page. Row 5 has the four games, with a key for every
+// kind they have. Row 6 has the last chapter, about the rhythm paper.
 static bool listed(int key, int *mode, int *item) {
     int r = key / 16, x = key % 16;
-    if (r > 3) {
-        int k = (r - 4) * 4 + x % 4;
-        *mode = LEARN_FADE + x / 4;
-        *item = *mode == LEARN_FIND ? clamp(k, 0, 4) : *mode == LEARN_FOLLOW ? k : 0;
+    if (r == 4) {
+        *mode = x < 2 ? LEARN_FADE : x < 7 ? LEARN_FIND : x < 8 ? LEARN_ECHO : LEARN_FOLLOW;
+        *item = x < 2 ? 0 : x < 7 ? x - 2 : x < 8 ? 0 : x - 8;
         return true;
     }
-    int chapter = r * 2 + x / 8;
+    int chapter = r * 2 + x / 8 - (r > 4 ? 2 : 0);
     if (chapter >= agar_chapters() || x % 8 >= agar_chapter_at(chapter)->count) return false;
     *mode = LEARN_PAGE;
     *item = agar_chapter_at(chapter)->first + x % 8;
@@ -1100,7 +1100,7 @@ void agar_practice_words(const agar_song *s, agar_words *w) {
     char title[48], text[400], page[48];
     memset(w, 0, sizeof *w);
     switch (l->mode) {
-        case LEARN_LIST: ASK("Learn"); TELL("Tap a game below or a page above. Next goes on where you were. Petri closes"); break;
+        case LEARN_LIST: ASK("Learn"); TELL("Tap a page, a game or the rhythm paper. Petri closes"); break;
         case LEARN_PAGE:
             agar_page_words(s, l->item, -1, page, text);
             agar_page_words(s, l->item, l->example, title, text);
@@ -1158,10 +1158,9 @@ static void list_view(const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS
         if (!listed(k, &mode, &item)) continue;
         bool page = mode == LEARN_PAGE, last = page && item + 1 == s->learn.item && now / 400 % 2;
         int hue = page ? agar_chapter_at(agar_page_chapter(item))->hue : agar_game_hue(mode);
-        const char *label = page ? agar_page_label(item) : k / 16 == 4 && !(k % 4) ? agar_game_name(mode) : "";
-        if (mode == LEARN_FIND) label = k / 16 == 4 ? agar_kind_name(s, mode, item, kind) : k % 4 ? "" : "Find it";
-        if (mode == LEARN_FOLLOW && k / 16 == 4) label = k % 4 ? "" : "Follow";
-        put_cell(&out[k], last ? WHITE : AGAR_COLOR(hue, page ? 4 : 6), label, "");
+        const char *label = page ? agar_page_label(item) : mode == LEARN_FADE ? "Fade" : mode == LEARN_ECHO ? "Echo" : mode == LEARN_FIND ? agar_kind_name(s, mode, item, kind) : "Follow", *under = mode == LEARN_FIND ? "Find" : "";
+        if (mode == LEARN_FOLLOW) snprintf(kind, 5, "%d", item + 1), under = kind;
+        put_cell(&out[k], last ? WHITE : AGAR_COLOR(hue, page ? 4 : 6), label, under);
     }
 }
 

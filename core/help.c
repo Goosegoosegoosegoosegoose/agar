@@ -30,6 +30,8 @@ static const char *const PARAMS[16] = {
     "In which rounds a step or a track plays, and whether it waits for Fill.",
 };
 
+const char *agar_param_about(int par) { return PARAMS[par & 15]; }
+
 // ---------------------------------------------------------------- row 8, by what is written on the key
 
 static const struct { const char *label, *text; } CONTROLS[] = {
@@ -62,7 +64,7 @@ static const struct { const char *label, *text; } CONTROLS[] = {
 static const block STEPS[] = {{1, 4, 1, 16, "Steps", "Tap to add a note or take it out. Hold one to change it: its velocity, pitch, timing and more. White is the step that plays, orange you placed by hand, green has settings of its own."}, END};
 static const block STEPS_PAGE[] = {{1, 4, 1, 16, "How many steps", "Tap a number from 1 to 64. That is how long the track is. Bright keys are the steps that play a note."}, END};
 static const block PULSES_PAGE[] = {
-    {1, 2, 1, 16, "Pulses", "How many notes the track plays. Petri spreads them as evenly as it can. Tap 1 twice for none."},
+    {1, 2, 1, 16, "Pulses", "How many notes the track plays. Petri spreads them as evenly as it can. Many known rhythms come out, and the window names them. Tap 1 twice for none."},
     {3, 1, 1, 16, "Rotate", "Moves the whole rhythm later, by this many steps."},
     {4, 1, 1, 16, "The rhythm", "What comes out. Tap a step to add a note or take it out."}, END};
 static const block TIME_PAGE[] = {
@@ -116,7 +118,7 @@ static const block SCALE_PAGE[] = {
     {1, 1, 1, 16, "Scale", "Tap a scale. Only notes that aren't in it move, to the nearest one that is. If all of them fit already, it sounds the same."},
     {2, 1, 1, 12, "Root", "The note the scale starts on. It doesn't transpose the track: again only notes that don't fit move."},
     {3, 1, 1, 3, "More scales", "Three more, the same way."},
-    {4, 1, 1, 12, "Your own", "The 12 notes. Bright ones are in the scale. Tap to add or remove one, and it becomes your own scale, User."}, END};
+    {4, 1, 1, 12, "Your own", "The 12 notes. Those in the scale have the colors they have in Petri: yellow root, pink 3rd, light blue 5th, green 7th. Tap one to add it or take it out, and it is your own scale, User."}, END};
 static const block CHANNEL_PAGE[] = {
     {1, 1, 1, 16, "MIDI channel", "Which synth the track plays: the one that listens to this channel."},
     {2, 1, 1, 16, "Extra channels", "Tap to play the same notes on more synths."},
@@ -136,7 +138,8 @@ static const block TRACKS[] = {{1, 7, 1, 16, "All tracks", "A row for each track
 static const block KEYS[] = {{1, 6, 1, 16, "Keys to play", "They play the chosen track's synth. One key right is a half step, one row up is a fourth. Yellow is the root, pink the 3rd, light blue the 5th, green the 7th. Dark ones play too."},
     {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the first two layouts."}, END};
 static const block LIST[] = {{1, 4, 1, 16, "Theory pages", "Each key opens a short page. The window shows its text. Keys of one color are about one subject."},
-    {5, 2, 1, 16, "Games", "Four games to practice with. Tap one to start it."}, END};
+    {5, 1, 1, 16, "Games", "Four games to practice with. Tap one to start it."},
+    {6, 1, 1, 8, "The rhythm paper", "Where Pulses comes from. The first key opens the whole paper in the window, the others explain it and play its rhythms."}, END};
 static const block LESSON[] = {{1, 6, 1, 16, "Keys to play", "The lit ones are what this page is about. All of them play. The arrows in the window go to the next page."}, END};
 static const block GAME[] = {{1, 6, 1, 16, "The game", "Play your answer here. The line at the top says what to do. Keys that are lit in a color help you."}, END};
 static const block ROLL[] = {{1, 6, 1, 16, "Notes", "A column for each step, a row for each note of the scale. Tap to draw a note or take it away. Hold one to change it. Orange is yours, light blue comes from Pulses, pink is how long it lasts."},
@@ -200,9 +203,7 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
         for (int side = 0; side < 2; side++) {
             int p = side ? second : first;
             if (p < 0) continue;
-            bool names = AGAR_PARAMS[p].kind == AGAR_CHOICE || p == AP_CHANNEL;
-            agar_help_item *q = add(out, &count, 1, 4, side ? 9 : 1, side ? 15 : 7, AGAR_PARAMS[p].name, "");
-            snprintf(q->text, sizeof q->text, "A column for each track. %s", names ? "Tap the upper half for the next one, the lower half for the one before." : "Tap higher for more and lower for less.");
+            if (AGAR_PARAMS[p].kind != AGAR_CHOICE) add(out, &count, 1, 4, side ? 9 : 1, side ? 15 : 7, AGAR_PARAMS[p].name, "A column for each track. Tap higher for more and lower for less.");
         }
         snprintf(title, 40, "%s, on all tracks", TITLES[s->par]);
     } else for (; b->row; b++) add(out, &count, b->row, b->rows, b->from, b->to, b->name, b->text);
@@ -214,7 +215,7 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
         char text[200];
         snprintf(text, sizeof text, "16 values for %s. Tap one to set it on the chosen track.", TITLES[s->par]);
         if (!agar_values_above(s)) add(out, &count, 5, 1, 1, 16, "Values", text)->common = true;
-        add(out, &count, 6, 1, 1, 16, "Parameters", "Tap one to see it on all tracks. Hold it for its page. Tap it again to go back. Teal is rhythm, violet notes, orange feel, gray output.")->common = true;
+        add(out, &count, 6, 1, 1, 16, "Parameters", "Tap one to open its page. Tap it again to go back to the steps. Hold it to see it on all tracks. Teal is rhythm, violet notes, orange feel, gray output.")->common = true;
     }
     if (s->view == AV_KEYS && s->learn.mode) add(out, &count, 7, 1, 16, 16, "Move", "Puts the hand position somewhere else, for when you go back to the keys.");
     if (s->view == AV_TRACKS) return count;
@@ -256,5 +257,5 @@ void agar_help_key(const agar_song *s, const agar_cell cells[AGAR_KEYS], int key
         return;
     }
     snprintf(out->name, sizeof out->name, "Free key");
-    snprintf(out->text, sizeof out->text, "%s", row == 5 && agar_values_above(s) ? "This row has values on the other pages. Here they are in the rows above." : "Nothing is on it here.");
+    snprintf(out->text, sizeof out->text, "%s", row == 5 && agar_values_above(s) ? "This row has values on the page with the steps. This page has no use for it." : "Nothing is on it here.");
 }

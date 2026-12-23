@@ -71,6 +71,7 @@ const char *agar_page_title(int page);
 const char *agar_page_label(int page);  // at most 10 letters
 int agar_page_chapter(int page);
 int agar_page_examples(const struct agar_song *s, int page);
+#define AGAR_PAPER 50  // this page is the rhythm paper itself: the window shows it instead of our words
 // The words, in the chosen key. Example -1 is the page itself. False if there is no such thing.
 bool agar_page_words(const struct agar_song *s, int page, int example, char title[48], char text[400]);
 

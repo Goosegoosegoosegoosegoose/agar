@@ -9,7 +9,8 @@
 // The hue is a topic: intervals, scales, chords, soloing, rhythm. The game of the same hue practices it.
 static const agar_chapter CHAPTERS[] = {
     {"Steps and intervals", 9, 0, 8}, {"Scales", 2, 8, 5}, {"Keys", 2, 13, 8}, {"Chords", 14, 21, 5},
-    {"Chords of a key", 14, 26, 4}, {"Progressions", 14, 30, 5}, {"Soloing", 12, 35, 7}, {"Rhythm", 5, 42, 8}};
+    {"Chords of a key", 14, 26, 4}, {"Progressions", 14, 30, 5}, {"Soloing", 12, 35, 7}, {"Rhythm", 5, 42, 8},
+    {"The rhythm paper", 8, 50, 8}};
 
 static const page PAGES[] = {
 // ---------------------------------------------------------------- Steps and intervals
@@ -312,4 +313,55 @@ static const page PAGES[] = {
     {"Pulses", "How many hits. They spread out by themselves: 4, then 5, then 7.", RHYTHM, HERE, "16> s:x...x...x...x... / s:x...x..x..x..x.. / s:x..x.x.x..x.x.x."},
     {"Rotate", "Every hit moves to the right. 5 pulses, then the same with Rotate 2.", RHYTHM, HERE, "32> s:x...x..x..x..x.. / s:..x...x..x..x..x"},
     {"Division", "How long a step lasts. 1/16, then 1/8: twice as slow.", RHYTHM, HERE, "32> s:x..x..x. / e:x..x..x."}}, {{0}}, NULL},
+// ---------------------------------------------------------------- The rhythm paper: "The Euclidean Algorithm Generates Traditional
+// Musical Rhythms" by Godfried Toussaint, 2005. The window shows the paper itself on the first page, straight from the archive
+// it is in (plugin/AgarReader.m). The words here are ours, the rhythms are the paper's.
+{"The paper", "The full paper",
+ "The Euclidean Algorithm Generates Traditional Musical Rhythms, by Godfried Toussaint, 2005. Euclid's Pulses come from it. The pages after this one tell it in short, with the rhythms to play.", {
+    {"3 over 8", "3 notes over 8 steps, as even as they can be. The Cuban tresillo.", RHYTHM, HERE, "32& s:x..x..x."},
+    {"7 over 16", "7 notes over 16 steps. Turned a little, it is a Brazilian samba.", RHYTHM, HERE, "32& s:x..x.x.x..x.x.x."}}, {{0}}, NULL},
+{"The idea", "Spread evenly",
+ "A machine for physics had to fire some pulses in a row of time slots, as evenly as possible. The recipe that was found for it makes rhythms too: a slot is a step, a pulse is a note.", {
+    {"They fit", "4 notes over 16 steps. Every gap is the same: an even beat.", RHYTHM, HERE, "32& s:x...x...x...x..."},
+    {"They don't", "5 notes over 16 steps. One gap has to be longer, and the rhythm gets a shape.", RHYTHM, HERE, "32& s:x..x..x..x..x..."}}, {{0}}, NULL},
+{"The recipe", "How it is made",
+ "Write all the notes, then all the rests. Put what is left at the end behind the groups at the front, one each. Do it again until one group or none is left at the end.", {
+    {"5 over 13", "Top row: 5 notes, 8 rests. Then a rest behind each note. Then the 3 rests that are left. Then the 2 short groups behind the first two.", RHYTHM, HERE,
+        "13> s:xxxxx........ / s:x.x.x.x.x.... / s:x..x..x..x.x. / s:x..x.x..x.x.."},
+    {"3 over 8", "3 notes, 5 rests. Two rounds are enough.", RHYTHM, HERE, "8> s:xxx..... / s:x.x.x... / s:x..x..x."}}, {{0}}, NULL},
+{"The number", "A very old recipe",
+ "Euclid wrote the same recipe down for numbers, about 300 BC: take the smaller one away from the larger one, over and over. It finds the largest number that divides both. That is how often the rhythm repeats within its steps.", {
+    {"6 over 16", "2 divides both, so it is 3 over 8, played twice.", RHYTHM, HERE, "32& s:x..x..x.x..x..x."},
+    {"4 over 12", "4 divides both, so it is one short piece four times. The hand clapping of a flamenco fandango.", RHYTHM, HERE, "36& s:x..x..x..x.."},
+    {"5 over 8", "Only 1 divides both, so nothing repeats before the end.", RHYTHM, HERE, "32& s:x.xx.xx."}}, {{0}}, NULL},
+{"The circle", "One circle, many rhythms",
+ "Bend the steps into a circle and start on another note. The gaps stay the same, but it feels like another rhythm. On a track, Rotate does it.", {
+    {"5 over 8", "First the Cuban cinquillo, Rotate 6. Then from its second note: the Spanish tango, Rotate 4.", RHYTHM, HERE, "32> s:x.xx.xx. / s:xx.xx.x."},
+    {"5 over 16", "First as the paper has it, Rotate 12. Then from the third note: the bossa nova, Rotate 6.", RHYTHM, HERE, "32> s:x..x..x..x..x... / s:x..x..x...x..x.."},
+    {"7 over 16", "First as Petri makes it, Rotate 0. Then from the last note: the samba, Rotate 2.", RHYTHM, HERE, "32> s:x..x.x.x..x.x.x. / s:x.x..x.x.x..x.x."}}, {{0}}, NULL},
+{"3 to 7", "Rhythms with 3 to 7 steps",
+ "Short circles from many places. Set Steps, Pulses and Rotate to have them on a track.", {
+    {"2 over 3", "A Cuban conga rhythm. Rotate 0.", RHYTHM, HERE, "36& s:x.x"},
+    {"3 over 4", "Cumbia from Colombia, and calypso from Trinidad. Rotate 0.", RHYTHM, HERE, "32& s:x.xx"},
+    {"2 over 5", "A Persian rhythm from the 13th century. Rotate 2.", RHYTHM, HERE, "40& s:x.x.."},
+    {"3 over 5", "A Romanian folk dance. Rotate 0.", RHYTHM, HERE, "40& s:x.x.x"},
+    {"3 over 7", "The ruchenitza, a Bulgarian dance. Rotate 4.", RHYTHM, HERE, "56& s:x.x.x.."},
+    {"4 over 7", "The same dance with one more note. Rotate 0.", RHYTHM, HERE, "56& s:x.x.x.x"},
+    {"5 over 7", "The nawakhat, an Arab rhythm. Rotate 0.", RHYTHM, HERE, "56& s:x.xx.xx"}}, {{0}}, NULL},
+{"8 to 12", "Rhythms with 8 to 12 steps",
+ "Set Steps, Pulses and Rotate to have them on a track.", {
+    {"3 over 8", "The Cuban tresillo. Rotate 0.", RHYTHM, HERE, "32& s:x..x..x."},
+    {"5 over 8", "The Cuban cinquillo. Rotate 6.", RHYTHM, HERE, "32& s:x.xx.xx."},
+    {"7 over 8", "A frame drum rhythm of the Tuareg in Libya. Rotate 0.", RHYTHM, HERE, "32& s:x.xxxxxx"},
+    {"4 over 9", "The aksak of Turkey. Rotate 6.", RHYTHM, HERE, "36& s:x.x.x.x.."},
+    {"5 over 9", "The agsag samai, an Arab rhythm. Rotate 0.", RHYTHM, HERE, "36& s:x.x.x.x.x"},
+    {"5 over 12", "The clapping of a Venda children's song from South Africa. Rotate 0.", RHYTHM, HERE, "36& s:x..x.x..x.x."},
+    {"7 over 12", "A West African bell rhythm. Rotate 8.", RHYTHM, HERE, "36& s:x.xx.x.xx.x."}}, {{0}}, NULL},
+{"16 to 24", "Rhythms with 16 to 24 steps",
+ "The long ones. With 24 steps they take two rows here.", {
+    {"5 over 16", "The bossa nova of Brazil. Rotate 6.", RHYTHM, HERE, "32& s:x..x..x...x..x.."},
+    {"7 over 16", "The samba of Brazil. Rotate 2.", RHYTHM, HERE, "32& s:x.x..x.x.x..x.x."},
+    {"9 over 16", "The cowbell of a Brazilian samba. Rotate 5.", RHYTHM, HERE, "32& s:x.x.xx.x.x.x.xx."},
+    {"11 over 24", "A rhythm of the Aka in Central Africa. Rotate 10.", RHYTHM, HERE, "12> s:x.x.x.x.x.x. / s:.x.x.x.x.x.."},
+    {"13 over 24", "Another rhythm of the Aka. Rotate 9.", RHYTHM, HERE, "12> s:x.x.x.x.xx.x / s:.x.x.x.x.xx."}}, {{0}}, NULL},
 };

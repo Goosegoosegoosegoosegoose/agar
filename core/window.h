@@ -49,7 +49,7 @@ typedef struct {
     int heards;
     agar_zone zone[400];
     int zones;
-    struct { uint8_t what; int16_t index; bool long_; double x, y, from_x, from_y, time; int was, sent; } finger[AGAR_WINDOW_FINGERS];
+    struct { uint8_t what; int16_t index; double x, y, from_x, from_y, time; int was, sent; } finger[AGAR_WINDOW_FINGERS];
     agar_biblion *roll;
     bool curve;                           // the curve of the picked note is open:
     int lane, zoom, curve_track;          // 0 bend, 1 pressure, 2 slide. How far the bend reaches: 0 a little, 2 all the way

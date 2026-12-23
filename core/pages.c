@@ -616,7 +616,14 @@ static cell scale_keys(ctx *x) {
     if (x->r == 2) return x->x < AGAR_SCALES - 16 ? pick(x, AP_SCALE, 16 + x->x, HUE_NOTES) : dark();
     if (x->x > 11) return dark();
     uint16_t scale = agar_scale(x->t);
-    if (!x->tap) return lit(AGAR_NOTE_NAMES[x->x], scale >> x->x & 1 ? 1 : .13, 12);
+    if (!x->tap) {  // in the scale: the color it has in Petri
+        const agar_degree *n = agar_find_degree(x->l, x->x);
+        if (!(scale >> x->x & 1) || !n) return lit(AGAR_NOTE_NAMES[x->x], .13, HUE_NOTES);
+        uint8_t color = agar_interval_color(n->shortname);
+        cell k = lit(NULL, 1, color / 8);
+        snprintf(k.own, sizeof k.own, "%s", n->name);
+        return k;
+    }
     if (x->clear) { set(x, AP_SCALE, 0); return dark(); }
     // Changing any note makes it the user scale.
     unsigned next = scale ^ 1u << x->x;
@@ -896,7 +903,7 @@ static int key_index(int param, int value) {
 }
 static cell view_mix(ctx *x) {
     int param = x->x < 8 ? PARS[x->s->par].first : PARS[x->s->par].second, track = x->x % 8;
-    if (param < 0 || track >= AGAR_TRACKS) return dark();
+    if (param < 0 || track >= AGAR_TRACKS || AGAR_PARAMS[param].kind == AGAR_CHOICE) return dark();
     int n = AGAR_PARAMS[param].key_count, hue = PARS[x->s->par].hue;
     if (x->x > 7) hue = second_hue(hue);
     agar_track *t = &x->s->p.t[track];
@@ -908,8 +915,6 @@ static cell view_mix(ctx *x) {
         if (x->clear) {
             v = normal(param, track);
             if (AGAR_PARAMS[param].lock >= 0) for (int j = 0; j < AGAR_STEPS; j++) t->locked[j] &= (uint16_t)~(1u << AGAR_PARAMS[param].lock);
-        } else if (AGAR_PARAMS[param].kind == AGAR_CHOICE || param == AP_CHANNEL) {  // names, not amounts: one further, one back
-            v = t->v[param] + (x->r < 2 ? 1 : -1);
         } else {
             int want = level == full ? full - 1 : full;
             v = AGAR_PARAMS[param].keys[clamp(want * n / 8 - 1, 0, n - 1)];
@@ -1574,7 +1579,9 @@ static void track_row(agar_core *c, int x) {  // tracks on the left, their mutes
 
 // A parameter's own page has all of its values on row 1, so the Values row would only say it again. Three pages show a column per
 // step or a keyboard there instead.
-bool agar_values_above(const agar_song *s) { return s->view == AV_PAGE && s->par != P_VELOCITY && s->par != P_SUSTAIN && s->par != P_PITCH; }
+bool agar_values_above(const agar_song *s) {
+    return (s->view == AV_PAGE && s->par != P_VELOCITY && s->par != P_SUSTAIN && s->par != P_PITCH) || s->view == AV_LENGTH || s->view == AV_PATTERNS || s->view == AV_TEMPO;
+}
 
 static bool not_for_steps(const agar_song *s, int par) { return s->step >= 0 && PARS[par].first >= 0 && AGAR_PARAMS[PARS[par].first].lock < 0; }  // a picked step can't have that for itself
 static bool refused(agar_song *s, int par) {
@@ -1583,6 +1590,7 @@ static bool refused(agar_song *s, int par) {
     return true;
 }
 
+static void open_page(agar_song *s, int par);
 static void tap(agar_core *c, int key) {
     agar_song *s = &c->song;
     ctx x = context(c, s, key, true);
@@ -1608,7 +1616,7 @@ static void tap(agar_core *c, int key) {
     } else if (x.r == 4) {
         const par_info *p = &PARS[s->par];
         bool second = s->latch == LATCH_CTRL;
-        if (agar_values_above(s)) { SAY(s, "This row is for the other pages", "%s is in the rows above", p->label); return; }
+        if (agar_values_above(s)) { say(s, "Nothing here", "This row is for the page with the steps"); return; }
         if (p->first < 0 || refused(s, s->par)) return;
         if (second && s->par == P_PITCH) { if (x.x % 15 == 0) harmony(&x, x.x ? 1 : -1); }
         else bar(&x, second && p->second >= 0 ? p->second : p->first, 0);
@@ -1620,28 +1628,33 @@ static void tap(agar_core *c, int key) {
         s->par = x.x;
         if (s->step >= 0 && s->view == AV_STEPS) { say_value(s, p->first); return; }
         if (same && (s->view == AV_MIX || s->view == AV_PAGE)) { home(s); return; }
-        s->view = AV_MIX;
-        SAY(s, "The grid has a column per track. Hold the key for its own page", "%s on all tracks", AGAR_PARAMS[p->first].name);
-        if (p->second >= 0) snprintf(s->title, sizeof s->title, "%s left, %s right", AGAR_PARAMS[p->first].name, AGAR_PARAMS[p->second].name);
+        open_page(s, x.x);
     } else {
         track_row(c, x.x);
     }
 }
 
+static bool amounts(int par) { return AGAR_PARAMS[PARS[par].first].kind != AGAR_CHOICE && par != P_CHANNEL; }  // more or less, not one of several names
+
 static void open_page(agar_song *s, int par) {
-    static const char *const HINTS[16] = {
-        "Tap how many steps the track has", "Pulses on top, then Rotate, then the rhythm: tap it to add or remove hits", "Division on the left with Direction, Time on the right, Pace below", "How many rounds on top, then the rounds: pick one and give it settings of its own",
-        "Repeats, Ramp, Time with Choke and Tail, Pace", "Division on the left, Time on the right, Pace below", "Voicing on top, then Style as chords or single notes, up or down",
-        "Range on top, then the shape and its length in bars", "A column per step, with Probability below", "A column per step. Below: tap a step to tie it to the one before",
-        "How much changes from step to step: notes, velocity, length. Below: Drift, and New", "Timing, then Delay, then which steps move", "Notes on the left, circle of fifths on the right",
-        "Scale, then Root, then more scales, then your own", "Main channel, then extra channels. Below: the channel it records from, and MPE", "Every how many rounds, then which one. Below: Fill, then the steps it is for"};
     s->par = par;
     s->view = AV_PAGE;
     if (par == P_PITCH) find_notes(s);
-    SAY(s, HINTS[par], "%s page, ", PARS[par].label);
+    SAY(s, "", "%s page, ", PARS[par].label);
     size_t at = strlen(s->title);
     whom(s, true, s->title + at, sizeof s->title - at);
     s->title[at] = (char)(s->title[at] | 0x20);  // "Track" in the middle of a sentence
+    DETAIL(s, "Tap %s again to go back%s", PARS[par].label, s->step < 0 && amounts(par) ? ". Hold it for all tracks" : "");
+}
+
+static void open_mix(agar_song *s, int par) {  // one parameter on all tracks
+    const par_info *p = &PARS[par];
+    bool two = p->second >= 0 && AGAR_PARAMS[p->second].kind != AGAR_CHOICE;
+    s->par = par;
+    s->view = AV_MIX;
+    SAY(s, "", "%s on all tracks", AGAR_PARAMS[p->first].name);
+    if (two) SAY(s, "", "%s left, %s right", AGAR_PARAMS[p->first].name, AGAR_PARAMS[p->second].name);
+    DETAIL(s, "A column per track. Tap %s again to go back", p->label);
 }
 
 static bool holdable(const agar_song *s, int key) {
@@ -1677,11 +1690,11 @@ static void hold(agar_core *c, int key) {
     if (key == 112 + K_OURS) {  // Layout: its tap has changed the layout already
         s->lights = (s->lights + LIGHTS_COUNT - 1) % LIGHTS_COUNT;
         open_page(s, P_SCALE);
-        DETAIL(s, "Scales on top, then the root, then more scales. Tap Petri to go back to the keys");
+        DETAIL(s, "Tap Petri to go back to the keys");
         return;
     }
     if (s->view == AV_TRACKS) { choose_track(s, key / 16); s->view = AV_STEPS; return; }
-    if (key / 16 == 5) { open_page(s, key % 16); return; }
+    if (key / 16 == 5) { if (s->step < 0 && amounts(key % 16)) open_mix(s, key % 16); else open_page(s, key % 16); return; }
     if (!several(c, key)) hold_step(c, key, key);
     else if (!step_held(c, key)) pick_step(s, key);
     else if (!chosen_step(s, key)) pick_more(s, key);  // steps held together are picked together
@@ -1955,7 +1968,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
     uint32_t now = atomic_load(&c->now_ms);
     bool on_off = blink(c), running = atomic_load(&c->running);
     agar_lesson lesson;
-    if (s->view == AV_KEYS) agar_teach(s, &lesson);
+    if (s->view == AV_KEYS || (s->view == AV_PAGE && s->par == P_SCALE)) agar_teach(s, &lesson);
     for (int key = 0; key < AGAR_KEYS; key++) {
         ctx x = context(c, s, key, false);
         x.l = &lesson;

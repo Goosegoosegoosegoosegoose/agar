@@ -1,5 +1,6 @@
 #import "AgarLearnView.h"
 #import "AgarControls.h"
+#import "AgarReader.h"
 #import "AgarTheme.h"
 #import "AgarViews.h"
 
@@ -298,6 +299,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     AgarButton *_onward, *_show, *_next, *_close;
     AgarBar *_mark;          // the color of what is open
     UILabel *_ask, *_tell, *_facts, *_weak;
+    AgarReader *_reader;     // the paper itself, on its page
 }
 
 
@@ -336,6 +338,11 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         for (UIView *v in @[ _mark, _title, _key, _shape, _steps ]) [_head addSubview:v];
         for (UIView *v in @[ _head, _text, _circle, _chords, _ask, _tell, _facts, _weak, _onward, _show, _next, _close ]) [_right addSubview:v];
         for (UIView *v in @[ _list, _right, _all ]) [self addSubview:v];
+        _reader = [AgarReader new];
+        _reader.hidden = YES;
+        __weak AgarLearnView *me = self;
+        _reader.resized = ^{ [me setNeedsLayout]; };
+        [self addSubview:_reader];
         [self listRows];
     }
     return self;
@@ -409,6 +416,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 #pragma mark The right side
 
 - (BOOL)opened { return _song.learn.mode > LEARN_LIST; }
+- (BOOL)paper { return _song.learn.mode == LEARN_PAGE && _song.learn.item == AGAR_PAPER; }
 
 // Which part of the grid the example needs, so that it doesn't jump while it plays.
 - (void)crop {
@@ -505,6 +513,13 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     _list.frame = CGRectMake(0, 0, list, h);
     _all.frame = CGRectMake(0, 0, w, 44);
     _right.frame = wide ? CGRectMake(list + 16, 0, w - list - 16, h) : CGRectMake(0, 52, w, h - 52);
+    _reader.hidden = !self.paper;
+    if (self.paper) {  // its page is the paper, next to the list or over all of it
+        _reader.frame = _reader.large ? self.bounds : _right.frame;
+        [_reader open];
+        _right.hidden = _head.hidden = YES;
+        return;
+    }
     w = _right.frame.size.width - 2;
     h = _right.frame.size.height;
 

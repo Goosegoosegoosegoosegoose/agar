@@ -25,6 +25,7 @@ static void run(double sixteenths) { for (uint64_t end = now_ + (uint64_t)(sixte
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, UNDO = CTL + 9, CLEAR = CTL + 5, CTRL = CTL + 6, BIB = CTL + 11, DOWN = CTL + 15, PREV = CTL + 13, NEXT = CTL + 14, FREEZE = TRK + 7, UP = TRK + 15 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); block(480); key(k, 0); }
+static void open_par(int p) { tap(80 + p); if (c->song.view != AV_PAGE) tap(80 + p); }
 static void hold(int k) { key(k, 1); for (int i = 0; i < 90; i++) block(256); }  // stays down
 static void say(int command, int track, int step, int note, int value) { CHECK(agar_roll(&c->from_screen, command, track, step, note, value)); block(64); }
 
@@ -243,7 +244,7 @@ static void meanings(void) {
     melody(); T(0).more_channels = 1 << 6; start(); run(15.9); int two = 0; for (int i = 0; i < n_got; i++) two += got[i].b[0] == 0x96; CHECK(two == 5); quiet();
 
     // Harmony: one of the different notes at a time, everywhere it is drawn; down again the same way back
-    melody(); say(AGAR_ROLL_TAP, 0, 4, 60, 0); agar_pattern *was = malloc(sizeof *was); memcpy(was, &c->song.p, sizeof *was); hold(PAR + 12); key(PAR + 12, 0); tap(15); CHECK(has(0, 0, 62, 4) && has(0, 4, 62, 1) && has(0, 0, 64, 2) && !strcmp(c->song.title, "Harmony up: C4 is now D4")); tap(15); CHECK(has(0, 0, 64, 2) && has(0, 0, 69, 1) && has(0, 8, 65, 1));  // no room beside E4, so G4 moves
+    melody(); say(AGAR_ROLL_TAP, 0, 4, 60, 0); agar_pattern *was = malloc(sizeof *was); memcpy(was, &c->song.p, sizeof *was); open_par(12); key(PAR + 12, 0); tap(15); CHECK(has(0, 0, 62, 4) && has(0, 4, 62, 1) && has(0, 0, 64, 2) && !strcmp(c->song.title, "Harmony up: C4 is now D4")); tap(15); CHECK(has(0, 0, 64, 2) && has(0, 0, 69, 1) && has(0, 8, 65, 1));  // no room beside E4, so G4 moves
     T(0) = was->t[0]; say(AGAR_ROLL_TAP, 0, 8, 65, 0); was->t[0] = T(0); for (int i = 0; i < 9; i++) tap(15); CHECK(memcmp(was->t[0].lock_notes, T(0).lock_notes, sizeof T(0).lock_notes)); for (int i = 0; i < 9; i++) tap(32 + 15); CHECK(!memcmp(was->t[0].lock_notes, T(0).lock_notes, sizeof T(0).lock_notes) && T(0).notes[0] == was->t[0].notes[0]); free(was);
     // the track's own notes don't change a drawing, and it says so
     { agar_track before = T(0); tap(48 + 1); CHECK(strstr(c->song.detail, "all drawn") && !memcmp(before.lock_notes, T(0).lock_notes, sizeof before.lock_notes)); tap(14); CHECK(!strstr(c->song.detail, "all drawn")); tap(16 + 14); T(0).v[AP_PULSES] = 3; tap(48 + 1); CHECK(!strstr(c->song.detail, "all drawn")); T(0) = before; }
@@ -251,7 +252,7 @@ static void meanings(void) {
     tap(CTRL); tap(7); CHECK(has(0, 0, 72, 4) && has(0, 12, 84, 8)); tap(23); tap(CTRL); CHECK(has(0, 0, 60, 4)); tap(PAR + 12);
 
     // one step alone: its chord changes on the Pitch page and keeps its length
-    melody(); key(112 + 6, 1); tap(0); key(112 + 6, 0); CHECK(c->song.step == 0); hold(PAR + 12); key(PAR + 12, 0); tap(9 + 1); { int p[8]; CHECK(agar_pool(&T(0), 0, p) == 3 && T(0).lock_notes[0][0].steps == 4 && T(0).lock_notes[0][2].steps == 1); } tap(PAR + 12); tap(0);
+    melody(); key(112 + 6, 1); tap(0); key(112 + 6, 0); CHECK(c->song.step == 0); open_par(12); key(PAR + 12, 0); tap(9 + 1); { int p[8]; CHECK(agar_pool(&T(0), 0, p) == 3 && T(0).lock_notes[0][0].steps == 4 && T(0).lock_notes[0][2].steps == 1); } tap(PAR + 12); tap(0);
 
     // Temp, mutes, Clear, Copy
     melody(); agar_track mine = T(0); tap(BIB); tap(CTL + 3); int r = row_of(60); tap(r + 5); key(r, 1); tap(r + 9); key(r, 0); CHECK(memcmp(&mine, &T(0), sizeof mine)); tap(CTL + 3); CHECK(!memcmp(&mine, &T(0), sizeof mine)); key(CTL + 3, 1); tap(r + 6); CHECK(agar_hit(&T(0), 6)); key(CTL + 3, 0); CHECK(!memcmp(&mine, &T(0), sizeof mine));

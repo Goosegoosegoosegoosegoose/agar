@@ -3,6 +3,8 @@
 #import <CoreAudioKit/CoreAudioKit.h>
 #import <CoreText/CoreText.h>
 #import <XCTest/XCTest.h>
+#import "AgarReader.h"
+#import <PDFKit/PDFKit.h>
 #import "../plugin/AgarBoard.h"
 #import "../plugin/AgarAudioUnit.h"
 #import "../plugin/AgarTheme.h"
@@ -391,6 +393,62 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     XCTAssertEqual(board.window_->page, PAGE_COLUMNS, @"closed again: back to where the grid was");
     window.hidden = YES;
     [unit deallocateRenderResources];
+}
+
+// The rhythm paper: what isn't a PDF isn't kept, what is one can be read without the internet. A page of our own plays the part.
+- (void)testReader {
+    [NSFileManager.defaultManager removeItemAtURL:AgarReader.place error:NULL];
+    XCTAssertNotNil([AgarReader keep:nil]);
+    XCTAssertNotNil([AgarReader keep:[NSMutableData dataWithLength:5000]]);
+    XCTAssertFalse([NSFileManager.defaultManager fileExistsAtPath:AgarReader.place.path]);
+    CGRect sheet = CGRectMake(0, 0, 612, 792);
+    NSData *own = [[[UIGraphicsPDFRenderer alloc] initWithBounds:sheet format:[UIGraphicsPDFRendererFormat new]] PDFDataWithActions:^(UIGraphicsPDFRendererContext *context) {
+        for (int i = 0; i < 3; i++) {
+            [context beginPage];
+            for (int k = 0; k < 30; k++) [@"A page that stands in for the paper in the tests." drawAtPoint:CGPointMake(70, 80 + k * 21) withAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:15]}];
+        }
+    }];
+    XCTAssertNil([AgarReader keep:own]);
+    AgarAudioUnit *unit = [self unitPlayingSong];
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
+    AgarBoard *board = [controller valueForKey:@"board"];
+    agar_do(&unit.state->core.from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PAGE, AGAR_PAPER));
+    [self render:unit seconds:.05];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.5]];
+    [self picture:window named:@"zpaper0"];
+    AgarReader *reader = [board.lessons valueForKey:@"reader"];
+    XCTAssertFalse(reader.hidden);
+    XCTAssertEqual([[reader valueForKey:@"pages"] document].pageCount, 3);
+    CGFloat narrow = reader.frame.size.width;
+    [reader performSelector:NSSelectorFromString(@"resize")];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
+    XCTAssertGreaterThan(reader.frame.size.width, narrow + 100);
+    [self picture:window named:@"zpaper1"];
+    agar_do(&unit.state->core.from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PAGE, AGAR_PAPER + 2));  // the page after it is an ordinary one again
+    [self render:unit seconds:.05];
+    agar_do(&unit.state->core.from_screen, AGAR_DO_SHOW, 0);
+    [self render:unit seconds:.3];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
+    XCTAssertTrue(reader.hidden);
+    [self picture:window named:@"zpaper2"];
+    window.hidden = YES;
+    [unit deallocateRenderResources];
+    [NSFileManager.defaultManager removeItemAtURL:AgarReader.place error:NULL];
+}
+
+// The paper itself, from its archive. Only looked at, never shown or kept. Skipped if the archive can't be reached.
+- (void)testPaperIsThere {
+    XCTestExpectation *done = [self expectationWithDescription:@"answer"];
+    __block NSData *paper = nil;
+    __block NSError *wrong = nil;
+    [[NSURLSession.sharedSession dataTaskWithURL:AgarReader.address completionHandler:^(NSData *data, NSURLResponse *answer, NSError *error) { paper = data; wrong = error; [done fulfill]; }] resume];
+    [self waitForExpectations:@[ done ] timeout:70];
+    if (wrong) XCTSkip(@"no answer from the archive: %@", wrong.localizedDescription);
+    PDFDocument *document = [[PDFDocument alloc] initWithData:paper];
+    NSLog(@"PAPER %lu bytes, %lu pages", (unsigned long)paper.length, (unsigned long)document.pageCount);
+    XCTAssertGreaterThan(document.pageCount, 5);
 }
 
 // What the games remember is there again for the next plugin.

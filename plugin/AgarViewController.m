@@ -253,9 +253,9 @@ static void Repaint(UIView *view) {
         NSArray<NSString *> *devices = link.devices;
         text = [NSString stringWithFormat:@"Petri %@.  Looking for the grid. MIDI devices this iPad sees: %@", version, devices.count ? [devices componentsJoinedByString:@", "] : @"none"];
     } else {
-        text = [NSString stringWithFormat:@"Petri %@.  Grid connected%@%@, reply %.1f ms.  Tempo %.1f, host %@.  Longest audio pause %.0f ms", version, route == AgarRouteDirect ? @"" : @" through the host",
-                                          link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", link.replyMs, atomic_load(&st->core.tempo_x100) / 100.,
-                                          atomic_load(&st->core.host_playing) ? @"playing" : @"stopped", atomic_load(&st->longestGapUs) / 1000.];
+        double pause = atomic_load(&st->longestGapUs) / 1000.;
+        text = [NSString stringWithFormat:@"Petri %@.  Grid connected%@.  Tempo %.0f%@%@", version, link.gridHasColor ? @"" : @", brightness only (needs the RGB firmware)", atomic_load(&st->core.tempo_x100) / 100.,
+                                          link.replyMs > 30 ? [NSString stringWithFormat:@".  The grid answers slowly: %.0f ms", link.replyMs] : @"", pause > 40 ? [NSString stringWithFormat:@".  Longest audio pause %.0f ms", pause] : @""];
     }
     if (!below || route == AgarRouteNone) SetText(_status, text);
     if (_alarm != (route == AgarRouteNone)) _status.textColor = AgarColor((_alarm = route == AgarRouteNone) ? AgarAlarm : AgarSoft);
