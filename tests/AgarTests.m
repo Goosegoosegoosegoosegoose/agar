@@ -420,7 +420,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [self picture:window named:@"zpaper0"];
     AgarReader *reader = [board.lessons valueForKey:@"reader"];
     XCTAssertFalse(reader.hidden);
-    XCTAssertEqual([[reader valueForKey:@"pages"] document].pageCount, 3);
+    XCTAssertEqual(((PDFView *)[reader valueForKey:@"pages"]).document.pageCount, 3);
     CGFloat narrow = reader.frame.size.width;
     [reader performSelector:NSSelectorFromString(@"resize")];
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
