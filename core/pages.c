@@ -784,6 +784,7 @@ static cell view_tracks(ctx *x) {
 
 // Notes laid out in fourths: a half step per column, a fourth per row, F#1 at the bottom left if all eight rows were
 // notes. The two lowest rows are for the tracks and the control keys. The other six start on E2 A2 D3 G3 C4 F4.
+static int pointed(const agar_song *s, bool root);
 static int key_note(const agar_song *s, int key) { return 30 + 5 * (7 - key / 16) + key % 16 + 12 * s->keys_octave; }
 
 // Every color is the note's place above the root (agar_interval_color). With Ctrl: the plain notes, white like the
@@ -808,6 +809,13 @@ static cell view_keys(ctx *x) {
     else if (d && d->name[1]) snprintf(k.own, sizeof k.own, "%s", d->name);  // B#
     else snprintf(k.own, sizeof k.own, "C%d", n / 12 - 1);
     k.under = d ? d->shortname : "";
+    if (!x->s->point) return k;
+    int fact = x->s->point - 1;
+    if (key != pointed(x->s, true) && key != pointed(x->s, false)) { k.on = 0; return k; }
+    k = lit("", key == pointed(x->s, true) ? .85 : 1, key == pointed(x->s, true) ? 3 : 0);
+    k.text = NULL;
+    agar_spell_fact(x->l, key == pointed(x->s, true) ? 0 : fact, k.own);
+    k.under = key == pointed(x->s, true) ? "R" : AGAR_FACTS[fact].shortname;
     return k;
 }
 
@@ -1273,7 +1281,7 @@ static void tap(agar_core *c, int key) {
         if (s->step >= 0 && s->view == AV_STEPS) { say_value(s, p->first); return; }
         if (same && (s->view == AV_MIX || s->view == AV_PAGE)) { home(s); return; }
         s->view = AV_MIX;
-        SAY(s, "A column per track. Hold the key for its own page", "%s on all tracks", AGAR_PARAMS[p->first].name);
+        SAY(s, "The grid has a column per track. Hold the key for its own page", "%s on all tracks", AGAR_PARAMS[p->first].name);
         if (p->second >= 0) snprintf(s->title, sizeof s->title, "%s left, %s right", AGAR_PARAMS[p->first].name, AGAR_PARAMS[p->second].name);
     } else {
         track_row(c, x.x);
@@ -1321,6 +1329,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
     c->dirty = true;
     if (!is_down && !atomic_load(&c->down[key])) return;
     atomic_store(&c->down[key], is_down);
+    if (is_down) s->point = 0;
     if (is_down && agar_roll_other(c, key)) agar_remember(c);
     if (!c->knob_open) memcpy(&c->before, &s->p, sizeof s->p);
     if (is_down) {
@@ -1363,10 +1372,68 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
     if (key != 112 + K_UNDO && !c->knob_open) agar_remember(c);
 }
 
+static int pointed(const agar_song *s, bool root) {  // the key of the root, or of the note that is shown above it
+    int first = mod(s->p.t[s->cur].v[AP_ROOT] - (30 + 5 * 3) - 2, 12) + 2, up = AGAR_FACTS[s->point - 1].up, rows = up < 3 ? 0 : up < 8 ? 1 : 2;
+    return 4 * 16 + first + (root ? 0 : up - 21 * rows);  // a row up is a fourth, 5 half steps
+}
+
+static bool screen_only(agar_core *c, int command, int value) {
+    agar_song *s = &c->song;
+    agar_track *t = &s->p.t[s->cur];
+    if (command == AGAR_DO_HIT) {
+        if (value < 0 || value >= t->v[AP_STEPS]) return true;
+        ctx x = context(c, s, value % 16, true);
+        if (!c->knob_open) memcpy(&c->before, &s->p, sizeof s->p);
+        flip(&x, value);
+        if (!c->knob_open) agar_remember(c);
+        return true;
+    }
+    if (command == AGAR_DO_EDIT) {
+        s->window = clamp(value, 0, t->v[AP_STEPS] - 1) / 16;
+        drop_steps(s);
+        s->latch = LATCH_NONE;
+        s->view = AV_ROLL;
+        agar_roll_open(c);
+        return true;
+    }
+    if (command == AGAR_DO_VIEW) {
+        s->point = 0;
+        if (s->view == value && !(value == AV_KEYS && s->learn.mode)) return true;
+        if (s->view == AV_KEYS || value == AV_KEYS) agar_practice_loaded(c);
+        s->latch = LATCH_NONE;
+        s->view = value == AV_TRACKS || value == AV_KEYS || value == AV_ROLL ? value : AV_STEPS;
+        if (s->view != AV_STEPS) go_to(s, s->cur);
+        if (s->view == AV_ROLL) agar_roll_open(c);
+        else if (s->view == AV_TRACKS) SAY(s, "Tap to add or remove a hit, hold a key to open its track", "All %d tracks", AGAR_TRACKS);
+        else if (s->view == AV_STEPS) home(s);
+        else { agar_teach(s, &c->lesson); say_layout(s, &c->lesson); }
+        return true;
+    }
+    if (command != AGAR_DO_POINT) return false;
+    if (value < 0 || value >= AGAR_INTERVALS) return true;
+    agar_practice_loaded(c);
+    s->latch = LATCH_NONE;
+    s->view = AV_KEYS;
+    s->point = value + 1;
+    agar_teach(s, &c->lesson);
+    char root[8], top[8];
+    agar_spell_fact(&c->lesson, 0, root);
+    agar_spell_fact(&c->lesson, value, top);
+    SAY(s, "", "%s to %s: %s", root, top, AGAR_FACTS[value].name);
+    DETAIL(s, "%s. The next key shows the scale again", AGAR_FACTS[value].shape);
+    if (!atomic_load(&c->running)) {
+        c->preview[0] = key_note(s, pointed(s, true));
+        c->preview[1] = key_note(s, pointed(s, false));
+        c->preview_count = c->preview[0] >= 0 && c->preview[1] < 128 ? value ? 2 : 1 : 0;
+    }
+    return true;
+}
+
 void agar_pages_do(agar_core *c, int command, int value) {  // buttons on the screen
     agar_song *s = &c->song;
     agar_track *t = &s->p.t[s->cur];
     c->dirty = true;
+    if (screen_only(c, command, value)) return;
     if (agar_practice_do(c, command, value)) return;
     if (command == AGAR_DO_RECORD) { agar_rec_switch(c); return; }
     if (command == AGAR_DO_MPE) {
@@ -1442,6 +1509,24 @@ void agar_pages_knob(agar_core *c, int which, int phase, int value) {
         say_value(s, k);
         if (alone) agar_remember(c);
     }
+}
+
+void agar_pages_turn(agar_core *c, int param, int phase, int value) {  // a knob of any parameter
+    agar_song *s = &c->song;
+    if (param >= AP_COUNT || (phase == AGAR_KNOB_END) > c->knob_open) return;
+    if (phase == AGAR_KNOB_TURN) {
+        bool alone = !c->knob_open;
+        if (alone) memcpy(&c->before, &s->p, sizeof s->p);
+        int by = value - agar_get(&s->p.t[s->cur], param, s->step);
+        if (by) put(s, param, 0, by);
+        say_value(s, param);
+        c->dirty = true;
+        if (alone) agar_remember(c);
+        return;
+    }
+    for (int i = 0; i < 16 && phase == AGAR_KNOB_START && (s->view == AV_STEPS || s->view == AV_MIX); i++)
+        if (PARS[i].first == param || PARS[i].second == param) s->par = i;
+    agar_pages_knob(c, 0, phase, value);
 }
 
 // ---------------------------------------------------------------- the picture

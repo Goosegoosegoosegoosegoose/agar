@@ -16,6 +16,7 @@ jobs:
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_learn.c -lm -o /tmp/test_learn && /tmp/test_learn
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_roll.c -lm -o /tmp/test_roll && /tmp/test_roll
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_record.c -lm -o /tmp/test_record && /tmp/test_record
+      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_window.c -lm -o /tmp/test_window && /tmp/test_window
       - run: pip install --break-system-packages lupa && python3 tests/test_link.py
   ipad:
     needs: core
@@ -57,7 +58,7 @@ jobs:
           test "$OK" = 1
       - name: Pictures of the window
         run: |
-          ls -la /tmp/pictures && cp /tmp/pictures/window4.png dist/window.png
+          ls -la /tmp/pictures && cp /tmp/pictures/window0.png dist/window.png
           for f in /tmp/pictures/*.png; do
             sips -Z 1800 -s format jpeg -s formatOptions 55 "$f" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $(basename "$f")"; base64 -i /tmp/small.jpg | fold -w 900 | sed 's/^/PIC:/'; echo "PICTURE END"

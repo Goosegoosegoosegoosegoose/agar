@@ -474,6 +474,24 @@ static void silence(void) {
     CHECK(n_got == 0);
 }
 
+// What only the window sends: hits, any knob, opening a page, and pointing at an interval.
+static void from_the_window(void) {
+#define DO(command, value) do { agar_do(&c->from_screen, command, value); block(64); } while (0)
+    reset(); solo(16, 4); int u = c->song.undos; DO(AGAR_DO_HIT, 1); CHECK(agar_hit(&T(0), 1) && c->song.undos == u + 1); DO(AGAR_DO_HIT, 1); CHECK(!agar_hit(&T(0), 1)); DO(AGAR_DO_HIT, 16); DO(AGAR_DO_HIT, -1); CHECK(c->song.undos == u + 2);
+    // a knob: one gesture is one Undo, and its parameter is the one that is chosen
+    for (int p = 0; p < AP_COUNT; p++) { reset(); if (p == AP_CYCLES || p == AP_RANDOM) continue; int was = T(0).v[p], to = was == AGAR_PARAMS[p].hi ? was - 1 : was + 1; u = c->song.undos; agar_turn(&c->from_screen, p, AGAR_KNOB_START, 0); block(64); for (int i = 0; i < 3; i++) { agar_turn(&c->from_screen, p, AGAR_KNOB_TURN, i == 1 ? was : to); block(64); } agar_turn(&c->from_screen, p, AGAR_KNOB_END, 0); block(64); CHECK(T(0).v[p] == to && c->song.undos == u + 1 && !c->knob_open); tap(CTL + 9); CHECK(T(0).v[p] == was); }
+    // it turns a step's own value if a step is picked
+    reset(); solo(16, 4); hold(4); agar_turn(&c->from_screen, AP_VELOCITY, AGAR_KNOB_TURN, 33); block(64); CHECK(agar_get(&T(0), AP_VELOCITY, 4) == 33 && T(0).v[AP_VELOCITY] == 95);
+    // pages
+    reset(); T(0).v[AP_STEPS] = 40; DO(AGAR_DO_EDIT, 35); CHECK(c->song.view == AV_ROLL && c->song.window == 2); DO(AGAR_DO_VIEW, AV_TRACKS); CHECK(c->song.view == AV_TRACKS); DO(AGAR_DO_VIEW, AV_KEYS); CHECK(c->song.view == AV_KEYS); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PAGE, 2)); block(64); CHECK(c->song.learn.mode == LEARN_PAGE); DO(AGAR_DO_VIEW, AV_STEPS); CHECK(c->song.view == AV_STEPS && !c->song.learn.mode);
+    // an interval on the keys: exactly two keys, the right distance apart, named, heard, and gone with the next key
+    for (int root = 0; root < 12; root++) for (int f = 0; f < AGAR_INTERVALS; f++) {
+        reset(); T(0).v[AP_ROOT] = (int16_t)root; T(0).v[AP_SCALE] = 1; n_got = 0; DO(AGAR_DO_POINT, f); look(); int lit = 0, low = -1, high = -1; for (int k = 0; k < 96; k++) if (seen[k].color) { lit++; int n = 30 + 5 * (7 - k / 16) + k % 16; if (low < 0 || n < low) low = n; if (n > high) high = n; }
+        CHECK(lit == (f ? 2 : 1) && high - low == AGAR_FACTS[f].up && low % 12 == root && n_got == (f ? 2 : 1)); tap(CTL + 13); look(); lit = 0; for (int k = 0; k < 96; k++) lit += seen[k].color > 0; CHECK(lit > 2);
+        char name[8], want[8]; agar_lesson l; agar_teach(&c->song, &l); agar_spell_fact(&l, f, name); const agar_degree *d = agar_find_degree(&l, (root + AGAR_FACTS[f].up) % 12); snprintf(want, 8, "%s", d ? d->name : name); if (d && !strcmp(d->shortname, AGAR_FACTS[f].shortname)) CHECK(!strcmp(name, want));
+    }
+}
+
 static void tidy(agar_pattern *p) {  // what a step's locks hold when they are off doesn't matter
     for (int i = 0; i < AGAR_TRACKS; i++) { agar_track *t = &p->t[i]; for (int k = t->note_count; k < 8; k++) t->notes[k] = 0; for (int s = 0; s < 64; s++) { for (int l = 0; l < AL_VALUES; l++) if (!(t->locked[s] >> l & 1)) t->lock[s][l] = 0;
         if (!(t->locked[s] >> AL_NOTES & 1)) t->lock_note_count[s] = 0;
@@ -518,7 +536,7 @@ static void mashing(void) {
 
 int main(void) {
     c = malloc(sizeof *c);
-    rhythm(); taking_out(); timing(); repeats(); pitches(); styles(); theory(); keys(); all_tracks(); together(); fingers(); silence(); mashing();
+    rhythm(); taking_out(); timing(); repeats(); pitches(); styles(); theory(); keys(); all_tracks(); together(); fingers(); silence(); from_the_window(); mashing();
     // lights: the first picture is all 128 keys, then only changes; an unchanged picture sends nothing
     reset(); agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); sent = 0;
     CHECK(agar_lights(c, v, count_send, NULL) == 128 && sent == 129); sent = 0; CHECK(agar_lights(c, v, count_send, NULL) == 0 && sent == 0);

@@ -1,4 +1,4 @@
-// Biblion on the screen: the same roll as on the grid, bigger. Where everything is, what a finger does and what to draw,
+// Biblion on the screen: the same roll as on the grid. Where everything is, what a finger does and what to draw,
 // without the iPad. plugin/AgarRollView.m only draws the shapes and passes on the touches. One thread: the screen's.
 #ifndef AGAR_BIBLION_H
 #define AGAR_BIBLION_H
@@ -21,6 +21,9 @@ typedef struct {
     bool own_size;                        // the user has zoomed
     bool loud;                            // Velocity is on: notes are dragged up and down
     int track;                            // the one that was shown last
+    bool aligned;                         // no buttons, no piano: only keys, right above the grid's. Set it before agar_biblion_init
+    int shown;                            // the part the grid showed last
+    int pick, pick_pitch;                 // the note that is picked, by its step. -1 for none
     float top[129];                       // where the row of each pitch begins, counted from the highest
     agar_rolled notes[AGAR_ROLLED];
     int count;

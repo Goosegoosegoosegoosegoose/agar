@@ -1,0 +1,675 @@
+// See window.h.
+#include "window.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// The theme's colors, in the order of AgarPaint in plugin/AgarTheme.h.
+enum { T_PAGE, T_PLATE, T_INK, T_SOFT, T_TITLE, T_BORDER, T_LEAF, T_CHOSEN, T_ON_CHOSEN, T_CLAY, T_SEA, T_ALARM };
+#define THEME AGAR_THEME
+#define WHITE 0xFFFFFFFFu
+#define BLACK 0x111111FFu
+#define FAINT 0x57504AFFu  // lines that matter less, on the dark plates
+#define GAP 4.
+#define HOLD .35           // seconds, as on the grid
+#define SLOP 9.
+enum { Z_NONE, Z_KEY, Z_STEP, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN };
+enum { KEY_EUCLID = 112 + 10, KEY_PETRI = 112 + 11, KEY_BIBLION = 112 + 12, ROW_PARAMETERS = 80, ROW_TRACKS = 96, ROW_CONTROL = 112 };
+enum { PICK_UP, PICK_DOWN, PICK_SHORTER, PICK_LONGER, PICK_REMOVE, PICK_FIRST, PICK_FREEZE };
+
+static double limit(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
+static int mod(int a, int n) { return ((a % n) + n) % n; }
+static const agar_track *track(const agar_window *w) { return &w->song.p.t[w->song.cur]; }
+
+// ---------------------------------------------------------------- colors
+
+static uint32_t screen(uint8_t color) {  // like ScreenColor in plugin/AgarViews.m
+    uint8_t rgb[3];
+    uint32_t v = 0;
+    agar_color_rgb(color, rgb);
+    for (int i = 0; i < 3; i++) v = v << 8 | (uint32_t)lround((.12 + pow(rgb[i] / 210., .6) * .88) * 255);
+    return v << 8 | 0xFF;
+}
+static uint32_t shade(int hue, int level) { return screen(AGAR_COLOR(hue, level)); }
+static bool bright(uint32_t c) { return (c >> 24) * .3 + (c >> 16 & 255) * .59 + (c >> 8 & 255) * .11 > .47 * 255; }
+static uint32_t on(uint32_t c) { return bright(c) ? BLACK : WHITE; }
+static uint32_t lighter(uint32_t c, double by) {
+    uint32_t v = 0;
+    for (int i = 24; i > 0; i -= 8) v = v << 8 | (uint32_t)lround((c >> i & 255) + (255 - (c >> i & 255)) * by);
+    return v << 8 | 0xFF;
+}
+
+// ---------------------------------------------------------------- the parameters, as on row 6
+
+typedef struct { const char *name; int hue, count, param[2]; } column;
+static const column COLUMNS[16] = {
+    {"Steps", 9, 2, {AP_STEPS, AP_LENGTH}}, {"Pulses", 8, 2, {AP_PULSES, AP_ROTATE}}, {"Division", 7, 1, {AP_DIVISION}}, {"Cycles", 15, 0, {0}},
+    {"Repeats", 2, 2, {AP_REPEATS, AP_RAMP}}, {"Time", 3, 2, {AP_TIME, AP_PACE}}, {"Voicing", 12, 2, {AP_VOICING, AP_STYLE}}, {"Range", 13, 2, {AP_RANGE, AP_PHRASE}},
+    {"Velocity", 1, 2, {AP_VELOCITY, AP_PROBABILITY}}, {"Sustain", 6, 1, {AP_SUSTAIN}}, {"Accent", 4, 2, {AP_ACCENT, AP_GROOVE}}, {"Timing", 5, 2, {AP_TIMING, AP_DELAY}},
+    {"Pitch", 10, 1, {AP_PITCH}}, {"Scale", 11, 2, {AP_SCALE, AP_ROOT}}, {"Channel", 0, 1, {AP_CHANNEL}}, {"Random", 14, 0, {0}}};
+static const int BESIDE_ROLL[5][2] = {{AP_PULSES, 8}, {AP_ROTATE, 9}, {AP_REPEATS, 2}, {AP_RANGE, 13}, {AP_VELOCITY, 1}};
+
+static uint32_t hue_of(int hue) {  // clear on the dark plates. Some hues are too dark there as they are
+    uint32_t c = shade(hue, 7);
+    return hue == 11 ? lighter(c, .38) : hue == 12 || hue == 1 || hue == 10 ? lighter(c, .14) : c;
+}
+
+// A knob goes through a choice in the order that makes sense: short to long, easy scales first.
+static const int8_t LENGTH_ORDER[16] = {14, 13, 12, 11, 10, 9, 0, 1, 2, 3, 4, 5, 6, 7, 15, 8}, TIME_ORDER[12] = {0, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 6},
+    SCALE_ORDER[AGAR_SCALES] = {1, 2, 3, 8, 9, 10, 16, 11, 12, 13, 14, 15, 17, 18, 4, 5, 6, 0, 7};
+static const int8_t *order_of(int param) { return param == AP_LENGTH ? LENGTH_ORDER : param == AP_DIVISION || param == AP_TIME ? TIME_ORDER : param == AP_SCALE ? SCALE_ORDER : NULL; }
+static int place_of(int param, int value) {
+    const int8_t *order = order_of(param);
+    for (int i = 0; order && i <= AGAR_PARAMS[param].hi; i++) if (order[i] == value) return i;
+    return value;
+}
+static void span(const agar_window *w, int param, int *lo, int *hi) {
+    *lo = AGAR_PARAMS[param].lo;
+    *hi = param == AP_PULSES ? track(w)->v[AP_STEPS] : param == AP_ROTATE ? track(w)->v[AP_STEPS] - 1 : AGAR_PARAMS[param].hi;
+}
+
+// ---------------------------------------------------------------- drawing
+
+typedef struct { agar_window *w; agar_picture *p; } pen;
+
+static agar_ink *ink(pen *d, int kind, double x, double y, double w, double h, uint32_t fill) {
+    static agar_ink spare;
+    agar_ink *q = d->p->count == AGAR_INKS ? &spare : &d->p->ink[d->p->count++];
+    memset(q, 0, sizeof *q);
+    q->kind = (uint8_t)kind;
+    q->x = (float)x; q->y = (float)y; q->w = (float)w; q->h = (float)h;
+    q->fill = fill;
+    return q;
+}
+static agar_ink *box(pen *d, double x, double y, double w, double h, double round, uint32_t fill) {
+    agar_ink *q = ink(d, INK_BOX, x, y, w, h, fill);
+    q->round = (float)round;
+    return q;
+}
+static agar_ink *edge(agar_ink *q, double line, uint32_t color) { q->line = (float)line; q->edge = color; return q; }
+static void line(pen *d, double x, double y, double to_x, double to_y, double wide, uint32_t color) { edge(ink(d, INK_LINE, x, y, to_x, to_y, 0), wide, color); }
+static agar_ink *dot(pen *d, double x, double y, double r, uint32_t fill) { return box(d, x - r, y - r, 2 * r, 2 * r, r, fill); }
+static agar_ink *text(pen *d, double x, double y, double w, double h, const char *words, int font, double size, uint32_t color) {  // one line, in the middle
+    agar_ink *q = ink(d, INK_BOX, x, y, w, h, 0);
+    snprintf(q->text, sizeof q->text, "%s", words);
+    q->font = (uint8_t)font; q->size = (float)size; q->ink = color; q->align = 1; q->lines = 1;
+    return q;
+}
+static void corner(pen *d, agar_ink *q, double x, double y) {
+    if (!q->points) q->first = (int16_t)d->p->points;
+    if (d->p->points == AGAR_INK_POINTS) return;
+    d->p->point[d->p->points][0] = (float)x;
+    d->p->point[d->p->points++][1] = (float)y;
+    q->points++;
+}
+static void zone(pen *d, int what, int index, double x, double y, double w, double h) {
+    if (d->w->zones == (int)(sizeof d->w->zone / sizeof *d->w->zone)) return;
+    d->w->zone[d->w->zones++] = (agar_zone){(uint8_t)what, (int16_t)index, (float)x, (float)y, (float)w, (float)h};
+}
+
+static double column_wide(const agar_window *w) { return (w->width + GAP) / 16; }  // from one key to the next
+
+// A key of the grid, exactly as the grid shows it.
+static void key(pen *d, int k, double x, double y, double w, double h) {
+    const agar_cell *cell = &d->w->cell[k];
+    uint32_t c = screen(cell->color);
+    double side = fmin(w, h);
+    bool all = d->w->page == PAGE_TRACKS && k < ROW_CONTROL, lit = cell->color % 8 == 7 && k >= ROW_PARAMETERS && !all;
+    agar_ink *q = box(d, x, y, w, h, fmin(9, side * .17), c);
+    if (lit) edge(q, 3, THEME(T_INK));
+    uint32_t words = bright(c) ? BLACK : cell->color ? WHITE : 0xB3A798FF;
+    bool two = cell->under[0];
+    double size = limit(side * .36, 13, 21);
+    if (strlen(cell->label) > 5) size = fmin(size, 16);
+    if (all && k % 16 == 0 && !cell->label[0]) { char number[4]; snprintf(number, sizeof number, "%d", k / 16 + 1); text(d, x + 2, y, w - 4, h, number, FONT_KEYS, size, words); }
+    if (cell->label[0]) text(d, x + 2, two ? y + h * .1 : y, w - 4, two ? h * .44 : h, cell->label, FONT_KEYS, size, words);
+    if (two) text(d, x + 2, y + h * .5, w - 4, h * .38, cell->under, FONT_KEYS, limit(side * .34, 12, 19), words);
+    zone(d, Z_KEY, k, x - GAP / 2, y - GAP / 2, w + GAP, h + GAP);
+}
+static void keys(pen *d, int first, int rows, double y, double h, int gap_after) {  // rows of the grid, in this height
+    double wide = column_wide(d->w), each = (h + GAP - (gap_after ? 6 : 0)) / rows;
+    for (int r = 0; r < rows; r++)
+        for (int x = 0; x < 16; x++) key(d, first + r * 16 + x, x * wide, y + r * each + (gap_after && r >= gap_after ? 6 : 0), wide - GAP, each - GAP);
+}
+
+static void knob(pen *d, int param, uint32_t color, uint32_t rest, uint32_t words, double x, double y, double w, double h) {
+    int lo, hi, value = agar_get(track(d->w), param, d->w->song.step);
+    char name[32];
+    span(d->w, param, &lo, &hi);
+    if (param == AP_PULSES) value = (int)limit(value, lo, hi);
+    agar_format(param, value, name, sizeof name);
+    int at = place_of(param, value);
+    double label = limit(h * .2, 14, 19), r = fmin(w * .42, (h - label) * .47), mx = x + w / 2, my = y + label + 3 + r, far = 2.35;
+    double spot = -far + 2 * far * (hi > lo ? (at - lo) / (double)(hi - lo) : 0), zero = lo < 0 ? -far + 2 * far * -lo / (hi - lo) : -far;
+    text(d, x, y, w, label, AGAR_PARAMS[param].name, FONT_HAND, label, words);
+    agar_ink *q = edge(ink(d, INK_ARC, mx, my, r - 3, 0, 0), fmax(4, r * .2), rest);
+    q->from = (float)-far; q->to = (float)far;
+    q = edge(ink(d, INK_ARC, mx, my, r - 3, 0, 0), fmax(4, r * .2), color);
+    q->from = (float)fmin(zero, spot - .02); q->to = (float)fmax(zero, spot + .02);
+    text(d, mx - r * .74, my - r * .4, r * 1.48, r * .8, name, FONT_BOLD, limit(r * .62, 14, 24), words);
+    zone(d, Z_KNOB, param, x, y, w, h);
+}
+
+// ---------------------------------------------------------------- the pictures of the parameters, 170 wide and 165 high
+
+typedef struct { pen *d; double x, y, k; } easel;
+static void e_box(easel *e, double x, double y, double w, double h, uint32_t fill, uint32_t rim, double wide) { edge(box(e->d, e->x + x * e->k, e->y + y * e->k, w * e->k, h * e->k, 2 * e->k, fill), rim ? wide * e->k : 0, rim); }
+static void e_dot(easel *e, double x, double y, double r, uint32_t fill, uint32_t rim, double wide) { edge(dot(e->d, e->x + x * e->k, e->y + y * e->k, r * e->k, fill), rim ? wide * e->k : 0, rim); }
+static void e_line(easel *e, double x, double y, double to_x, double to_y, double wide, uint32_t c) { line(e->d, e->x + x * e->k, e->y + y * e->k, e->x + to_x * e->k, e->y + to_y * e->k, wide * e->k, c); }
+static uint32_t dim(uint32_t c, double by) { return (c & 0xFFFFFF00) | (uint32_t)lround(255 * by); }
+
+static void picture(pen *d, int which, double x, double y, double w, double h) {
+    const agar_window *win = d->w;
+    const agar_track *t = track(win);
+    double k = fmin(w / 180, h / 172);
+    easel me = {d, x + (w - 160 * k) / 2, y + (h - 165 * k) / 2 - 8 * k, k}, *e = &me;
+    uint32_t c = hue_of(COLUMNS[which].hue);
+    int n = t->v[AP_STEPS], now = win->now, step = win->song.step;
+#define V(param) agar_get(t, param, step)
+    if (which == 0) {  // a square for every step
+        int across = n > 32 ? 8 : n > 16 ? 8 : 4, down = n > 32 ? 8 : 4;
+        double s = 134. / fmax(across, down * (across == 8 && down == 4 ? 1 : 1)), size = s * .82;
+        for (int i = 0; i < across * down; i++) {
+            bool there = i < n, hit = there && agar_hit(t, i);
+            e_box(e, 13 + i % across * s, 26 + i / across * s + (across == 8 && down == 4 ? 33 : 0), size, size, i == now ? WHITE : hit ? c : there ? FAINT : 0, there ? c : FAINT, 1.6);
+        }
+    } else if (which == 1) {  // the hits on a wheel: the shape between them is the rhythm
+        e_dot(e, 80, 95, 66, 0, FAINT, 3);
+        agar_ink *q = edge(ink(d, INK_SHAPE, 0, 0, 0, 0, dim(c, .32)), 2.5 * k, c);
+        for (int i = 0; i < n; i++) if (agar_hit(t, i)) corner(d, q, e->x + (80 + 66 * sin(i * 2 * M_PI / n)) * k, e->y + (95 - 66 * cos(i * 2 * M_PI / n)) * k);
+        e_dot(e, 80, 95, 12, 0, c, 2.5);
+        double r = limit(150. / n, 3, 9);
+        for (int i = 0; i < n; i++) e_dot(e, 80 + 66 * sin(i * 2 * M_PI / n), 95 - 66 * cos(i * 2 * M_PI / n), i == now ? r + 2.5 : agar_hit(t, i) ? r : r * .65, i == now ? WHITE : agar_hit(t, i) ? c : 0x1E1A17FF, c, 2);
+    } else if (which == 2) {  // a temple: a column for every step of half a bar
+        int m = (int)limit(round(8 / AGAR_DIVISIONS[t->v[AP_DIVISION]]), 1, 24);
+        double each = 124. / m, thick = fmin(each * .5, 20);
+        agar_ink *q = edge(ink(d, INK_SHAPE, 0, 0, 0, 0, 0), 3 * k, c);
+        corner(d, q, e->x + 12 * k, e->y + 52 * k); corner(d, q, e->x + 80 * k, e->y + 18 * k); corner(d, q, e->x + 148 * k, e->y + 52 * k);
+        e_box(e, 12, 52, 136, 8, c, 0, 0);
+        e_box(e, 12, 164, 136, 8, c, 0, 0);
+        for (int i = 0; i < m; i++) {
+            double left = 18 + each * (i + .5) - thick / 2;
+            e_box(e, left, 66, thick, 92, dim(c, i ? .75 : 1), 0, 0);
+            if (m < 13) { e_box(e, left - 3, 60, thick + 6, 6, c, 0, 0); e_box(e, left - 3, 158, thick + 6, 6, c, 0, 0); }
+        }
+    } else if (which == 4) {
+        int m = (int)fmin(V(AP_REPEATS), 23);
+        double each = 134. / (m + 1);
+        for (int i = 0; i <= m; i++) {
+            double high = limit(70 + V(AP_RAMP) * i * 5, 6, 140);
+            e_box(e, 13 + i * each, 165 - high, fmin(each * .84, 26), high, dim(c, i ? .6 : 1), 0, 0);
+        }
+        e_line(e, 8, 168, 152, 168, 3, c);
+    } else if (which == 5) {
+        double at = 14, gap = limit(AGAR_DIVISIONS[V(AP_TIME)] * 13, 4, 140);
+        for (int i = 0; i < 26 && at < 152; i++) {
+            e_line(e, at, 40 + fmin(i, 20) * 2, at, 150 - fmin(i, 20) * 2, i ? 3 : 6, dim(c, limit(1 - i * .05, .3, 1)));
+            at += gap;
+            gap = fmax(gap * (1 + V(AP_PACE) * .04), 3);
+        }
+        e_line(e, 8, 160, 152, 160, 3, FAINT);
+    } else if (which == 6) {
+        int voicing = V(AP_VOICING), style = V(AP_STYLE) % 5;
+        for (int i = 0; i < 3; i++) e_line(e, 8, 60 + i * 38, 152, 60 + i * 38, 2, FAINT);
+        for (int i = 0; i < 4; i++) {
+            double high = 142 - i * 24 - (i < abs(voicing) ? voicing * 5. : 0);
+            e_dot(e, V(AP_STYLE) < 5 ? 80 + (style ? (i - 1.5) * 8 : 0) : 26 + (style == 2 ? (int[]){0, 2, 1, 3}[i] : i) * 36, limit(high, 26, 172), 12, dim(c, .6 + i * .13), 0, 0);
+        }
+    } else if (which == 7 || which == 10) {
+        bool range = which == 7;
+        double most = range ? 15 : 15, amount = V(range ? AP_RANGE : AP_ACCENT) / most;
+        amount = (amount < 0 ? -1 : 1) * sqrt(fabs(amount));  // small amounts can be seen too
+        int shape = t->v[range ? AP_PHRASE : AP_GROOVE];
+        e_line(e, 8, 95, 152, 95, 2.5, FAINT);
+        for (int i = 0; i < (range ? 40 : 16); i++) {
+            if (range) e_line(e, 10 + i * 3.5, 95 - 64 * amount * agar_phrase(shape, i / 40.), 13.5 + i * 3.5, 95 - 64 * amount * agar_phrase(shape, fmin((i + 1) / 40., .9999)), 5, c);
+            else {
+                double v = 64 * amount * agar_groove(shape, i / 16.);
+                e_box(e, 11 + i * 8.7, v > 0 ? 95 - v : 95, 6.5, fmax(fabs(v), 2), c, 0, 0);
+            }
+        }
+    } else if (which == 8) {  // the steps that can be seen on top
+        int from = (int)limit(win->song.window, 0, (n - 1) / 16) * 16;
+        for (int i = from; i < from + 16 && i < n; i++) {
+            double high = agar_get(t, AP_VELOCITY, i) / 127. * 140;
+            for (int q = 0; q < win->count; q++) if (win->notes[q].step == i) high = win->notes[q].velocity / 127. * 140;
+            e_box(e, 11 + (i - from) * 8.7, 168 - high, 6.5, high, i == now ? WHITE : agar_hit(t, i) ? c : FAINT, 0, 0);
+        }
+        e_line(e, 8, 170, 152, 170, 3, c);
+    } else if (which == 9) {
+        for (int i = 0; i < 4; i++) {
+            e_line(e, 14 + i * 34, 28, 14 + i * 34, 168, 2, FAINT);
+            e_box(e, 14 + i * 34, 40 + i * 30, fmin(34. * V(AP_SUSTAIN) / 100 - 2, 150 - i * 34), 16, dim(c, .88), 0, 0);
+        }
+    } else if (which == 11) {
+        for (int i = 0; i < 8; i++) {
+            double at = 22 + i % 4 * 36, high = 62 + i / 4 * 68;
+            e_line(e, at, high - 24, at, high + 24, 2.5, FAINT);
+            e_dot(e, at + (i % 2 ? V(AP_TIMING) * 1.8 : 0) + limit(t->v[AP_DELAY] / 6., -14, 14), high, 9, dim(c, i % 2 ? 1 : .6), 0, 0);
+        }
+    } else if (which == 12) {  // a lyre with a string for every note of the scale. The ones the track plays are lit
+        agar_lesson l;
+        int pool[AGAR_POOL], m = agar_pool(t, step, pool);
+        agar_teach(&win->song, &l);
+        for (int side = 0; side < 2; side++) {
+            static const double ARM[8][2] = {{34, 150}, {18, 124}, {11, 98}, {13, 74}, {20, 54}, {30, 36}, {40, 24}, {40, 24}};
+            for (int i = 0; i < 6; i++) e_line(e, side ? 160 - ARM[i][0] : ARM[i][0], ARM[i][1], side ? 160 - ARM[i + 1][0] : ARM[i + 1][0], ARM[i + 1][1], 6, c);
+        }
+        e_line(e, 26, 46, 134, 46, 5, c);
+        agar_ink *q = ink(d, INK_SHAPE, 0, 0, 0, 0, c);
+        for (int i = 0; i <= 12; i++) corner(d, q, e->x + (34 + 92 * i / 12.) * k, e->y + (150 - 6 * sin(M_PI * i / 12)) * k);
+        for (int i = 12; i >= 0; i--) corner(d, q, e->x + (34 + 92 * i / 12.) * k, e->y + (150 + 22 * sin(M_PI * i / 12)) * k);
+        for (int i = 0; i < l.count; i++) {
+            double at = 80 + (i - (l.count - 1) / 2.) * fmin(10, 78. / l.count);
+            bool plays = false;
+            for (int q2 = 0; q2 < m; q2++) plays |= mod(pool[q2], 12) == l.note[i].pc;
+            e_line(e, at, 48, at, 146, plays ? 4.5 : 2, plays ? c : FAINT);
+        }
+    } else if (which == 13) {  // the circle of fifths: tap a note to make it the root
+        agar_lesson l;
+        agar_teach(&win->song, &l);
+        e_dot(e, 80, 95, 62, 0, FAINT, 2);
+        for (int i = 0; i < 12; i++) {
+            int pc = i * 7 % 12;
+            const agar_degree *note = agar_find_degree(&l, pc);
+            double at = 80 + 62 * sin(i * M_PI / 6), high = 95 - 62 * cos(i * M_PI / 6);
+            uint32_t fill = note ? screen(agar_interval_color(note->shortname)) : 0x1E1A17FF;
+            e_dot(e, at, high, 15, fill, note && !note->up ? WHITE : FAINT, note && !note->up ? 3.5 : 1.6);
+            text(d, e->x + (at - 14) * k, e->y + (high - 10) * k, 28 * k, 20 * k, note ? note->name : AGAR_NOTE_NAMES[pc], FONT_KEYS, fmax(13, 13.5 * k), note ? on(fill) : 0xB3A798FF);
+            zone(d, Z_ROOT, pc, e->x + (at - 16) * k, e->y + (high - 16) * k, 32 * k, 32 * k);
+        }
+    } else if (which == 14) {
+        for (int i = 0; i < 16; i++) {
+            bool also = t->more_channels >> i & 1, main = i + 1 == t->v[AP_CHANNEL];
+            e_dot(e, 20 + i % 4 * 40, 34 + i / 4 * 40, main ? 17 : 13, main ? c : also ? dim(c, .45) : 0, c, main ? 0 : 2);
+        }
+    } else {
+        e_line(e, 56, 95, 104, 95, 5, FAINT);
+    }
+#undef V
+}
+
+// ---------------------------------------------------------------- Euclid
+
+static void strip(pen *d, double y, double h) {  // the 16 steps with their notes, higher ones higher up
+    agar_window *w = d->w;
+    const agar_track *t = track(w);
+    int n = t->v[AP_STEPS], from = (int)limit(w->song.window, 0, (n - 1) / 16) * 16, low = 128, high = -1;
+    double wide = column_wide(w), tall = limit(h * .27, 15, 24);
+    agar_lesson l;
+    agar_teach(&w->song, &l);
+    for (int i = 0; i < w->count; i++) if (w->notes[i].step >= from && w->notes[i].step < from + 16) { low = w->notes[i].pitch < low ? w->notes[i].pitch : low; high = w->notes[i].pitch > high ? w->notes[i].pitch : high; }
+    for (int i = 0; i < 16; i++) {
+        int step = from + i;
+        bool there = step < n, mine = there && agar_hit(t, step) && agar_own(t, step), hit = there && agar_hit(t, step);
+        agar_ink *q = box(d, i * wide, y, wide - GAP, h, 9, step == w->now ? shade(0, 7) : hit ? shade(mine ? 2 : 9, 3) : there ? shade(9, 0) : 0x1E1A17FF);
+        if (there && (step == w->song.step || w->song.more_steps >> step & 1)) edge(q, 3, WHITE);
+        if (there) zone(d, Z_STEP, step, i * wide - GAP / 2, y, wide, h);
+        if (there && !hit) { char number[4]; snprintf(number, sizeof number, "%d", step + 1); text(d, i * wide, y + h - 21, wide - GAP, 18, number, FONT_HAND, 15, step == w->now ? BLACK : 0x8FB4BCFF); }
+    }
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < w->count; i++) {
+            const agar_rolled *q = &w->notes[i];
+            if (q->step < from || q->step >= from + 16) continue;
+            double x = (q->step - from) * wide + 4, top = y + 4 + (h - 8 - tall) * (high - low < 7 ? .5 + ((high + low) / 2. - q->pitch) / 14 : (high - q->pitch) / (double)(high - low));
+            double long_ = fmin(q->steps, 16 - (q->step - from)) * wide - 12, first = wide - 12;
+            char name[8];
+            bool now = q->step == w->now;
+            if (!pass) { if (q->steps > 1) box(d, x, top, long_, tall, 6, shade(14, 5)); continue; }
+            uint32_t c = shade(q->made ? 9 : 2, 7);
+            edge(box(d, x, top, first, tall, 6, q->made ? 0x0A1E22FF : c), 2.5, now ? 0x0B6170FF : c);
+            agar_spelled(&l, q->pitch, name);
+            if (first < 34) name[strcspn(name, "-0123456789")] = 0;
+            text(d, x + 2, top, first - 4, tall, name, FONT_BOLD, fmin(tall * .84, 18), q->made ? WHITE : BLACK);
+        }
+}
+
+static void section(pen *d, int which, double x, double y, double w, double h, bool sideways) {
+    const column *c = &COLUMNS[which];
+    bool here = which == d->w->song.par, any = c->count > 0;
+    double head = limit(h * .105, 20, 34);
+    uint32_t bar = any ? shade(c->hue, here ? 7 : 4) : 0x3A322BFF, words = 0xF5EAD4FF;
+    edge(box(d, x + 1.5, y + 1.5, w - 3, h - 3, 12, any ? shade(c->hue, 0) : 0x1E1A17FF), 3, shade(c->hue, here ? 7 : any ? 3 : 1));
+    box(d, x + 3, y + 3, w - 6, head, 9, bar);
+    text(d, x + 8, y + 3, w - 16, head, c->name, FONT_GREEK, limit(head * .62, 14, 20), any ? on(bar) : 0xB3A798FF);
+    zone(d, Z_COLUMN, which, x, y, w, head + 4);
+    y += head + 6;
+    h -= head + 10;
+    if (!any) { picture(d, which, x, y, w, h * .6); text(d, x + 6, y + h * .62, w - 12, 22, "Comes later", FONT_HAND, 18, 0xB3A798FF); return; }
+    double knobs = sideways ? h : limit(h * .37, 70, 130), each = sideways ? fmin(w * .29, 130) : fmin((w - 8) / 2, 120);
+    if (sideways) picture(d, which, x + 4, y, w - 12 - each * c->count, h);
+    else picture(d, which, x + 4, y, w - 8, h - knobs);
+    double left = sideways ? x + w - 8 - each * c->count : x + w / 2 - each * c->count / 2;
+    for (int i = 0; i < c->count; i++) knob(d, c->param[i], hue_of(c->hue), FAINT, words, left + i * each, sideways ? y + (h - fmin(h, 130)) / 2 : y + h - knobs, each, sideways ? fmin(h, 130) : knobs);
+}
+
+// ---------------------------------------------------------------- the strip of the scale, and the facts
+
+static void scale_strip(pen *d, double y, double h) {
+    agar_lesson l;
+    agar_teach(&d->w->song, &l);
+    int n = l.count + 1;
+    double each = d->w->width / n, side = fmin(h - 4, fmin(each * .66, 76));
+    for (int i = 0; i < n && l.count; i++) {
+        const agar_degree *q = &l.note[i % l.count];
+        uint32_t c = screen(agar_interval_color(q->shortname));
+        double x = i * each + (each - side) / 2 - (i + 1 < n ? 0 : 0);
+        box(d, x, y + (h - side) / 2, side, side, 9, c);
+        text(d, x + 2, y + (h - side) / 2 + side * .08, side - 4, side * .48, q->name, FONT_BOLD, side * .42, on(c));
+        text(d, x + 2, y + (h - side) / 2 + side * .54, side - 4, side * .38, i == l.count && !l.note[0].up ? "P8" : q->shortname, FONT_BOLD, fmax(side * .32, 14), on(c));
+        if (i + 1 < n) text(d, x + side, y, each - side, h, q->step == 1 ? "H" : q->step == 2 ? "W" : q->step == 3 ? "W+H" : "..", FONT_HAND, limit(h * .26, 14, 21), THEME(T_INK));
+    }
+}
+
+static const char *const DEGREES[7][3] = {
+    {"Tonic", "Home. Everything comes back here.", "Rest"}, {"Supertonic", "One step above home. Its chord likes to go to the dominant.", "Moving"},
+    {"Mediant", "Halfway from home to the dominant. It decides major or minor.", "Color"}, {"Subdominant", "As far below home as the dominant is above it. It leads away from home.", "Moving"},
+    {"Dominant", "The strongest partner of home, and it pulls back to it.", "Tension"}, {"Submediant", "In major, home of the relative minor.", "Color"}, {"Leading tone", "A half step under home. It pulls up.", "Tension"}};
+
+static void fact_line(pen *d, double x, double *y, double w, double each, const char *name, const char *is) {
+    line(d, x, *y, x + w, *y, 1.4, THEME(T_BORDER));
+    text(d, x, *y + 1, fmin(w * .24, 96), each - 2, name, FONT_HAND, limit(each * .66, 14, 19), THEME(T_SOFT))->align = 0;
+    text(d, x + fmin(w * .24, 96) + 6, *y + 1, w - fmin(w * .24, 96) - 6, each - 2, is, FONT_HAND, limit(each * .68, 14, 20), THEME(T_INK))->align = 0;
+    *y += each;
+}
+
+static int fact_of(const agar_degree *n) {  // its number in AGAR_FACTS
+    for (int i = 0; i < AGAR_INTERVALS; i++) if (!strcmp(AGAR_FACTS[i].shortname, n->shortname)) return i;
+    for (int i = 0; i < AGAR_INTERVALS; i++) if (AGAR_FACTS[i].up == n->up) return i;
+    return 0;
+}
+
+static void facts(pen *d, double h) {
+    agar_window *w = d->w;
+    bool degrees = w->petri == PETRI_DEGREES;
+    agar_lesson l;
+    agar_teach(&w->song, &l);
+    int count = degrees ? l.count == 7 ? 7 : 0 : AGAR_INTERVALS, across = degrees ? 2 : 3, down = degrees ? 4 : 5, now = degrees ? w->degree : w->interval;
+    double left = count ? w->width * .48 : 0, each = (left + 6) / across, high = (h + 6) / down;
+    char line_[120], root[8], name[16];
+    agar_spell_fact(&l, 0, root);
+    for (int i = 0; i < count; i++) {
+        const agar_degree *n = degrees ? &l.note[i] : NULL;
+        for (int k = 0; !degrees && k < l.count; k++) if (!strcmp(l.note[k].shortname, AGAR_FACTS[i].shortname)) n = &l.note[k];
+        if (!degrees && i == AGAR_INTERVALS - 1 && l.count && !l.note[0].up) n = &l.note[0];
+        uint32_t c = n ? screen(agar_interval_color(n->shortname)) : 0x1E1A17FF, words = n ? on(c) : 0xD8CFC0FF;
+        double x = i % across * each, y = i / across * high;
+        edge(box(d, x + 2, y + 2, each - 10, high - 10, 11, c), i == now ? 4 : 2, i == now ? THEME(T_TITLE) : THEME(T_INK));
+        if (degrees) snprintf(line_, sizeof line_, "%d  %s", i + 1, n->name); else { agar_spell_fact(&l, i, name); snprintf(line_, sizeof line_, "%s   %s", AGAR_FACTS[i].shortname, name); }
+        text(d, x + 8, y + high * .06, each - 22, high * .46, line_, FONT_BOLD, limit(high * .36, 16, 28), words);
+        text(d, x + 6, y + high * .46, each - 18, high * .32, degrees ? i == 6 && !strcmp(n->shortname, "m7") ? "Subtonic" : DEGREES[i][0] : AGAR_FACTS[i].name, FONT_HAND, limit(high * .26, 14, 20), words);
+        zone(d, Z_FACT, i, x, y, each, high);
+    }
+    double x = left + (count ? 10 : 0) + 2, wide = w->width - x - 2, y = 10, tall = limit(h * .13, 34, 50), row = limit(fmin(h * .083, (h - tall - 24) / 9.35), 14, 34);
+    edge(ink(d, INK_PAPER, x, 1, wide, h - 2, THEME(T_PLATE)), 2, THEME(T_INK));
+    x += 14; wide -= 28;
+#define TITLE(words) do { text(d, x, y, wide, row * 1.25, words, FONT_BOLD, limit(h * .085, 20, 34), THEME(T_TITLE))->align = 0; y += row * 1.3; } while (0)
+#define ABOUT(words) do { agar_ink *q = text(d, x, y, wide, row * 1.9, words, FONT_HAND, limit(h * .057, 15, 22), THEME(T_INK)); q->align = 0; q->lines = 0; y += row * 2; } while (0)
+    if (!count) {
+        TITLE("No degrees here");
+        snprintf(line_, sizeof line_, "Degrees need a scale with seven notes. %s has %d. Choose another one in Euclid, under Scale.", l.title, l.count);
+        ABOUT(line_);
+        return;
+    }
+    if (!degrees) {
+        const agar_fact *f = &AGAR_FACTS[now];
+        agar_spell_fact(&l, now, name);
+        snprintf(line_, sizeof line_, "%s   %s", f->shortname, f->name);
+        TITLE(line_);
+        ABOUT(f->about);
+        char from[16];
+        snprintf(from, sizeof from, "From %s", root);
+        snprintf(line_, sizeof line_, "%s to %s, %d half step%s", root, name, f->up, f->up == 1 ? "" : "s");
+        fact_line(d, x, &y, wide, row, from, line_);
+        fact_line(d, x, &y, wide, row, "Degree", f->number);
+        fact_line(d, x, &y, wide, row, "On the grid", f->shape);
+        fact_line(d, x, &y, wide, row, "Sound", f->sound);
+        fact_line(d, x, &y, wide, row, "Job", f->job);
+        fact_line(d, x, &y, wide, row, "Turned over", f->turned);
+    } else {
+        static const char *const ROMAN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"}, *const SMALL[7] = {"i", "ii", "iii", "iv", "v", "vi", "vii"};
+        const agar_degree *n = &l.note[now], *third = &l.note[(now + 2) % 7], *fifth = &l.note[(now + 4) % 7];
+        int a = mod(third->up - n->up, 12), b = mod(fifth->up - n->up, 12);
+        bool sub = now == 6 && !strcmp(n->shortname, "m7");
+        const char *kind = a == 4 ? b == 8 ? "augmented" : b == 6 ? "major, flat 5th" : "major" : a == 3 ? b == 6 ? "diminished" : "minor" : "neither major nor minor";
+        snprintf(line_, sizeof line_, "%d   %s", now + 1, sub ? "Subtonic" : DEGREES[now][0]);
+        TITLE(line_);
+        ABOUT(sub ? "A whole step under home, so it pulls less than a leading tone." : DEGREES[now][1]);
+        snprintf(line_, sizeof line_, "%s, the %s of %s", n->name, now ? n->longname : "root", root);
+        fact_line(d, x, &y, wide, row, "Note", line_);
+        snprintf(line_, sizeof line_, "%s%s   %s %s", (a == 3 ? SMALL : ROMAN)[now], a == 3 && b == 6 ? "o" : a == 4 && b == 8 ? "+" : "", n->name, kind);
+        fact_line(d, x, &y, wide, row, "Chord", line_);
+        snprintf(line_, sizeof line_, "%s  %s  %s", n->name, third->name, fifth->name);
+        fact_line(d, x, &y, wide, row, "Its notes", line_);
+        fact_line(d, x, &y, wide, row, "Feels like", sub ? "Moving" : DEGREES[now][2]);
+    }
+    ink(d, INK_PAPER, x, h - tall - 9, wide, tall, THEME(T_CHOSEN))->edge = THEME(T_INK);
+    text(d, x + 8, h - tall - 9, wide - 16, tall, "Show me on the keys", FONT_GREEK, limit(tall * .38, 14, 19), THEME(T_ON_CHOSEN));
+    zone(d, Z_SHOW, degrees ? fact_of(&l.note[now]) : now, x, h - tall - 9, wide, tall);
+}
+
+// ---------------------------------------------------------------- below the roll
+
+static const agar_rolled *picked(const agar_window *w) {
+    for (int i = 0; w->roll && i < w->count; i++) if (w->notes[i].step == w->roll->pick && w->notes[i].pitch == w->roll->pick_pitch) return &w->notes[i];
+    return NULL;
+}
+
+static void below_roll(pen *d, double y, double h) {
+    agar_window *w = d->w;
+    static const char *const NAMES[7] = {"Higher", "Lower", "Shorter", "Longer", "Remove", "Take the first one", "Take all (Freeze)"};
+    int knobs = w->width < 560 ? 2 : w->width < 760 ? 3 : 5;
+    double each = fmin(w->width * .095, 92);
+    if (each < 62) each = 62;
+    for (int i = 0; i < knobs; i++) knob(d, BESIDE_ROLL[i][0], hue_of(BESIDE_ROLL[i][1]), 0x8A7A68FF, THEME(T_INK), i * each, y, each - 4, h);
+    double x = knobs * each + 6, wide = w->width - x - 2;
+    const agar_rolled *q = picked(w);
+    edge(ink(d, INK_PAPER, x, y + 1, wide, h - 2, THEME(T_PLATE)), 2, THEME(T_INK));
+    char words[120], name[8];
+    int made = 0, from = q ? PICK_UP : PICK_FIRST, count = q ? 5 : 2;
+    for (int i = 0; i < w->count; i++) made += w->notes[i].made;
+    if (q) {
+        agar_lesson l;
+        agar_teach(&w->song, &l);
+        const agar_degree *n = agar_find_degree(&l, q->pitch % 12);
+        agar_spelled(&l, q->pitch, name);
+        snprintf(words, sizeof words, "Step %d: %s, %s. %s", q->step + 1, name, n ? n->shortname : "", q->made ? "From Euclid. Change it and it is yours" : "Yours");
+    } else if (made) {
+        snprintf(words, sizeof words, "Hollow notes are Euclid's. Tap one and it is yours");
+    } else {
+        snprintf(words, sizeof words, "%s", w->count ? "All of these are yours. Turn Pulses up for new ones between" : "Tap a key to draw a note, or turn Pulses up");
+        count = 0;
+    }
+    double top = count ? h * .4 : h;
+    text(d, x + 12, y + 2, wide - 24, top, words, FONT_HAND, limit(h * .19, 15, 21), THEME(T_INK))->align = 0;
+    double button = (wide - 20 + 6) / fmax(count, 1), tall = limit(h * .5, 30, 50);
+    for (int i = 0; i < count; i++) {
+        double left = x + 10 + i * button;
+        edge(ink(d, INK_PAPER, left, y + h - tall - 6, button - 6, tall, THEME(T_PAGE)), 2, THEME(T_INK));
+        text(d, left + 4, y + h - tall - 6, button - 14, tall, NAMES[from + i], FONT_HAND, limit(tall * .42, 14, 19), THEME(T_INK));
+        zone(d, Z_PICK, from + i, left, y + h - tall - 8, button, tall + 8);
+    }
+}
+
+// ---------------------------------------------------------------- where the parts are
+
+typedef struct { double main, below, below_high, parameters, tracks, control, key; } parts;
+static parts lay_out(const agar_window *w) {
+    double h = w->height, k8 = limit(h * .1, 30, 74), k7 = limit(h * .088, 26, 66);
+    parts p = {.control = h - k8, .key = k8};
+    p.tracks = p.control - GAP - k7;
+    double room = p.tracks - 9;
+    p.main = w->page == PAGE_TRACKS ? p.control - 9 : w->page == PAGE_LEARN ? room : w->page == PAGE_ROLL ? room * .755 : room * .8;
+    p.below = p.main + 8;
+    p.below_high = room - p.below;
+    p.parameters = p.tracks - 7 - k7;
+    return p;
+}
+
+void agar_window_room(const agar_window *w, double out[4]) {
+    out[0] = out[1] = 0;
+    out[2] = w->width + (w->page == PAGE_ROLL ? GAP : 0);  // the roll's keys have half a gap on every side
+    out[3] = lay_out(w).main;
+    if (w->page == PAGE_ROLL) out[0] = out[1] = -GAP / 2;
+}
+
+void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
+    pen me = {w, out}, *d = &me;
+    parts p = lay_out(w);
+    double k7 = p.control - GAP - p.tracks;
+    (void)c;
+    out->count = out->points = w->zones = 0;
+    if (w->width < 100 || w->height < 100) return;
+    if (w->page == PAGE_GRID) { keys(d, 0, 8, 0, w->height, agar_view_rows(&w->song)); return; }
+    if (w->page == PAGE_TRACKS) keys(d, 0, 7, 0, p.main, 0);
+    if (w->page == PAGE_COLUMNS) {
+        double top = p.parameters * .215, high = p.parameters - top - 12;
+        strip(d, 0, top);
+        if (w->width < 640) section(d, w->song.par, 0, top + 6, w->width, high, true);
+        else for (int i = 0; i < 4; i++) section(d, (w->song.par & 12) + i, i * (w->width + GAP) / 4, top + 6, (w->width + GAP) / 4 - GAP, high, false);
+        keys(d, ROW_PARAMETERS, 1, p.parameters, k7, 0);
+    }
+    if (w->page == PAGE_KEYS) keys(d, 0, 6, 0, p.main, 0);
+    if (w->page == PAGE_FACTS) facts(d, p.main);
+    if (w->page == PAGE_KEYS || w->page == PAGE_FACTS) scale_strip(d, p.below, p.below_high);
+    if (w->page == PAGE_ROLL) below_roll(d, p.below, p.below_high);
+    if (w->page != PAGE_TRACKS) keys(d, ROW_TRACKS, 1, p.tracks, k7, 0);
+    keys(d, ROW_CONTROL, 1, p.control, p.key, 0);
+}
+
+// ---------------------------------------------------------------- showing
+
+void agar_window_init(agar_window *w, agar_biblion *roll) {
+    memset(w, 0, sizeof *w);
+    w->roll = roll;
+    w->interval = 4;
+}
+
+void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const agar_cell *cells, double width, double height, double time) {
+    bool points = song->point && song->point != w->song.point;
+    memcpy(&w->song, song, sizeof w->song);
+    memcpy(w->cell, cells, sizeof w->cell);
+    w->width = width;
+    w->height = height;
+    w->time = time;
+    w->now = atomic_load(&c->at_step[song->cur]);
+    w->count = agar_roll_notes(c, track(w), song->cur, w->notes);
+    if (song->learn.mode && !w->lesson) w->petri = PETRI_LEARN;  // opened on the grid: here too
+    if (!song->learn.mode && w->petri == PETRI_LEARN) w->petri = PETRI_KEYS;
+    if (points) w->petri = PETRI_KEYS;
+    w->lesson = song->learn.mode;
+    if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
+    else w->page = song->view == AV_ROLL ? PAGE_ROLL : song->view == AV_TRACKS ? PAGE_TRACKS : song->view == AV_PAGE || song->view == AV_LENGTH ? PAGE_GRID : PAGE_COLUMNS;
+    for (int i = 0; i < AGAR_WINDOW_FINGERS; i++) {  // a step that is held opens in Biblion
+        if (w->finger[i].what != Z_STEP || w->finger[i].long_ || time - w->finger[i].time < HOLD) continue;
+        w->finger[i].long_ = true;
+        int step = w->finger[i].index;
+        agar_do(&c->from_screen, AGAR_DO_EDIT, step);
+        if (w->roll) {
+            w->roll->pick = -1;
+            for (int k = w->count - 1; k >= 0; k--) if (w->notes[k].step == step) { w->roll->pick = step; w->roll->pick_pitch = w->notes[k].pitch; w->roll->track = song->cur; }
+        }
+    }
+}
+
+int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) {
+    static const char *const EUCLID[2] = {"One track", "All tracks"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Learn"};
+    int view = w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 2;
+    for (int i = 0; i < count; i++) names[i] = view == AV_ROLL ? BIBLION[i] : view == AV_KEYS ? PETRI[i] : EUCLID[i];
+    *lit = view == AV_KEYS ? 1u << w->petri : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : 1;
+    if (view == AV_ROLL) *lit = (w->roll && w->roll->loud ? 2u : 1u) | (w->song.recording ? 4u : 0) | (track(w)->mpe ? 8u : 0);
+    return count;
+}
+
+void agar_window_tab(agar_window *w, agar_core *c, int tab) {
+    agar_ring *r = &c->from_screen;
+    if (w->song.view == AV_ROLL) {
+        if (tab < 2 && w->roll) w->roll->loud = tab == 1;
+        if (tab == 2) agar_do(r, AGAR_DO_RECORD, 0);
+        if (tab == 3) agar_do(r, AGAR_DO_MPE, 0);
+    } else if (w->song.view == AV_KEYS) {
+        if (tab == PETRI_LEARN && !w->song.learn.mode) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0));
+        if (tab != PETRI_LEARN && w->song.learn.mode == LEARN_LIST) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_OFF, 0));
+        w->petri = tab;  // a page or a game stays open, so its keys can be played here
+        if (tab != PETRI_KEYS && w->song.point) agar_do(r, AGAR_DO_VIEW, AV_KEYS);
+    } else {
+        agar_do(r, AGAR_DO_VIEW, tab ? AV_TRACKS : AV_STEPS);
+    }
+}
+
+// ---------------------------------------------------------------- fingers
+
+static void change_picked(agar_window *w, agar_core *c, int what) {
+    agar_ring *r = &c->from_screen;
+    int cur = w->song.cur, n = track(w)->v[AP_STEPS];
+    if (what == PICK_FREEZE) { agar_roll(r, AGAR_ROLL_FREEZE, cur, 0, 0, 0); return; }
+    if (what == PICK_FIRST) {
+        for (int i = 0; i < w->count; i++) if (w->notes[i].made) {
+            agar_roll(r, AGAR_ROLL_TAP, cur, w->notes[i].step, w->notes[i].pitch, 0);
+            w->roll->pick = w->notes[i].step; w->roll->pick_pitch = w->notes[i].pitch;
+            return;
+        }
+        return;
+    }
+    const agar_rolled *q = picked(w);
+    if (!q) return;
+    int pitch = q->pitch;
+    if (what == PICK_REMOVE && !q->made) { agar_roll(r, AGAR_ROLL_TAP, cur, q->step, pitch, 0); w->roll->pick = -1; return; }
+    if (what == PICK_REMOVE) { agar_roll(r, AGAR_ROLL_TAP, cur, q->step, pitch, 0); agar_roll(r, AGAR_ROLL_TAP, cur, q->step, pitch, 0); w->roll->pick = -1; return; }
+    agar_roll(r, AGAR_ROLL_START, cur, q->step, pitch, 0);
+    if (what == PICK_UP || what == PICK_DOWN) {
+        pitch = agar_shift(pitch, what == PICK_UP ? 1 : -1, agar_scale(track(w)));
+        if (pitch >= 0 && pitch < 128) { agar_roll(r, AGAR_ROLL_MOVE, cur, q->step, pitch, 0); w->roll->pick_pitch = pitch; }
+    } else {
+        agar_roll(r, AGAR_ROLL_LONG, cur, 0, 0, (int)limit(q->steps + (what == PICK_LONGER ? 1 : -1), 1, n));
+    }
+    agar_roll(r, AGAR_ROLL_END, cur, 0, 0, 0);
+}
+
+static void turn(agar_window *w, agar_core *c, int i) {
+    int param = w->finger[i].index, lo, hi;
+    span(w, param, &lo, &hi);
+    double way = w->finger[i].x - w->finger[i].from_x - (w->finger[i].y - w->finger[i].from_y), far = limit((hi - lo) * 9., 130, 330);  // up or to the right
+    int at = (int)lround(limit(w->finger[i].was + way / far * (hi - lo), lo, hi));
+    if (at == w->finger[i].sent) return;
+    w->finger[i].sent = at;
+    agar_turn(&c->from_screen, param, AGAR_KNOB_TURN, order_of(param) ? order_of(param)[at] : at);
+}
+
+void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x, double y, double time) {
+    agar_ring *r = &c->from_screen;
+    if (i < 0 || i >= AGAR_WINDOW_FINGERS) return;
+    if (phase == AGAR_FINGER_DOWN) {
+        const agar_zone *z = NULL;
+        for (int k = 0; k < w->zones; k++) if (x >= w->zone[k].x && x < w->zone[k].x + w->zone[k].w && y >= w->zone[k].y && y < w->zone[k].y + w->zone[k].h) z = &w->zone[k];  // the last one is on top
+        memset(&w->finger[i], 0, sizeof w->finger[i]);
+        if (!z) return;
+        w->finger[i].what = z->what; w->finger[i].index = z->index;
+        w->finger[i].x = w->finger[i].from_x = x; w->finger[i].y = w->finger[i].from_y = y; w->finger[i].time = time;
+        if (z->what == Z_KEY) agar_key(r, z->index, true);
+        if (z->what != Z_KNOB) return;
+        for (int k = 0; k < AGAR_WINDOW_FINGERS; k++) if (k != i && w->finger[k].what == Z_KNOB) { w->finger[i].what = Z_NONE; return; }  // one at a time: one gesture is one Undo
+        w->finger[i].was = w->finger[i].sent = place_of(z->index, agar_get(track(w), z->index, w->song.step));
+        agar_turn(r, z->index, AGAR_KNOB_START, 0);
+        return;
+    }
+    int what = w->finger[i].what, index = w->finger[i].index;
+    w->finger[i].x = x; w->finger[i].y = y;
+    if (phase == AGAR_FINGER_MOVE) {
+        if (what == Z_KNOB) turn(w, c, i);
+        else if (what != Z_KEY && hypot(x - w->finger[i].from_x, y - w->finger[i].from_y) > SLOP * 2) w->finger[i].what = Z_NONE;
+        return;
+    }
+    w->finger[i].what = Z_NONE;
+    if (what == Z_KEY) agar_key(r, index, false);
+    if (what == Z_KNOB) agar_turn(r, index, AGAR_KNOB_END, 0);
+    if (phase == AGAR_FINGER_CANCEL) return;
+    if (what == Z_STEP && !w->finger[i].long_) agar_do(r, AGAR_DO_HIT, index);
+    if (what == Z_ROOT) agar_do(r, AGAR_DO_ROOT, index);
+    if (what == Z_COLUMN && index != w->song.par) { agar_key(r, ROW_PARAMETERS + index, true); agar_key(r, ROW_PARAMETERS + index, false); }
+    if (what == Z_PICK) change_picked(w, c, index);
+    if (what == Z_FACT && w->petri == PETRI_DEGREES && index < 7) w->degree = index;  // the page may have changed under the finger
+    if (what == Z_FACT && w->petri == PETRI_INTERVALS) w->interval = index;
+    if (what == Z_SHOW) agar_do(r, AGAR_DO_POINT, index);
+}

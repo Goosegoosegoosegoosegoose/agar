@@ -172,13 +172,13 @@ static void made(void) {
     // one at a time: what is shown is what this pass plays
     reset(); tap(BIB); look(); static const int A[7][2] = {{0, 57}, {3, 60}, {5, 64}, {7, 57}, {10, 60}, {12, 64}, {14, 57}}; for (int i = 0; i < 7; i++) CHECK(hue(row_of(A[i][1]) + A[i][0]) == 9);
     start(); run(1); for (int pass = 0; pass < 5; pass++) { agar_rolled r[AGAR_ROLLED]; int n = agar_roll_notes(c, &T(0), 0, r); CHECK(n == 7); n_got = 0; run(14.5); for (int i = 1; i < 7; i++) CHECK(r[i].made && got[2 * i - 2].b[0] == 0x90 && got[2 * i - 2].b[1] == r[i].pitch); run(1.5); } quiet();
-    // tapped: it goes, the others stay, and Pulses can bring it back
-    reset(); tap(BIB); tap(row_of(60) + 3); CHECK(!agar_hit(&T(0), 3) && hits(0) == 6 && T(0).v[AP_PULSES] == 6); T(0).v[AP_PULSES] = 6; agar_set(&T(0), AP_PULSES, -1, 7); CHECK(agar_hit(&T(0), 3));
+    // tapped: it is yours and sounds the same. Tapped again: it goes, the others stay, and Pulses can bring it back
+    reset(); tap(BIB); int before_ = undos(); tap(row_of(60) + 3); CHECK(has(0, 3, 60, 1) && T(0).lock_note_count[3] == 1 && hits(0) == 7 && T(0).v[AP_PULSES] == 7 && undos() == before_ + 1 && strstr(c->song.title, "yours")); look(); CHECK(hue(row_of(60) + 3) == 2); tap(row_of(60) + 3); CHECK(!agar_hit(&T(0), 3) && hits(0) == 6 && T(0).v[AP_PULSES] == 6); T(0).v[AP_PULSES] = 6; agar_set(&T(0), AP_PULSES, -1, 7); CHECK(agar_hit(&T(0), 3));
     // another note at the same step: this one alone if Style plays one at a time, with the chord if it plays chords
     tap(row_of(62) + 3); CHECK(has(0, 3, 62, 1) && T(0).lock_note_count[3] == 1 && hits(0) == 7 && T(0).v[AP_PULSES] == 7); agar_set(&T(0), AP_PULSES, -1, 0); CHECK(hits(0) == 1 && agar_hit(&T(0), 3));
-    reset(); T(0).v[AP_STYLE] = 0; tap(BIB); tap(row_of(62) + 3); CHECK(T(0).lock_note_count[3] == 4); tap(row_of(60) + 0); CHECK(T(0).lock_note_count[0] == 2 && has(0, 0, 57, 1) && has(0, 0, 64, 1)); tap(row_of(57)); tap(row_of(64)); CHECK(!agar_hit(&T(0), 0) && hits(0) == 6);
+    reset(); T(0).v[AP_STYLE] = 0; tap(BIB); tap(row_of(62) + 3); CHECK(T(0).lock_note_count[3] == 4); tap(row_of(60) + 0); CHECK(T(0).lock_note_count[0] == 3); tap(row_of(60) + 0); CHECK(T(0).lock_note_count[0] == 2 && has(0, 0, 57, 1) && has(0, 0, 64, 1)); tap(row_of(57)); tap(row_of(64)); CHECK(!agar_hit(&T(0), 0) && hits(0) == 6);
     // with Voicing: tap the one you see, and that one goes
-    reset(); T(0).v[AP_STYLE] = 0; T(0).v[AP_VOICING] = 1; tap(BIB); tap(row_of(69) + 5); int p[8]; CHECK(agar_pool(&T(0), 5, p) == 2 && p[0] == 60 && p[1] == 64);
+    reset(); T(0).v[AP_STYLE] = 0; T(0).v[AP_VOICING] = 1; tap(BIB); tap(row_of(69) + 5); int p[8]; CHECK(agar_pool(&T(0), 5, p) == 3 && p[0] == 57); say(AGAR_ROLL_TAP, 0, 5, 57, 0); CHECK(agar_pool(&T(0), 5, p) == 2 && p[0] == 60 && p[1] == 64);
     // a step of a longer track, made long
     reset(); T(0).v[AP_STYLE] = 0; tap(BIB); key(row_of(57) + 0, 1); tap(row_of(57) + 2); key(row_of(57), 0); CHECK(has(0, 0, 57, 3) && has(0, 0, 60, 1));
     // the hint, when Mono plays a drawn chord note by note
@@ -342,7 +342,7 @@ static void screen(void) {
         // the buttons, and what they do to the grid's song
         push("3"); CHECK(c->song.cur == 2); push("1"); CHECK(c->song.cur == 0); push("Undo"); CHECK(T(0).lock_notes[3][0].louder == 0); T(0).v[AP_PULSES] = 4; frame(); push("Freeze"); CHECK(!T(0).v[AP_PULSES] && hits(0) == 5); push("Clear"); CHECK(!hits(0)); push("Undo"); push("Undo"); CHECK(T(0).v[AP_PULSES] == 4 && hits(0) == 5);
         // notes that Pulses made: tapped away, dragged into drawn ones
-        reset(); agar_biblion_init(&big); frame(); frame(); { AT(3, 60); pull(x, y, big.step, 0, 14); CHECK(has(0, 4, 60, 1) && !agar_hit(&T(0), 3)); CHECK(agar_biblion_place(&big, 0, 57, &x, &y)); touch(x, y); CHECK(!agar_hit(&T(0), 0)); }
+        reset(); agar_biblion_init(&big); frame(); frame(); { AT(3, 60); pull(x, y, big.step, 0, 14); CHECK(has(0, 4, 60, 1) && !agar_hit(&T(0), 3)); CHECK(agar_biblion_place(&big, 0, 57, &x, &y)); touch(x, y); CHECK(has(0, 0, 57, 1)); touch(x, y); CHECK(!agar_hit(&T(0), 0)); }
     }
     // the picture: every note at its place, as long as it is drawn, orange if it is drawn and hollow if Pulses made it
     uint8_t rgb[3]; uint32_t color[2] = {0, 0}; for (int k = 0; k < 2; k++) { agar_color_rgb(AGAR_COLOR(k ? 9 : 2, 7), rgb); for (int i = 0; i < 3; i++) color[k] = color[k] << 8 | (uint32_t)lround((.12 + pow(rgb[i] / 210., .6) * .88) * 255); color[k] = color[k] << 8 | 255; }

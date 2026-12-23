@@ -517,6 +517,7 @@ static void take(agar_core *c, sink *o, uint32_t v) {
     if (v >> 31) agar_pages_knob(c, v >> 16 & 1, v >> 17 & 3, (int16_t)(v & 0xFFFF));
     else if (v >> 30) agar_pages_do(c, v >> 16 & 0xFF, (int16_t)(v & 0xFFFF));
     else if (v >> 29) agar_roll_do(c, v);
+    else if (v >> 28) agar_pages_turn(c, v >> 20 & 63, v >> 26 & 3, (int16_t)(v & 0xFFFF));
     else agar_pages_key(c, v & 0x7F, v & 0x100);
     if (c->live) play_live(c, o);
 }

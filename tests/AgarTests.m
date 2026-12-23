@@ -3,6 +3,7 @@
 #import <CoreAudioKit/CoreAudioKit.h>
 #import <CoreText/CoreText.h>
 #import <XCTest/XCTest.h>
+#import "../plugin/AgarBoard.h"
 #import "../plugin/AgarAudioUnit.h"
 #import "../plugin/AgarTheme.h"
 #import "../plugin/AgarViewController.h"
@@ -183,30 +184,45 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
     XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
     XCTAssertEqualObjects(AgarHand(20).familyName, @"Patrick Hand");
-    NSArray *pages = @[ @0, @(80 + 12), @(112 + 10), @(112 + 11), @(112 + 13) ];
-    for (NSNumber *page in pages) {
-        if (page.intValue) [self tap:page.intValue on:unit for:.5];
-        if (page.intValue == 112 + 11) for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, true);  // A C E
-        if (page == pages.lastObject) {  // the full scale, in D major
-            for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(&unit.state->core.from_screen, key.intValue, false);
-            agar_do(&unit.state->core.from_screen, AGAR_DO_ROOT, 2);
-            agar_do(&unit.state->core.from_screen, AGAR_DO_SCALE, 1);
-            agar_do(&unit.state->core.from_screen, AGAR_DO_LIGHTS, LIGHTS_SCALE);
+    AgarBoard *board = [controller valueForKey:@"board"];
+    // Euclid, a parameter's page, all tracks, Petri with a chord, the full scale in D major, an interval, every interval, every degree
+    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 11, 112 + 13, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS};
+    for (int i = 0; i < 8; i++) {
+        agar_ring *screen = &unit.state->core.from_screen;
+        if (KEYS[i]) [self tap:KEYS[i] on:unit for:i == 1 ? .5 : .05];
+        if (i == 2) agar_do(screen, AGAR_DO_VIEW, AV_TRACKS);
+        if (i == 3) for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(screen, key.intValue, true);  // A C E
+        if (i == 4) {
+            for (NSNumber *key in @[ @85, @88, @92 ]) agar_key(screen, key.intValue, false);
+            agar_do(screen, AGAR_DO_ROOT, 2);
+            agar_do(screen, AGAR_DO_SCALE, 1);
+            agar_do(screen, AGAR_DO_LIGHTS, LIGHTS_SCALE);
             [self tap:112 on:unit for:.05];
         }
+        if (i == 5) agar_do(screen, AGAR_DO_POINT, 8);
+        if (i > 5) [controller performSelector:NSSelectorFromString(@"pickTab:") withObject:[controller valueForKey:@"tabs"][(NSUInteger)i - 5]];
         [self render:unit seconds:.05];
-        NSString *name = [NSString stringWithFormat:@"window%lu", (unsigned long)[pages indexOfObject:page]];
+        NSString *name = [NSString stringWithFormat:@"window%d", i];
         [self picture:window named:name];
+        XCTAssertEqual(board.window_->page, PAGES[i], @"%@", name);
         [controller performSelector:NSSelectorFromString(@"light")];  // the lamp, while the window is open
-        [self picture:window named:[name stringByAppendingString:@"_night"]];
+        if (i % 3 == 0) [self picture:window named:[name stringByAppendingString:@"_night"]];
         [controller performSelector:NSSelectorFromString(@"light")];
-        if (page.intValue) continue;
-        UIView *grid = [controller valueForKey:@"grid"];  // ornaments must not cost the grid its size or its place
-        CGRect place = [grid convertRect:grid.bounds toView:nil];
+        if (i) continue;
+        CGRect place = [board convertRect:board.bounds toView:nil];  // the columns lie where the grid's are, and nothing takes their room
         XCTAssertEqualWithAccuracy(place.origin.x, 14, 1);
-        XCTAssertEqualWithAccuracy(place.origin.y, 66.6, 1.5);
+        XCTAssertEqualWithAccuracy(place.origin.y, 65.5, 1.5);
         XCTAssertEqualWithAccuracy(place.size.width, 872, 1);
-        XCTAssertEqualWithAccuracy(place.size.height, 452.8, 1.5);
+        XCTAssertGreaterThan(place.size.height, 510);
+        // a finger on the second step, then a knob
+        agar_song *now = calloc(1, sizeof *now);
+        [board finger:0 phase:AGAR_FINGER_DOWN at:CGPointMake(80, 30)];
+        [board finger:0 phase:AGAR_FINGER_UP at:CGPointMake(80, 30)];
+        [self render:unit seconds:.05];
+        agar_read(&unit.state->core, now);
+        XCTAssertEqual(now->undos, 1);
+        [self tap:112 + 9 on:unit for:.05];
+        free(now);
     }
     window.hidden = YES;
     [unit deallocateRenderResources];
@@ -303,8 +319,8 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     window.hidden = NO;
     [self render:unit seconds:.1];
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.3]];
-    UISegmentedControl *tabs = [controller valueForKey:@"tabs"];
-    XCTAssertEqual(tabs.selectedSegmentIndex, 0);
+    AgarBoard *board = [controller valueForKey:@"board"];
+    XCTAssertEqual(board.window_->page, PAGE_COLUMNS);
     static const struct { int mode, item, width, height; double wait; } SHOTS[] = {{LEARN_PAGE, 3, 900, 620, .2}, {LEARN_FIND, 1, 900, 620, .3}, {LEARN_FOLLOW, 3, 900, 620, 1.5},
         {LEARN_FADE, 0, 600, 420, .2}, {LEARN_PAGE, 10, 600, 420, .2}, {LEARN_PAGE, 24, 744, 1000, .3}, {LEARN_FOLLOW, 7, 420, 700, 1.5}};
     for (int i = 0; i < (int)(sizeof SHOTS / sizeof *SHOTS); i++) {
@@ -314,7 +330,8 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         if (SHOTS[i].mode == LEARN_PAGE) agar_do(&unit.state->core.from_screen, AGAR_DO_SHOW, 0);
         [self render:unit seconds:SHOTS[i].wait];
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
-        XCTAssertEqual(tabs.selectedSegmentIndex, 2, @"opened on the grid, its tab comes to the front");
+        XCTAssertEqual(board.window_->page, PAGE_LEARN, @"opened on the grid, it comes to the front");
+        XCTAssertFalse(board.lessons.hidden);
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
         format.scale = 1.5;
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:window.bounds.size format:format];
@@ -325,7 +342,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     agar_do(&unit.state->core.from_screen, AGAR_DO_LEARN, 0);
     [self render:unit seconds:.05];
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.3]];
-    XCTAssertEqual(tabs.selectedSegmentIndex, 0, @"closed again: the grid is back");
+    XCTAssertEqual(board.window_->page, PAGE_COLUMNS, @"closed again: back to where the grid was");
     window.hidden = YES;
     [unit deallocateRenderResources];
 }

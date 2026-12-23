@@ -3,7 +3,8 @@
 // A drawn note is a hit placed by hand plus one of that step's own notes, so everything else a track can do works on it.
 // Notes that Pulses makes are shown too. Changing one of them makes its step a drawn one, with all it plays.
 //
-//   rows 1-6  a column per step, a row per note of the scale. Tap: draw or take away. Hold a note and tap in its row:
+//   rows 1-6  a column per step, a row per note of the scale. Tap: draw, take away, or make a note
+//             from Pulses yours. Hold a note and tap in its row:
 //             it ends there. Keep holding: a row shows its velocity, tap it to change that
 //   row 7     key 8 freezes, key 16 goes up    (free on the other pages)
 //   row 8     key 13 opens and closes, key 14 goes down
@@ -179,6 +180,19 @@ static void drop(agar_track *t, int step, int i) {
     agar_note *q = t->lock_notes[j];
     memmove(q + i, q + i + 1, (size_t)(n - i) * sizeof *q);
     if (!n) silence(t, step);
+}
+
+// A tap on a note that is there. One that Pulses made becomes yours, one that is yours goes.
+static void take_away(const agar_core *c, agar_track *t, int track, int step, int pitch);
+static void tapped(agar_core *c, agar_track *t, int track, const agar_rolled *there) {
+    char name[8];
+    spell(c, there->pitch, name);
+    if (there->made && grab(c, t, track, there->step, there->pitch) >= 0) {
+        SAY(&c->song, "It stays when Pulses changes. Tap it again to take it away", "%s on step %d is yours now", name, there->step + 1);
+        return;
+    }
+    take_away(c, t, track, there->step, there->pitch);
+    SAY(&c->song, "", "%s off step %d", name, there->step + 1);
 }
 
 static void take_away(const agar_core *c, agar_track *t, int track, int step, int pitch) {
@@ -512,10 +526,7 @@ void agar_roll_release(agar_core *c, int key) {
     s->meter = 0;
     agar_rolled there;
     if (state == WAS_THERE && s->view == AV_ROLL && s->cur == track && c->now - c->down_at[key] < HOLD && look(c, &s->p.t[track], track, step, pitch, &there)) {
-        char name[8];
-        take_away(c, &s->p.t[track], track, there.step, pitch);
-        spell(c, pitch, name);
-        SAY(s, "", "%s off step %d", name, there.step + 1);
+        tapped(c, &s->p.t[track], track, &there);
     }
     close_undo(c);
 }
@@ -683,8 +694,7 @@ void agar_roll_do(agar_core *c, uint32_t v) {
         else if (step < t->v[AP_STEPS]) {
             bool found = look(c, t, track, step, pitch, &there);
             spell(c, pitch, name);
-            if (found) take_away(c, t, track, there.step, pitch);
-            if (found) SAY(s, "", "%s off step %d", name, there.step + 1);
+            if (found) tapped(c, t, track, &there);
             else if (draw(s, t, step, pitch, (agar_note){.steps = 1})) {
                 SAY(s, but(t, step), "%s on step %d", name, step + 1);
                 hear(c, pitch);

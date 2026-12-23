@@ -1,7 +1,8 @@
-// Biblion in the iPad simulator: the tab opens, touches change the song, and pictures in several window sizes.
+// Biblion in the iPad simulator: it opens, touches change the song, and pictures in several window sizes.
 #import <XCTest/XCTest.h>
 #import "../core/biblion.h"
 #import "../plugin/AgarAudioUnit.h"
+#import "../plugin/AgarBoard.h"
 #import "../plugin/AgarRollView.h"
 #import "../plugin/AgarViewController.h"
 
@@ -59,24 +60,24 @@ static void Quiet(void *context, uint32_t frame, int cable, const uint8_t bytes[
     _window.frame = CGRectMake(0, 0, 900, 620);
     _window.rootViewController = controller;
     _window.hidden = NO;
-    UISegmentedControl *tabs = [controller valueForKey:@"tabs"];
-    for (UIView *pane in [controller valueForKey:@"panes"]) if ([pane isKindOfClass:AgarRollView.class]) _roll = (AgarRollView *)pane;
-    XCTAssertNotNil(_roll);
-    tabs.selectedSegmentIndex = 1 + (NSInteger)[[controller valueForKey:@"panes"] indexOfObject:_roll];
+    AgarBoard *board = [controller valueForKey:@"board"];
+    _roll = (AgarRollView *)board.roll;
+    agar_do(&_unit.state->core.from_screen, AGAR_DO_VIEW, AV_ROLL);
+    [self render:.02 playing:NO];
     [self wait:.4];
     XCTAssertFalse(_roll.hidden);
-    XCTAssertGreaterThan(_roll.bounds.size.height, 400);
+    XCTAssertGreaterThan(_roll.bounds.size.height, 250);
     [self picture:@"roll0"];
 
     // a tap draws a note, a drag to the right makes it longer, one Undo takes the drag back
     agar_song *now = calloc(1, sizeof *now);
-    double x = [_roll placeOfStep:3 pitch:76].x, y = [_roll placeOfStep:3 pitch:76].y, step = [_roll placeOfStep:4 pitch:76].x - x;
-    XCTAssertTrue(CGRectContainsPoint(CGRectInset(_roll.bounds, 10, 10), CGPointMake(x, y)));
+    double x = [_roll placeOfStep:3 pitch:71].x, y = [_roll placeOfStep:3 pitch:71].y, step = [_roll placeOfStep:4 pitch:71].x - x;
+    XCTAssertTrue(CGRectContainsPoint(CGRectInset(_roll.bounds, 4, 4), CGPointMake(x, y)), @"%g %g in %@", x, y, NSStringFromCGRect(_roll.bounds));
     [self finger:AGAR_FINGER_DOWN at:CGPointMake(x, y)];
     [self finger:AGAR_FINGER_UP at:CGPointMake(x, y)];
     agar_read(&_unit.state->core, now);
     int slot = agar_slot(&now->p.t[1], 3);
-    XCTAssertTrue(agar_hit(&now->p.t[1], 3) && now->p.t[1].lock_notes[slot][0].pitch == 76);
+    XCTAssertTrue(agar_hit(&now->p.t[1], 3) && now->p.t[1].lock_notes[slot][0].pitch == 71);
     [self finger:AGAR_FINGER_DOWN at:CGPointMake(x, y)];
     for (int i = 1; i <= 8; i++) [self finger:AGAR_FINGER_MOVE at:CGPointMake(x + i * step / 4, y)];
     [self finger:AGAR_FINGER_UP at:CGPointMake(x + 2 * step, y)];
@@ -103,9 +104,7 @@ static void Quiet(void *context, uint32_t frame, int cable, const uint8_t bytes[
     [self wait:.4];
     [self picture:@"roll3"];
     _window.frame = CGRectMake(0, 0, 900, 620);
-    tabs.selectedSegmentIndex = 0;
-    agar_key(&_unit.state->core.from_screen, 124, true);
-    agar_key(&_unit.state->core.from_screen, 124, false);
+    agar_do(&_unit.state->core.from_screen, AGAR_DO_EDIT, 26);  // the second 16 steps
     [self render:.02 playing:YES];
     [self wait:.4];
     [self picture:@"roll4"];

@@ -280,8 +280,6 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     agar_learn _built;       // what the right side was made for
     int _builtKey;
     CGSize _builtSize;
-    BOOL _brought;           // our tab came to the front by itself
-    uint8_t _wasOpen;
 
     NSString *_font;
     UITableView *_list;
@@ -302,8 +300,6 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     UILabel *_ask, *_tell, *_facts, *_weak;
 }
 
-@synthesize unit = _unit;
-- (NSString *)tabTitle { return @"Learn"; }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
@@ -353,7 +349,6 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 #pragma mark What the keys do
 
 - (void)send:(int)command value:(int)value {
-    _brought = NO;  // someone is working here, so the tab stays
     if (_unit) agar_do(&_unit.state->core.from_screen, command, value);
 }
 - (void)open:(int)mode item:(int)item { [self send:AGAR_DO_LEARN value:AGAR_OPEN(mode, item)]; }
@@ -671,15 +666,5 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     for (AgarExample *e in _examples) [e open:e.tag == l->example playing:e.tag == l->example && l->now >= 0 hue:hue];
     if (l->mode == LEARN_PAGE && l->example != 0 && turned && (NSUInteger)l->example < _examples.count)
         [_right scrollRectToVisible:CGRectInset(_examples[l->example].frame, 0, -8) animated:!first];
-}
-
-// Opened on the grid: show it, so the question can be read. Closed there: give the window back.
-- (int)wants:(const agar_song *)song inFront:(BOOL)front {
-    uint8_t mode = song->learn.mode, was = _wasOpen;
-    _wasOpen = mode;
-    if (mode && !was && !front) { _brought = YES; return 1; }
-    if (mode || !was || !_brought) return 0;
-    _brought = NO;
-    return -1;
 }
 @end

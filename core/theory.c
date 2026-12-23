@@ -247,3 +247,34 @@ void agar_spelled(const agar_lesson *l, int note, char out[8]) {
     for (const char *p = name + 1; *p; p++) off += *p == '#' ? 1 : -1;
     snprintf(out, 8, "%s%d", name, (note - off - NATURAL[name[0] - 'A']) / 12 - 1);
 }
+
+// ---------------------------------------------------------------- every interval, for the window's page
+
+const agar_fact AGAR_FACTS[AGAR_INTERVALS] = {
+    {"R", "Root", 0, 0, "1", "The note everything is measured from.", "One note, at rest.", "Home. It names the scale and the chord.", "Where you are", "Octave"},
+    {"m2", "Minor 2nd", 1, 1, "b2", "The smallest step there is, one half step.", "Two notes that rub. Tense.", "Leans into its neighbor.", "1 key right", "Major 7th"},
+    {"M2", "Major 2nd", 2, 1, "2", "A whole step, two half steps.", "Open, on its way.", "The usual step of a scale.", "2 keys right", "Minor 7th"},
+    {"m3", "Minor 3rd", 3, 2, "b3", "Three half steps.", "Dark and soft.", "Makes a scale or a chord minor.", "1 row up, 2 keys left", "Major 6th"},
+    {"M3", "Major 3rd", 4, 2, "3", "Four half steps.", "Bright and sweet.", "Makes a scale or a chord major.", "1 row up, 1 key left", "Minor 6th"},
+    {"P4", "Perfect 4th", 5, 3, "4", "Five half steps. Major and minor share it.", "Open, a little unsettled.", "One step back on the circle of fifths.", "1 row straight up", "Perfect 5th"},
+    {"A4", "Augmented 4th", 6, 3, "#4", "Six half steps, counted as four letters. The tritone.", "Restless.", "The bright note of Lydian.", "1 row up, 1 key right", "Diminished 5th"},
+    {"d5", "Diminished 5th", 6, 4, "b5", "The same six half steps, counted as five letters.", "Restless.", "The blue note, and the 5th of a diminished chord.", "1 row up, 1 key right", "Augmented 4th"},
+    {"P5", "Perfect 5th", 7, 4, "5", "Seven half steps. Major and minor share it.", "Empty and strong.", "The frame of most chords. One step forward on the circle.", "1 row up, 2 keys right", "Perfect 4th"},
+    {"A5", "Augmented 5th", 8, 4, "#5", "Eight half steps, counted as five letters.", "Stretched, floating.", "The 5th of an augmented chord.", "2 rows up, 2 keys left", "Diminished 4th"},
+    {"m6", "Minor 6th", 8, 5, "b6", "The same eight half steps, counted as six letters.", "Dark, reaching.", "In minor it leans down on the 5th.", "2 rows up, 2 keys left", "Major 3rd"},
+    {"M6", "Major 6th", 9, 5, "6", "Nine half steps.", "Warm and open.", "The top note of major pentatonic.", "2 rows up, 1 key left", "Minor 3rd"},
+    {"m7", "Minor 7th", 10, 6, "b7", "Ten half steps, a whole step under the octave.", "Bluesy, unfinished.", "Makes a chord want to move on.", "2 rows straight up", "Major 2nd"},
+    {"M7", "Major 7th", 11, 6, "7", "Eleven half steps, a half step under the octave.", "Sharp, almost there.", "The leading tone. It pulls up to the root.", "2 rows up, 1 key right", "Minor 2nd"},
+    {"P8", "Octave", 12, 7, "8", "Twelve half steps. The same letter again.", "One note, twice.", "The root again, higher.", "2 rows up, 2 keys right", "Root"},
+};
+
+void agar_spell_fact(const agar_lesson *l, int fact, char out[8]) {
+    static const int NATURAL[7] = {0, 2, 4, 5, 7, 9, 11};
+    int root = 0, letter;
+    if (l->count) root = mod(l->note[0].pc - l->note[0].up, 12);
+    letter = ((l->count && !l->note[0].up ? l->note[0].name : AGAR_NOTE_NAMES[root])[0] - 'C' + 7) % 7;
+    letter = (letter + AGAR_FACTS[fact].letters) % 7;
+    int off = mod(root + AGAR_FACTS[fact].up - NATURAL[letter] + 6, 12) - 6;
+    int at = snprintf(out, 8, "%c", "CDEFGAB"[letter]);
+    for (int i = 0; i < (off < 0 ? -off : off) && at < 7; i++) at += snprintf(out + at, (size_t)(8 - at), off > 0 ? "#" : "b");
+}

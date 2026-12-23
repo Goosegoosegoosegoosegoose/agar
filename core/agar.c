@@ -35,6 +35,12 @@ bool agar_do(agar_ring *r, int command, int value) {
     return agar_ring_push(r, 0x40000000u | (uint32_t)(command & 0xFF) << 16 | (uint16_t)(int16_t)value);
 }
 
+// 0001, phase 2 bits, parameter 6 bits, then the value.
+bool agar_turn(agar_ring *r, int param, int phase, int value) {
+    if (param < 0 || param >= AP_COUNT) return false;
+    return agar_ring_push(r, 1u << 28 | (uint32_t)(phase & 3) << 26 | (uint32_t)param << 20 | (uint16_t)(int16_t)value);
+}
+
 bool agar_key_message(agar_core *c, agar_ring *r, const uint8_t b[3]) {
     bool old = atomic_load(&c->old_script) && (b[0] == AGAR_ST_OLD_KEYON || b[0] == AGAR_ST_OLD_KEYOFF);
     if (b[0] != AGAR_ST_KEY && !old) return false;

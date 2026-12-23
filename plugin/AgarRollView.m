@@ -1,7 +1,5 @@
 #import "AgarRollView.h"
 #import "../core/biblion.h"
-#import "AgarControls.h"
-#import "AgarTheme.h"
 #import "AgarViews.h"
 
 @implementation AgarRollView {
@@ -11,14 +9,13 @@
     int _count;
     __weak UITouch *_fingers[2];
     UIView *_playhead;
-    AgarEdge *_edge;
     CADisplayLink *_gliding;
 }
-@synthesize unit = _unit;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
-        _big = malloc(sizeof *_big);
+        _big = calloc(1, sizeof *_big);
+        _big->aligned = true;
         _song = calloc(1, sizeof *_song);
         _shapes = calloc(AGAR_SHAPES, sizeof *_shapes);
         _next = calloc(AGAR_SHAPES, sizeof *_next);
@@ -34,8 +31,7 @@
         _playhead.userInteractionEnabled = NO;
         _playhead.hidden = YES;
         [self addSubview:_playhead];
-        _edge = [AgarEdge new];
-        [self addSubview:_edge];
+        self.clipsToBounds = YES;
     }
     return self;
 }
@@ -47,7 +43,7 @@
     free(_next);
 }
 
-- (NSString *)tabTitle { return @"Biblion"; }
+- (agar_biblion *)big { return _big; }
 
 - (void)setUnit:(AgarAudioUnit *)unit {
     _unit = unit;
@@ -55,8 +51,6 @@
 }
 
 #pragma mark Showing
-
-- (void)show:(const agar_song *)song cells:(const agar_cell *)cells { [self show:song]; }
 
 - (void)show:(const agar_song *)song {
     if (!self.unit) return;
@@ -70,7 +64,6 @@
         _shapes = _next;
         _next = old;
         _count = count;
-        if (count) [_edge around:CGRectMake(_shapes[0].x, _shapes[0].y, _shapes[0].w, _shapes[0].h)];
         [self setNeedsDisplay];
     }
     double top = 0, bottom = 0, x = agar_biblion_playhead(_big, core, &top, &bottom);
@@ -108,13 +101,6 @@ static UIColor *Paint(uint32_t c) {
         const agar_mark *s = &_shapes[i];
         CGRect box = CGRectMake(s->x, s->y, s->w, s->h);
         if (!CGRectIntersectsRect(box, rect)) continue;
-        if (s->button) {
-            NSString *text = @(s->text);
-            BOOL sign = s->text[1] == 0;  // - and +
-            AgarDrawBox(box, text.hash, AgarColor(s->button == 2 ? AgarChosen : AgarPlate), AgarColor(AgarInk));
-            AgarWriteIn(CGRectInset(box, 7, 0), text, .5, sign ? AgarHand(26) : AgarGreek(16), sign || AgarOwnFont(), AgarColor(s->button == 2 ? AgarOnChosen : AgarInk));
-            continue;
-        }
         if (s->round > 0 || s->line > 0) {
             UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(box, s->line / 2, s->line / 2) cornerRadius:s->round];
             if (s->fill & 255) { [Paint(s->fill) setFill]; [path fill]; }

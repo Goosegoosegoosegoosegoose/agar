@@ -1,4 +1,4 @@
-// The parts of the window one can touch, and the frame around the grid, in the look of AgarTheme.
+// Buttons and words in the look of AgarTheme.
 #import "AgarViews.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -12,19 +12,6 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)with:(NSString *)title;
 @property (nonatomic, copy) NSString *words;
 @property (nonatomic) CGFloat size;  // of its letters, 14 if nothing is said
-@end
-
-// A row of buttons of which one is on. Used like UISegmentedControl.
-@interface AgarTabs : UIControl
-- (instancetype)initWithItems:(NSArray<NSString *> *)items;
-@property (nonatomic) NSInteger selectedSegmentIndex;
-- (void)refont;  // the heading font is another one now
-@end
-
-// Used like UISlider. It can be dragged from anywhere along its line and never jumps to the finger.
-@interface AgarSlider : UIControl
-@property (nonatomic) float value, minimumValue, maximumValue;
-@property (nonatomic) UIColor *color;
 @end
 
 // Shows a sun at night and a moon by day: what a tap brings.
@@ -46,8 +33,4 @@ NS_ASSUME_NONNULL_BEGIN
 @interface AgarBold : UILabel
 @end
 
-// Holds the grid: as big as fits, with lines around it, and meanders where there is room to spare.
-@interface AgarTablet : UIView
-- (instancetype)initWithGrid:(UIView *)grid;
-@end
 NS_ASSUME_NONNULL_END

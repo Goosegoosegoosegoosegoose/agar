@@ -13,8 +13,6 @@
 
 #define SLOP 8          // points a finger may move and still be a tap
 #define LIFT .35        // seconds until a note can be moved anywhere
-#define PIANO 54        // width of the keys on the left
-#define NUMBERS 20      // height of the step numbers
 #define THIN .3         // a row that isn't in the scale, next to one that is
 #define SMALLEST 13     // no text below this
 enum { IDLE, ON_EMPTY, ON_NOTE, ON_KEYS, ON_NUMBERS, ON_BUTTON, SCROLLING, STRETCHING, MOVING, LOUDER, PINCHING, OVER };
@@ -22,7 +20,10 @@ enum { B_TRACK, B_VELOCITY = AGAR_TRACKS, B_RECORD, B_FREEZE, B_CLEAR, B_UNDO, B
 
 static double limit(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
 static const agar_track *track(const agar_biblion *b) { return &b->song.p.t[b->song.cur]; }
-static double bar(const agar_biblion *b) { return b->height < 380 ? 38 : 46; }  // height of the buttons
+// In the window it lies on the grid's own columns: 6 rows of 16, nothing around them.
+#define PIANO (b->aligned ? 0. : 54.)    // width of the keys on the left
+#define NUMBERS (b->aligned ? 0. : 20.)  // height of the step numbers
+static double bar(const agar_biblion *b) { return b->aligned ? 0 : b->height < 380 ? 38 : 46; }  // height of the buttons
 static double rows_from(const agar_biblion *b) { return bar(b) + NUMBERS; }
 static double rows_high(const agar_biblion *b) { return fmax(b->height - rows_from(b), 1); }
 static double steps_wide(const agar_biblion *b) { return fmax(b->width - PIANO, 1); }
@@ -34,7 +35,7 @@ static bool fits(const agar_biblion *b, int pitch) { return agar_scale(track(b))
 static void lay_out(agar_biblion *b) {
     int n = track(b)->v[AP_STEPS];
     b->top[0] = 0;
-    for (int i = 0; i < 128; i++) b->top[i + 1] = (float)(b->top[i] + (fits(b, 127 - i) ? b->row : b->row * THIN));
+    for (int i = 0; i < 128; i++) b->top[i + 1] = (float)(b->top[i] + (fits(b, 127 - i) ? b->row : b->aligned ? 0 : b->row * THIN));
     b->x = limit(b->x, 0, fmax(0, n * b->step - steps_wide(b)));
     b->y = limit(b->y, 0, fmax(0, b->top[128] - rows_high(b)));
 }
@@ -54,6 +55,7 @@ static int pitch_at(const agar_biblion *b, double y) {  // always one that is in
 }
 
 static void usual_size(agar_biblion *b) {  // 16 steps, or all if there are fewer, and rows a finger can hit
+    if (b->aligned) { b->step = b->width / 16; b->row = b->height / 6; return; }
     int n = track(b)->v[AP_STEPS];
     b->step = limit(steps_wide(b) / (n < 16 ? n : 16), 26, 110);
     b->row = limit(rows_high(b) / 17, 24, 32);
@@ -92,8 +94,10 @@ static bool button(const agar_biblion *b, int i, double *x, double *w) {  // fal
 // ---------------------------------------------------------------- showing the song
 
 void agar_biblion_init(agar_biblion *b) {
+    bool aligned = b->aligned;
     memset(b, 0, sizeof *b);
-    b->track = -1;
+    b->aligned = aligned;
+    b->track = b->pick = -1;
 }
 
 static void scroll_on(agar_biblion *b, double dt) {
@@ -119,7 +123,16 @@ void agar_biblion_show(agar_biblion *b, const agar_core *c, const agar_song *son
     lay_out(b);
     if (turned) { b->y = b->top[127 - middle] - rows_high(b) / 2; lay_out(b); }  // the same notes in the middle
     b->count = agar_roll_notes(c, track(b), song->cur, b->notes);
-    if (other) { b->track = song->cur; b->speed_x = b->speed_y = 0; find_notes(b); }
+    if (other) { b->track = song->cur; b->speed_x = b->speed_y = 0; b->pick = -1; find_notes(b); }
+    if (!b->aligned) return;
+    int here = song->window * 128 + song->roll_low;  // what the grid shows. When that moves, so does this
+    if (here != b->shown || other || turned) {
+        b->shown = here;
+        b->speed_x = b->speed_y = 0;
+        b->x = limit(song->window, 0, (track(b)->v[AP_STEPS] - 1) / 16) * 16 * b->step;
+        b->y = b->top[127 - (int)limit(agar_shift(agar_nearest((int)limit(song->roll_low, 0, 127), agar_scale(track(b))), 5, agar_scale(track(b))), 0, 127)];
+        lay_out(b);
+    }
 }
 
 // ---------------------------------------------------------------- fingers
@@ -153,7 +166,7 @@ static double right_end(const agar_biblion *b, const agar_rolled *q, double x) {
 }
 
 static void zoom(agar_biblion *b, double by_x, double by_y, double x, double y) {  // what is under x, y stays there
-    double step = limit(b->step * by_x, 14, 160), row = limit(b->row * by_y, 14, 48), old_x = b->x + x - PIANO, old_y = b->y + y - rows_from(b);
+    double step = limit(b->step * by_x, b->aligned ? b->width / fmax(track(b)->v[AP_STEPS], 16) : 14, 160), row = limit(b->row * by_y, 14, fmax(48, rows_high(b) / 6)), old_x = b->x + x - PIANO, old_y = b->y + y - rows_from(b);
     b->x = old_x * step / b->step - (x - PIANO);
     b->y = old_y * row / b->row - (y - rows_from(b));
     b->step = step;
@@ -202,6 +215,7 @@ static void down(agar_biblion *b, agar_core *c, double x, double y, double time)
 // A drag on a note has begun, or it was held long enough: from here on it is one gesture.
 static void begin(agar_biblion *b, agar_core *c, int mode) {
     if (!b->lifted) send(b, c, AGAR_ROLL_START, b->note.step, b->note.pitch, 0);
+    b->pick = b->note.step; b->pick_pitch = b->note.pitch;
     b->lifted = true;
     b->mode = mode;
 }
@@ -218,6 +232,7 @@ static void drag_note(agar_biblion *b, agar_core *c) {
     }
     if (value == b->sent) return;
     b->sent = value;
+    if (b->mode == MOVING) { b->pick = step; b->pick_pitch = pitch; }
     send(b, c, b->mode == MOVING ? AGAR_ROLL_MOVE : b->mode == STRETCHING ? AGAR_ROLL_LONG : AGAR_ROLL_LOUD, step, pitch, b->mode == MOVING ? 0 : value);
 }
 
@@ -276,11 +291,16 @@ void agar_biblion_finger(agar_biblion *b, agar_core *c, int phase, int finger, d
     if (b->mode == OVER) { if (!b->fingers) b->mode = IDLE; return; }
     bool tapped = phase == AGAR_FINGER_UP;
     if (b->lifted) send(b, c, tapped ? AGAR_ROLL_END : AGAR_ROLL_CANCEL, 0, 0, 0);
-    else if (tapped && b->mode == ON_NOTE && !b->loud) send(b, c, AGAR_ROLL_TAP, b->note.step, b->note.pitch, 0);
+    else if (tapped && b->mode == ON_NOTE && !b->loud) {
+        bool picked = b->pick == b->note.step && b->pick_pitch == b->note.pitch;
+        b->pick = b->note.step; b->pick_pitch = b->note.pitch;
+        if (b->aligned && !b->note.made && !picked) { send(b, c, AGAR_ROLL_START, b->note.step, b->note.pitch, 0); send(b, c, AGAR_ROLL_END, 0, 0, 0); }  // yours: picked first, the next tap takes it away
+        else { send(b, c, AGAR_ROLL_TAP, b->note.step, b->note.pitch, 0); if (!b->note.made) b->pick = -1; }
+    }
     else if (tapped && b->mode == ON_NOTE) { send(b, c, AGAR_ROLL_START, b->note.step, b->note.pitch, 0); send(b, c, AGAR_ROLL_END, 0, 0, 0); }  // says its velocity
     else if (tapped && b->mode == ON_EMPTY) {
         int step = (int)floor((x - PIANO + b->x) / b->step);
-        if (step >= 0 && step < track(b)->v[AP_STEPS]) send(b, c, AGAR_ROLL_TAP, step, pitch_at(b, y), 0);
+        if (step >= 0 && step < track(b)->v[AP_STEPS]) { b->pick = step; b->pick_pitch = pitch_at(b, y); send(b, c, AGAR_ROLL_TAP, step, pitch_at(b, y), 0); }
     } else if (tapped && b->mode == ON_BUTTON) {
         double left, wide;
         if (button(b, b->button, &left, &wide) && x >= left - 12 && x < left + wide + 12 && y < bar(b) + 12) push_button(b, c, b->button);
@@ -338,8 +358,13 @@ static void draw_rows(const agar_biblion *b, picture *p) {
         double y = pitch_y(b, pitch), h = pitch_h(b, pitch);
         int hue = hue_of(b, pitch);
         if (y + h <= rows_from(b) || y >= b->height || !fits(b, pitch)) continue;
-        box(p, PIANO, y + .5, end - PIANO, h - 1, grid_color(hue, hue == 1 || hue == 3 ? 2 : 1));
+        if (!b->aligned) { box(p, PIANO, y + .5, end - PIANO, h - 1, grid_color(hue, hue == 1 || hue == 3 ? 2 : 1)); continue; }
+        for (int step = 0; step < track(b)->v[AP_STEPS]; step++) {  // keys, like the grid's
+            double x = step_x(b, step);
+            if (x + b->step > 0 && x < b->width) box(p, x + 2, y + 2, b->step - 4, h - 4, grid_color(hue, hue == 3 ? step % 4 ? 1 : 2 : step % 4 ? 1 : 2))->round = (float)fmin(8, b->step / 5);
+        }
     }
+    if (b->aligned) return;
     for (int step = 0; step <= track(b)->v[AP_STEPS]; step++) {
         double x = step_x(b, step);
         if (x < PIANO - 1 || x > b->width) continue;
@@ -368,7 +393,7 @@ static void draw_others(const agar_biblion *b, const agar_core *c, picture *p) {
             if (at >= to || x > b->width) break;
             for (int q = 0; q < count; q++) {
                 double y = pitch_y(b, list[q].pitch), h = pitch_h(b, list[q].pitch), w = fmax(list[q].length, .2) * each / len * b->step;
-                if (list[q].step != step || x + w < PIANO || y + h < rows_from(b) || y > b->height) continue;
+                if (list[q].step != step || h < 1 || x + w < PIANO || y + h < rows_from(b) || y > b->height) continue;
                 box(p, fmax(x, PIANO), y + h * .5 - 2.5, w - fmax(PIANO - x, 0) - 1, 5, 0xFFFFFF70)->round = 2;
             }
         }
@@ -401,6 +426,7 @@ static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, con
         }
         if (heard < wide - 1 && !q->made && !b->loud) box(p, fmax(x, x + heard - 2), y, fmax(end - fmax(x, x + heard - 2), 0), h, 0x101616A0)->round = 5;  // Sustain makes it shorter
         if (sounds) { s = box(p, x, y, round ? end - x : first, h, 0xFFFFFFFF); s->round = 5; }
+        if (b->aligned && b->pick == q->step && b->pick_pitch == q->pitch) { s = box(p, x - 1, y - 1, end - x + 2, h + 2, 0); s->round = 6; s->line = 3; s->edge = 0xFFFFFFFF; }
         if (!round && h >= SMALLEST + 1 && first >= 22) {
             s = box(p, x, y, first, h, 0);
             words(s, text, limit(h * .62, SMALLEST, 18), sounds || (!q->made && !b->loud) ? 0x000000FF : 0xFFFFFFFF);
@@ -438,6 +464,24 @@ static void draw_numbers(const agar_biblion *b, picture *p) {
         if (x < PIANO - 1 || x > b->width - 20) continue;
         snprintf(text, sizeof text, "%d", step + 1);
         words(box(p, x, bar(b), 28, NUMBERS, 0), text, 14, 0xFFFFFFFF);
+    }
+}
+
+static void draw_names(const agar_biblion *b, picture *p, const agar_lesson *lesson) {  // on the first key of each row, if no note is there
+    for (int pitch = 127; pitch >= 0; pitch--) {
+        double y = pitch_y(b, pitch), h = pitch_h(b, pitch), w = fmin(b->step, 60) - 4;
+        if (h < 20 || y + h / 2 < 0 || y + h / 2 > b->height || w < 24) continue;
+        bool covered = false;
+        for (int i = 0; i < b->count; i++) {
+            double x = step_x(b, b->notes[i].step), n = track(b)->v[AP_STEPS] * b->step;
+            covered |= b->notes[i].pitch == pitch && ((x < w && x + b->notes[i].steps * b->step > 2) || (x - n < w && x - n + b->notes[i].steps * b->step > 2));
+        }
+        const agar_degree *d = agar_find_degree(lesson, pitch % 12);
+        char name[8];
+        if (covered || !d) continue;
+        agar_spelled(lesson, pitch, name);
+        words(box(p, 2, y + h * .08, w, h * .46, 0), name, limit(h * .34, SMALLEST, 19), 0xFFFFFFFF);
+        words(box(p, 2, y + h * .5, w, h * .4, 0), d->shortname, limit(h * .32, SMALLEST, 18), 0xFFFFFFFF);
     }
 }
 
@@ -488,7 +532,7 @@ int agar_biblion_shapes(const agar_biblion *b, const agar_core *c, agar_mark out
     agar_teach(&b->song, &lesson);
     double len = AGAR_DIVISIONS[t->v[AP_DIVISION]], cut = AGAR_LENGTHS[t->v[AP_LENGTH]] / len;
     int now = atomic_load(&c->at_step[b->song.cur]);
-    box(&p, 0, bar(b), b->width, b->height - bar(b), 0x141818FF);  // the first shape: the dark plate. The buttons stand above it, on the page
+    box(&p, 0, bar(b), b->width, b->height - bar(b), b->aligned ? 0 : 0x141818FF);  // the first shape: the dark plate. The buttons stand above it, on the page
     draw_rows(b, &p);
     draw_others(b, c, &p);
     draw_heard(b, c, &p, false);
@@ -499,6 +543,7 @@ int agar_biblion_shapes(const agar_biblion *b, const agar_core *c, agar_mark out
         double x = fmax(step_x(b, cut), PIANO), end = fmin(step_x(b, t->v[AP_STEPS]), b->width);
         if (end > x) box(&p, x, rows_from(b), end - x, rows_high(b), 0x141818B8);
     }
+    if (b->aligned) { draw_names(b, &p, &lesson); return p.count; }
     if (b->song.view == AV_ROLL) {  // what the grid shows
         int from = (int)limit(b->song.window, 0, (t->v[AP_STEPS] - 1) / 16) * 16, low = agar_nearest((int)limit(b->song.roll_low, 0, 127), agar_scale(t)), high = agar_shift(low, 5, agar_scale(t));
         if (low >= 0 && high < 128) {

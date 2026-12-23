@@ -7,6 +7,7 @@
 //   pages.c   what every key does and shows
 //   learn.h   theory pages and practice games on the Keys page: lessons.c and practice.c
 //   roll.c    Biblion, the piano roll: notes drawn on a track
+//   window.h  the plugin's window: what it shows and what a finger does. biblion.h is its piano roll
 //   record.c  recording an instrument into Biblion, with bend, pressure and slide
 //
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
@@ -126,6 +127,7 @@ typedef struct agar_song {
     uint16_t more_tracks;                                    // chosen together with cur
     int copy, copy_track, copy_what;                         // COPY_*, and the step or parameter
     int keys_octave;                                         // the Keys page, 0 = F#1 at the bottom left
+    int point;                                               // an interval that is being shown there: its number + 1
     int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
     int roll_low;                                            // the roll's lowest row, as a pitch
     int meter, meter_value;                                  // while a drawn note is held: the row that shows its velocity, from 1
@@ -182,6 +184,14 @@ const agar_degree *agar_find_degree(const agar_lesson *l, int pc);  // NULL if i
 const char *agar_scale_name(int scale);
 void agar_interval(int half_steps, const char **name, const char **about);
 void agar_spelled(const agar_lesson *l, int note, char out[8]);
+typedef struct {
+    const char *shortname, *name;
+    int up, letters;                                   // half steps, and letters of the alphabet, from the root
+    const char *number, *about, *sound, *job, *shape, *turned;
+} agar_fact;
+#define AGAR_INTERVALS 15
+extern const agar_fact AGAR_FACTS[AGAR_INTERVALS];     // every interval up to the octave
+void agar_spell_fact(const agar_lesson *l, int fact, char out[8]);  // the note that far above the root
 
 // ---------------------------------------------------------------- the running sequencer
 
@@ -333,8 +343,14 @@ bool agar_key(agar_ring *r, int key, bool is_down);
 bool agar_key_message(agar_core *c, agar_ring *r, const uint8_t b[3]);  // false if it isn't a key press from the grid
 enum { AGAR_KNOB_TURN, AGAR_KNOB_START, AGAR_KNOB_END };
 bool agar_knob(agar_ring *r, int which, int phase, int value);
-enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE, AGAR_DO_RECORD = 100, AGAR_DO_MPE };  // buttons that only the screen has
+enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE, AGAR_DO_RECORD = 100, AGAR_DO_MPE,
+    AGAR_DO_HIT,    // value: a step of the chosen track. Adds a hit or takes it out
+    AGAR_DO_EDIT,   // value: a step. Opens Biblion there
+    AGAR_DO_VIEW,   // value: AV_STEPS, AV_TRACKS, AV_KEYS or AV_ROLL
+    AGAR_DO_POINT,  // value: a number in AGAR_FACTS. Shows that interval on the Petri keys, until the next key
+};  // buttons that only the screen has
 bool agar_do(agar_ring *r, int command, int value);
+bool agar_turn(agar_ring *r, int param, int phase, int value);  // any parameter, for the knobs on the screen. phase: AGAR_KNOB_*
 
 // The roll on the screen, in its own messages. A gesture is a START on a note, any number of changes, and an END: one Undo
 // takes all of it back. Steps and notes are the ones you see. MOVE says where the note starts now.
@@ -373,6 +389,7 @@ void agar_color_rgb(uint8_t color, uint8_t rgb[3]);
 void agar_pages_key(agar_core *c, int key, bool is_down);
 void agar_pages_knob(agar_core *c, int which, int phase, int value);
 void agar_pages_do(agar_core *c, int command, int value);
+void agar_pages_turn(agar_core *c, int param, int phase, int value);
 void agar_pages_tick(agar_core *c);
 void agar_pages_loaded(agar_core *c);
 void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *l, agar_cell out[AGAR_KEYS]);  // the rest is in learn.h

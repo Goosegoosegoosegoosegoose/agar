@@ -1,0 +1,72 @@
+// Writes what the window shows as text, for tools/window.py. Usage: window WIDTH HEIGHT SCENE < song
+#include "../core/window.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) { (void)x; (void)f; (void)cable; (void)b; }
+static agar_core *c;
+static agar_window w;
+static agar_biblion roll = {.aligned = true};
+static agar_song song;
+static double beat, now;
+static bool playing = true;
+static double wide, high, room[4];
+static void look(void) {
+    agar_cell cells[AGAR_KEYS];
+    memset(cells, 0, sizeof cells);
+    for (int i = 0; i < 6; i++) { agar_render(c, 256, 48000, 120, beat, playing, emit, 0); if (playing) beat += 256 / 24000.; }
+    now += 1 / 30.;
+    agar_read(c, &song);
+    agar_view(c, &song, cells);
+    agar_window_show(&w, c, &song, cells, wide, high, now);
+    agar_window_room(&w, room);
+    if (w.page == PAGE_ROLL) { agar_biblion_wait(&roll, c, now); agar_biblion_show(&roll, c, &song, room[2], room[3], now); }
+}
+static void tap(int k, int frames) { agar_key(&c->from_link, k, true); while (frames--) look(); agar_key(&c->from_link, k, false); look(); look(); }
+static void say(const char *t) { for (; *t; t++) putchar(*t == '\t' || *t == '\n' ? ' ' : *t); putchar('\n'); }
+int main(int argc, char **argv) {
+    static char text[1 << 18];
+    static agar_picture p;
+    static agar_mark m[AGAR_SHAPES];
+    int n = (int)fread(text, 1, sizeof text, stdin);
+    if (argc < 4) return 1;
+    wide = atof(argv[1]); high = atof(argv[2]);
+    c = calloc(1, sizeof *c);
+    agar_init(c);
+    if (!agar_restore(c, text, n)) return 1;
+    agar_biblion_init(&roll);
+    agar_window_init(&w, &roll);
+    for (int i = 0; i < 40; i++) look();
+    for (char *s = strtok(argv[3], ","); s; s = strtok(NULL, ",")) {  // k12: tap a key, h12: hold it, t1: a tab, d2=5: a command, x100=200: touch the window, l100=200: hold there, r100=200: touch the roll
+        int a = atoi(s + 1), b = strchr(s, '=') ? atoi(strchr(s, '=') + 1) : 0;
+        if (*s == 'k') tap(a, 1);
+        if (*s == 'h') tap(a, 15);
+        if (*s == 't') agar_window_tab(&w, c, a);
+        if (*s == 'd') agar_do(&c->from_screen, a, b);
+        if (*s == 's') playing = false;
+        if (*s == 'x' || *s == 'l') { agar_window_draw(&w, c, &p); agar_window_finger(&w, c, AGAR_FINGER_DOWN, 0, a, b, now); for (int i = 0; i < (*s == 'l' ? 14 : 1); i++) look(); agar_window_finger(&w, c, AGAR_FINGER_UP, 0, a, b, now); }
+        if (*s == 'r') { agar_biblion_finger(&roll, c, AGAR_FINGER_DOWN, 0, a, b, now); look(); agar_biblion_finger(&roll, c, AGAR_FINGER_UP, 0, a, b, now); }
+        look(); look();
+    }
+    look();
+    agar_window_draw(&w, c, &p);
+    const char *names[4];
+    unsigned on;
+    int tabs = agar_window_tabs(&w, names, &on);
+    printf("title\t"); say(song.title);
+    printf("detail\t"); say(song.detail);
+    for (int i = 0; i < tabs; i++) printf("tab\t%d\t%s\n", on >> i & 1, names[i]);
+    printf("room\t%d\t%g\t%g\t%g\t%g\n", w.page, room[0], room[1], room[2], room[3]);
+    for (int i = 0; i < p.count; i++) {
+        agar_ink *q = &p.ink[i];
+        printf("ink\t%d\t%d\t%d\t%d\t%g\t%g\t%g\t%g\t%g\t%g\t%g\t%g\t%u\t%u\t%u\t%g", q->kind, q->font, q->align, q->lines, q->x, q->y, q->w, q->h, q->round, q->line, q->from, q->to, q->fill, q->edge, q->ink, q->size);
+        printf("\t"); for (int k = 0; k < q->points; k++) printf("%g,%g;", p.point[q->first + k][0], p.point[q->first + k][1]);
+        printf("\t"); say(q->text);
+    }
+    if (w.page == PAGE_ROLL) for (int i = 0, count = agar_biblion_shapes(&roll, c, m); i < count; i++) {
+        printf("mark\t%g\t%g\t%g\t%g\t%g\t%g\t%u\t%u\t%u\t%g\t", m[i].x, m[i].y, m[i].w, m[i].h, m[i].round, m[i].line, m[i].fill, m[i].edge, m[i].ink, m[i].size);
+        say(m[i].text);
+    }
+    fprintf(stderr, "%d inks, %d points, %d zones\n", p.count, p.points, w.zones);
+    return 0;
+}
