@@ -20,7 +20,7 @@ jobs:
       - run: pip install --break-system-packages lupa && python3 tests/test_link.py
   ipad:
     needs: core
-    runs-on: macos-latest
+    runs-on: macos-15-intel # GitHub is short of Apple-silicon Macs (December 2026): jobs on macos-latest get cancelled unstarted
     timeout-minutes: 40
     env:
       VERSION: 0.1.${{ github.run_number }}
