@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "Three modes, always one key away: Euclid makes patterns, Biblion is the piano roll, Petri is for playing and learning. New window, laid out and colored like the grid. Edit the notes Euclid makes in Biblion. New: record an instrument into Biblion, also with MPE. New: a page for every interval and every note of the scale. Notes are colored by their interval from the root. Close AUM completely after updating.",
+        "localizedDescription": "New: 16 banks of 16 patterns that change on the bar. Cycles: rounds of a track with settings of their own. Random, a count before recording, and MPE curves you can draw with a finger. Scale and Root are on the Petri page. Accent is gone. Close AUM completely after updating.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},

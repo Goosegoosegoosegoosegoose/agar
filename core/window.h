@@ -4,6 +4,7 @@
 //   Euclid    a strip of the 16 steps with their notes, four parameters with a picture and knobs each, rows 6, 7 and 8
 //             or all tracks, rows 1-7 as on the grid. A parameter that is held shows its page, all 8 rows as on the grid
 //   Biblion   the roll (core/biblion.c, a view of its own) on rows 1-6, with Euclid's knobs and the picked note below
+//             On an MPE track the picked note's bend, pressure and slide can be drawn anew on a page of their own
 //   Petri     rows 1-6 as on the grid with the scale below. Or every interval, every degree, or the theory and games
 //
 // The bottom rows are the grid's own keys, in its colors. One thread: the screen's.
@@ -29,7 +30,7 @@ typedef struct {
 typedef struct { int count, points; agar_ink ink[AGAR_INKS]; float point[AGAR_INK_POINTS][2]; } agar_picture;
 
 enum { PETRI_KEYS, PETRI_INTERVALS, PETRI_DEGREES, PETRI_LEARN };
-enum { PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_LEARN };
+enum { PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_LEARN, PAGE_CURVE };
 #define AGAR_WINDOW_FINGERS 10
 typedef struct { uint8_t what; int16_t index; float x, y, w, h; } agar_zone;
 typedef struct {
@@ -39,11 +40,21 @@ typedef struct {
     int page, petri, interval, degree;
     uint8_t lesson;                       // what was open on the grid when we last looked
     agar_rolled notes[AGAR_ROLLED];
-    int count, now, pass;
+    int count, now, round;                // the step and the round of the track that play now
+    int64_t turn;                         // how many rounds there were before
+    agar_heard heard[AGAR_ROLLED];        // what this round plays, with Random
+    int heards;
     agar_zone zone[400];
     int zones;
     struct { uint8_t what; int16_t index; bool long_; double x, y, from_x, from_y, time; int was, sent; } finger[AGAR_WINDOW_FINGERS];
     agar_biblion *roll;
+    bool curve;                           // the curve of the picked note is open:
+    int lane, zoom, curve_track;          // 0 bend, 1 pressure, 2 slide. How far the bend reaches: 0 a little, 2 all the way
+    agar_curve drawn;                     // as it is on the screen
+    bool ours, waits;                     // it was changed here. It still has to be sent
+    uint16_t was;                         // the note's curve before that,
+    double sent_at;
+    double plot[4], plot_long;            // where it is drawn, and how long the note is, in 16ths
 } agar_window;
 
 void agar_window_init(agar_window *w, agar_biblion *roll);

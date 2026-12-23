@@ -10,7 +10,7 @@ Three modes look at the same song:
 
 | Mode | Key in row 8 | What it is for |
 | --- | --- | --- |
-| Euclid | 11 | Makes patterns: hits spread evenly over the steps, shaped by 14 parameters |
+| Euclid | 11 | Makes patterns: hits spread evenly over the steps, shaped by 15 parameters |
 | Petri | 12 | Playing and learning: scales, intervals, theory, four games |
 | Biblion | 13 | The piano roll: the same notes, one by one |
 
@@ -19,11 +19,10 @@ Judge a new feature by whether it serves this idea.
 ## Where it stands
 
 - It runs in AUM on a real iPad with a real grid, installed through AltStore with a free Apple ID.
-- 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
-- Recording into Biblion, with MPE (`core/record.c`).
+- 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
+- Recording into Biblion, with a count-in and with MPE (`core/record.c`). Curves can be drawn in the window.
 - The window follows the grid in all three modes (`core/window.c`).
-- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors and recording.
-- Dark keys, because nothing is behind them yet: Cycles, Random, Bank, Pattern. Tempo only says that AUM sets it.
+- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, Random and drawing curves.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
 ## Decisions
@@ -38,9 +37,14 @@ Judge a new feature by whether it serves this idea.
 - **Five layouts, each with less help:** Five notes, One position, Full scale, Chord notes, Root only. Ctrl shows the plain notes.
 - **In Biblion only the root's rows have a color of their own.** There color means who made a note: orange is drawn, light blue comes from Euclid.
 - **Recording:** a note is drawn when it has ended and its own step has gone by; drawn earlier, it would be heard twice. It goes to the nearest step and into the scale, and what you hear while playing is already in the scale. The timing within a step isn't kept.
-- **MPE curves are written once and never changed.** Notes hold only a number, so Undo and copies stay small. There are 383 curves of up to 96 points. MPE tracks have an output of their own, because they need all its channels.
-- **How strong things are is tuned by ear:** Accent, Pace, Ramp and how Probability is shared out (top of `core/engine.c`), and how long a hold is (`HOLD_SECONDS` in `core/pages.c`, 0.34 s).
+- **MPE curves are written once and never changed.** Drawing one makes a new one. Notes hold only a number, so Undo and copies stay small. There are 383 curves of up to 96 points. MPE tracks have an output of their own, because they need all its channels.
+- **How strong things are is tuned by ear:** Pace, Ramp and how Probability is shared out (top of `core/engine.c`), and how long a hold is (`HOLD_SECONDS` in `core/pages.c`, 0.34 s).
 - **On purpose:** Pulses can be 0, a single tap keeps Temp, Mute, Clear and Ctrl on, holding a parameter opens its page, the tempo comes from AUM.
+- **No Accent.** There was one, a second way to change velocity by a shape over a few bars. It could hardly be heard and was taken out on December 23. Random has its key.
+- **Patterns save themselves.** The one that plays is `song.p`, the others are in the library. Undo stays inside a pattern: a change of pattern empties it. An overwritten or cleared pattern has an Undo of its own, for one of them.
+- **One round's values are put into the tracks while a key or knob works,** and taken out again (`agar_cycle_in`, `agar_cycle_out`), so the pages don't have to know about rounds. Whoever copies or replaces a whole track calls `agar_cycle_out` first. The engine plays `in_round(c, track, round)`, never the track itself.
+- **Random is worked out, not stored:** from the track's seed, the step and the round. So it sounds the same from wherever the song starts, and the roll can show it.
+- **The count-in plays on the track's own synth,** because the plugin has no sound. With AUM stopped it starts the song a few bars before its beginning, where nothing plays.
 - A step's own settings turn with the hits when Rotate moves them.
 - **Names:** what people see says Petri. What identifies the plugin stays Agar: bundle ids, component `aumi agar Scnc`, the word `agar` in saved songs, this repository's address, the release's file names, `agar.lua`. Changing those breaks updates and saved sessions.
 
@@ -56,18 +60,17 @@ Judge a new feature by whether it serves this idea.
 
 ## Next
 
-1. **Patterns and banks:** 16 banks of 16 patterns, changes that wait for the bar, Temp saved into a pattern, copy. The saved song format needs a line that says which pattern the tracks belong to.
-2. **An Experimental section,** a place to try new ideas once the features above have been checked.
-3. **Later:** Random (looping 16-step sequences that drift), Cycles, a played chord that feeds a track, one track driving another, CC tracks, retrigger steps, free Division and Time, and one gesture that moves all tracks. Seeing and editing the curves of recorded notes.
+1. **An Experimental section,** a place to try new ideas once the features above have been checked.
+2. **Later:** a played chord that feeds a track, one track driving another, CC tracks, retrigger steps, free Division and Time, and one gesture that moves all tracks. Timing within a step for recorded notes. Playing patterns one after the other by themselves.
 
 Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep their names until the user agrees to connect them again. Some words on the keys are under 13 points at 900 x 620 (Velocity, Channel, Repeats).
 
 ## Working on it
 
 - **Every push to `main` is a release.** GitHub tests it, builds it on a Mac, tries it in the iPad simulator and publishes version 0.1.(run number), which AltStore offers as an update. Changes to `.md` files alone don't start a build.
-- It takes 3 to 15 minutes. If the Mac job fails with "not acquired by Runner", GitHub was short of Macs: run the failed job again.
+- It takes about 20 minutes on one of GitHub's Intel Macs. In December 2026 the others were so short that jobs were cancelled before they started. If that happens ("not acquired by Runner"), run the failed job again.
 - **Look at the window** before trusting a change to it. The job log holds pictures of four pages as base64 JPEG, between `PICTURE window0.png` and `PICTURE END`, each line starting with `PIC:`.
-- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c`, `test_record.c` and `test_window.c`):
+- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c`, `test_record.c`, `test_patterns.c` and `test_window.c`):
 
   ```
   gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror \
@@ -78,7 +81,7 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
   `SEED=5 /tmp/test_core` tries other random key presses. They have found real bugs, so run a few seeds after changing `pages.c`.
 - `tools/pictures.py FOLDER` draws the manual's pictures from the real core. Run it again when keys or colors change.
 - **Threads:** keys and knobs go into queues, the audio thread empties them, changes the song and plays it, and everyone else reads a published copy. Nothing may change the song from outside the audio thread. The top of `core/agar.h` has the details.
-- **Saved songs** are plain text (`agar_save` in `core/song.c`). Unknown words are skipped and missing ones get their normal value, so old and new versions can open each other's songs. Never change the `id` of a parameter.
+- **Saved songs** are plain text (`agar_save` in `core/song.c`). Unknown words are skipped and missing ones get their normal value, so old and new versions can open each other's songs. The patterns that don't play come after the first `end`, where older versions stop reading: they open the pattern that played. Never change the `id` of a parameter.
 - **Grid script:** version 2 sends keys as key pressure instead of notes, so a synth that hears the grid by accident stays silent. Version 1 still works.
 - How the piano roll works: `docs/biblion.md`. How the theory pages and games work: `docs/learn.md`.
 

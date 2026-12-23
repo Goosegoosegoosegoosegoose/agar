@@ -1,5 +1,6 @@
 // Writes what the window shows as text, for tools/window.py. Usage: window WIDTH HEIGHT SCENE < song
 #include "../core/window.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@ static void look(void) {
     memset(cells, 0, sizeof cells);
     for (int i = 0; i < 6; i++) { agar_render(c, 256, 48000, 120, beat, playing, emit, 0); if (playing) beat += 256 / 24000.; }
     now += 1 / 30.;
-    agar_read(c, &song);
+    agar_look(c, &song);
     agar_view(c, &song, cells);
     agar_window_show(&w, c, &song, cells, wide, high, now);
     agar_window_room(&w, room);
@@ -37,7 +38,7 @@ int main(int argc, char **argv) {
     agar_biblion_init(&roll);
     agar_window_init(&w, &roll);
     for (int i = 0; i < 40; i++) look();
-    for (char *s = strtok(argv[3], ","); s; s = strtok(NULL, ",")) {  // k12: tap a key, h12: hold it, t1: a tab, d2=5: a command, x100=200: touch the window, l100=200: hold there, r100=200: touch the roll
+    for (char *s = strtok(argv[3], ","); s; s = strtok(NULL, ",")) {  // k12: tap a key, h12: hold it, t1: a tab, d2=5: a command, x100=200: touch the window, l100=200: hold there, r100=200: touch the roll, c0: draw a wave into the open curve
         int a = atoi(s + 1), b = strchr(s, '=') ? atoi(strchr(s, '=') + 1) : 0;
         if (*s == 'k') tap(a, 1);
         if (*s == 'h') tap(a, 15);
@@ -45,6 +46,8 @@ int main(int argc, char **argv) {
         if (*s == 'd') agar_do(&c->from_screen, a, b);
         if (*s == 's') playing = false;
         if (*s == 'x' || *s == 'l') { agar_window_draw(&w, c, &p); agar_window_finger(&w, c, AGAR_FINGER_DOWN, 0, a, b, now); for (int i = 0; i < (*s == 'l' ? 14 : 1); i++) look(); agar_window_finger(&w, c, AGAR_FINGER_UP, 0, a, b, now); }
+        if (*s == 'c') agar_window_draw(&w, c, &p);
+        if (*s == 'c') for (int i = 0; i <= 60; i++) { double at = i / 60., x = w.plot[0] + at * w.plot[2], y = w.plot[1] + (a ? 1 - at * .8 : .5 - .4 * sin(at * 9) * at) * w.plot[3]; agar_window_finger(&w, c, i ? AGAR_FINGER_MOVE : AGAR_FINGER_DOWN, 0, x, y, now); if (i == 60) agar_window_finger(&w, c, AGAR_FINGER_UP, 0, x, y, now); if (i % 5 == 0) look(); }
         if (*s == 'r') { agar_biblion_finger(&roll, c, AGAR_FINGER_DOWN, 0, a, b, now); look(); agar_biblion_finger(&roll, c, AGAR_FINGER_UP, 0, a, b, now); }
         look(); look();
     }

@@ -217,7 +217,7 @@ static void Repaint(UIView *view) {
     AgarState *st = _unit.state;
     agar_cell cells[AGAR_KEYS];
     memset(cells, 0, sizeof cells);
-    agar_read(&st->core, &_song);
+    agar_look(&st->core, &_song);
     agar_view(&st->core, &_song, cells);
     [_words say:@(_song.title) hint:@(_song.detail)];
     BOOL below = _song.detail[0] && !_words.hintFits;  // the hint has no room under the title: it takes the last line

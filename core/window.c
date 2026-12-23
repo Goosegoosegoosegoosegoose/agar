@@ -14,9 +14,10 @@ enum { T_PAGE, T_PLATE, T_INK, T_SOFT, T_TITLE, T_BORDER, T_LEAF, T_CHOSEN, T_ON
 #define GAP 4.
 #define HOLD .35           // seconds, as on the grid
 #define SLOP 9.
-enum { Z_NONE, Z_KEY, Z_STEP, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN };
+enum { Z_NONE, Z_KEY, Z_STEP, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE };
 enum { KEY_EUCLID = 112 + 10, KEY_PETRI = 112 + 11, KEY_BIBLION = 112 + 12, ROW_PARAMETERS = 80, ROW_TRACKS = 96, ROW_CONTROL = 112 };
-enum { PICK_UP, PICK_DOWN, PICK_SHORTER, PICK_LONGER, PICK_REMOVE, PICK_FIRST, PICK_FREEZE };
+enum { PICK_UP, PICK_DOWN, PICK_SHORTER, PICK_LONGER, PICK_REMOVE, PICK_CURVE, PICK_FIRST, PICK_FREEZE };
+enum { CURVE_FLAT, CURVE_WIDER, CURVE_DONE };
 
 static double limit(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int mod(int a, int n) { return ((a % n) + n) % n; }
@@ -44,10 +45,10 @@ static uint32_t lighter(uint32_t c, double by) {
 
 typedef struct { const char *name; int hue, count, param[2]; } column;
 static const column COLUMNS[16] = {
-    {"Steps", 9, 2, {AP_STEPS, AP_LENGTH}}, {"Pulses", 8, 2, {AP_PULSES, AP_ROTATE}}, {"Division", 7, 1, {AP_DIVISION}}, {"Cycles", 15, 0, {0}},
+    {"Steps", 9, 2, {AP_STEPS, AP_LENGTH}}, {"Pulses", 8, 2, {AP_PULSES, AP_ROTATE}}, {"Division", 7, 1, {AP_DIVISION}}, {"Cycles", 15, 1, {AP_CYCLES}},
     {"Repeats", 2, 2, {AP_REPEATS, AP_RAMP}}, {"Time", 3, 2, {AP_TIME, AP_PACE}}, {"Voicing", 12, 2, {AP_VOICING, AP_STYLE}}, {"Range", 13, 2, {AP_RANGE, AP_PHRASE}},
-    {"Velocity", 1, 2, {AP_VELOCITY, AP_PROBABILITY}}, {"Sustain", 6, 1, {AP_SUSTAIN}}, {"Accent", 4, 2, {AP_ACCENT, AP_GROOVE}}, {"Timing", 5, 2, {AP_TIMING, AP_DELAY}},
-    {"Pitch", 10, 1, {AP_PITCH}}, {"Scale", 11, 2, {AP_SCALE, AP_ROOT}}, {"Channel", 0, 1, {AP_CHANNEL}}, {"Random", 14, 0, {0}}};
+    {"Velocity", 1, 2, {AP_VELOCITY, AP_PROBABILITY}}, {"Sustain", 6, 1, {AP_SUSTAIN}}, {"Random", 14, 2, {AP_RANDOM, AP_RANDOM_VELOCITY}}, {"Timing", 5, 2, {AP_TIMING, AP_DELAY}},
+    {"Pitch", 10, 1, {AP_PITCH}}, {"Scale", 11, 2, {AP_SCALE, AP_ROOT}}, {"Channel", 0, 1, {AP_CHANNEL}}, {"", 0, 0, {0}}};
 static const int BESIDE_ROLL[5][2] = {{AP_PULSES, 8}, {AP_ROTATE, 9}, {AP_REPEATS, 2}, {AP_RANGE, 13}, {AP_VELOCITY, 1}};
 
 static uint32_t hue_of(int hue) {  // clear on the dark plates. Some hues are too dark there as they are
@@ -142,7 +143,7 @@ static void knob(pen *d, int param, uint32_t color, uint32_t rest, uint32_t word
     int at = place_of(param, value);
     double label = limit(h * .2, 14, 19), r = fmin(w * .42, (h - label) * .47), mx = x + w / 2, my = y + label + 3 + r, far = 2.35;
     double spot = -far + 2 * far * (hi > lo ? (at - lo) / (double)(hi - lo) : 0), zero = lo < 0 ? -far + 2 * far * -lo / (hi - lo) : -far;
-    text(d, x, y, w, label, AGAR_PARAMS[param].name, FONT_HAND, label, words);
+    text(d, x, y, w, label, param == AP_RANDOM ? "Notes" : param == AP_RANDOM_VELOCITY ? "Velocity" : AGAR_PARAMS[param].name, FONT_HAND, label, words);
     agar_ink *q = edge(ink(d, INK_ARC, mx, my, r - 3, 0, 0), fmax(4, r * .2), rest);
     q->from = (float)-far; q->to = (float)far;
     q = edge(ink(d, INK_ARC, mx, my, r - 3, 0, 0), fmax(4, r * .2), color);
@@ -216,24 +217,17 @@ static void picture(pen *d, int which, double x, double y, double w, double h) {
             double high = 142 - i * 24 - (i < abs(voicing) ? voicing * 5. : 0);
             e_dot(e, V(AP_STYLE) < 5 ? 80 + (style ? (i - 1.5) * 8 : 0) : 26 + (style == 2 ? (int[]){0, 2, 1, 3}[i] : i) * 36, limit(high, 26, 172), 12, dim(c, .6 + i * .13), 0, 0);
         }
-    } else if (which == 7 || which == 10) {
-        bool range = which == 7;
-        double most = range ? 15 : 15, amount = V(range ? AP_RANGE : AP_ACCENT) / most;
+    } else if (which == 7) {
+        double amount = V(AP_RANGE) / 15.;
         amount = (amount < 0 ? -1 : 1) * sqrt(fabs(amount));  // small amounts can be seen too
-        int shape = t->v[range ? AP_PHRASE : AP_GROOVE];
         e_line(e, 8, 95, 152, 95, 2.5, FAINT);
-        for (int i = 0; i < (range ? 40 : 16); i++) {
-            if (range) e_line(e, 10 + i * 3.5, 95 - 64 * amount * agar_phrase(shape, i / 40.), 13.5 + i * 3.5, 95 - 64 * amount * agar_phrase(shape, fmin((i + 1) / 40., .9999)), 5, c);
-            else {
-                double v = 64 * amount * agar_groove(shape, i / 16.);
-                e_box(e, 11 + i * 8.7, v > 0 ? 95 - v : 95, 6.5, fmax(fabs(v), 2), c, 0, 0);
-            }
-        }
+        for (int i = 0; i < 40; i++) e_line(e, 10 + i * 3.5, 95 - 64 * amount * agar_phrase(t->v[AP_PHRASE], i / 40.), 13.5 + i * 3.5, 95 - 64 * amount * agar_phrase(t->v[AP_PHRASE], fmin((i + 1) / 40., .9999)), 5, c);
     } else if (which == 8) {  // the steps that can be seen on top
         int from = (int)limit(win->song.window, 0, (n - 1) / 16) * 16;
         for (int i = from; i < from + 16 && i < n; i++) {
             double high = agar_get(t, AP_VELOCITY, i) / 127. * 140;
             for (int q = 0; q < win->count; q++) if (win->notes[q].step == i) high = win->notes[q].velocity / 127. * 140;
+            for (int q = 0; q < win->heards; q++) if (win->heard[q].step == i && !win->heard[q].done) high = win->heard[q].velocity / 127. * 140;  // with Random
             e_box(e, 11 + (i - from) * 8.7, 168 - high, 6.5, high, i == now ? WHITE : agar_hit(t, i) ? c : FAINT, 0, 0);
         }
         e_line(e, 8, 170, 152, 170, 3, c);
@@ -284,8 +278,29 @@ static void picture(pen *d, int which, double x, double y, double w, double h) {
             bool also = t->more_channels >> i & 1, main = i + 1 == t->v[AP_CHANNEL];
             e_dot(e, 20 + i % 4 * 40, 34 + i / 4 * 40, main ? 17 : 13, main ? c : also ? dim(c, .45) : 0, c, main ? 0 : 2);
         }
-    } else {
-        e_line(e, 56, 95, 104, 95, 5, FAINT);
+    } else if (which == 3) {  // a stone for every round. The one that plays is white, one with settings of its own is orange
+        int rounds = t->v[AP_CYCLES], across = rounds > 9 ? 4 : rounds > 4 ? 3 : rounds > 1 ? 2 : 1, down = (rounds + across - 1) / across, live = win->round;
+        double each = 136. / (across > down ? across : down), left = 80 - each * across / 2, top = 96 - each * down / 2;
+        for (int i = 0; i < rounds; i++) {
+            double cx = left + (i % across + .5) * each, cy = top + (i / across + .5) * each, r = fmin(each * .42, 34);
+            bool own = t->cycle_has[i] != 0, chosen = i == win->song.cycle;
+            uint32_t fill = i == live ? WHITE : own ? shade(2, 7) : dim(c, .45);
+            char number[4];
+            snprintf(number, sizeof number, "%d", i + 1);
+            e_dot(e, cx, cy, r, fill, chosen ? WHITE : c, chosen ? 5 : 2);
+            text(d, e->x + (cx - r) * k, e->y + (cy - r) * k, 2 * r * k, 2 * r * k, number, FONT_KEYS, fmax(13, r * .8 * k), i == live || own ? BLACK : WHITE);
+            zone(d, Z_ROUND, i, e->x + (cx - each / 2) * k, e->y + (cy - each / 2) * k, each * k, each * k);
+        }
+    } else {  // how far each step is thrown: up and down the notes, the size of a stone its velocity
+        int from = (int)limit(win->song.window, 0, (n - 1) / 16) * 16;
+        int64_t turn = win->turn;
+        e_line(e, 8, 95, 152, 95, 2.5, FAINT);
+        for (int i = from; i < from + 16 && i < n; i++) {
+            double far = agar_wild(t, 0, i, turn) * V(AP_RANDOM) / 15, loud = agar_wild(t, 1, i, turn) * V(AP_RANDOM_VELOCITY) / 15, at = 14 + (i - from) * 8.8;
+            far = (far < 0 ? -1 : 1) * sqrt(fabs(far));
+            e_line(e, at, 95, at, 95 - 62 * far, 2, dim(c, .5));
+            e_dot(e, at, 95 - 62 * far, 5 + 3.4 * loud, i == now ? WHITE : agar_hit(t, i) ? c : 0x1E1A17FF, c, 1.6);
+        }
     }
 #undef V
 }
@@ -327,16 +342,15 @@ static void strip(pen *d, double y, double h) {  // the 16 steps with their note
 
 static void section(pen *d, int which, double x, double y, double w, double h, bool sideways) {
     const column *c = &COLUMNS[which];
-    bool here = which == d->w->song.par, any = c->count > 0;
+    bool here = which == d->w->song.par;
     double head = limit(h * .105, 20, 34);
-    uint32_t bar = any ? shade(c->hue, here ? 7 : 4) : 0x3A322BFF, words = 0xF5EAD4FF;
-    edge(box(d, x + 1.5, y + 1.5, w - 3, h - 3, 12, any ? shade(c->hue, 0) : 0x1E1A17FF), 3, shade(c->hue, here ? 7 : any ? 3 : 1));
+    uint32_t bar = shade(c->hue, here ? 7 : 4), words = 0xF5EAD4FF;
+    edge(box(d, x + 1.5, y + 1.5, w - 3, h - 3, 12, shade(c->hue, 0)), 3, shade(c->hue, here ? 7 : 3));
     box(d, x + 3, y + 3, w - 6, head, 9, bar);
-    text(d, x + 8, y + 3, w - 16, head, c->name, FONT_GREEK, limit(head * .62, 14, 20), any ? on(bar) : 0xB3A798FF);
+    text(d, x + 8, y + 3, w - 16, head, c->name, FONT_GREEK, limit(head * .62, 14, 20), on(bar));
     zone(d, Z_COLUMN, which, x, y, w, head + 4);
     y += head + 6;
     h -= head + 10;
-    if (!any) { picture(d, which, x, y, w, h * .6); text(d, x + 6, y + h * .62, w - 12, 22, "Comes later", FONT_HAND, 18, 0xB3A798FF); return; }
     double knobs = sideways ? h : limit(h * .37, 70, 130), each = sideways ? fmin(w * .29, 130) : fmin((w - 8) / 2, 120);
     if (sideways) picture(d, which, x + 4, y, w - 12 - each * c->count, h);
     else picture(d, which, x + 4, y, w - 8, h - knobs);
@@ -350,15 +364,18 @@ static void scale_strip(pen *d, double y, double h) {
     agar_lesson l;
     agar_teach(&d->w->song, &l);
     int n = l.count + 1;
-    double each = d->w->width / n, side = fmin(h - 4, fmin(each * .66, 76));
+    double wide = fmin(fmax(d->w->width * .095, 62), 92);  // Scale and Root are here as well, or you would have to leave the keys for them
+    knob(d, AP_SCALE, hue_of(11), 0x8A7A68FF, THEME(T_INK), 0, y, wide - 4, h);
+    knob(d, AP_ROOT, hue_of(3), 0x8A7A68FF, THEME(T_INK), wide, y, wide - 4, h);
+    double left = 2 * wide + 4, each = (d->w->width - left) / n, side = fmin(h - 4, fmin(each * .66, 76));
     for (int i = 0; i < n && l.count; i++) {
         const agar_degree *q = &l.note[i % l.count];
         uint32_t c = screen(agar_interval_color(q->shortname));
-        double x = i * each + (each - side) / 2 - (i + 1 < n ? 0 : 0);
+        double x = left + i * each + (each - side) / 2;
         box(d, x, y + (h - side) / 2, side, side, 9, c);
         text(d, x + 2, y + (h - side) / 2 + side * .08, side - 4, side * .48, q->name, FONT_BOLD, side * .42, on(c));
-        text(d, x + 2, y + (h - side) / 2 + side * .54, side - 4, side * .38, i == l.count && !l.note[0].up ? "P8" : q->shortname, FONT_BOLD, fmax(side * .32, 14), on(c));
-        if (i + 1 < n) text(d, x + side, y, each - side, h, q->step == 1 ? "H" : q->step == 2 ? "W" : q->step == 3 ? "W+H" : "..", FONT_HAND, limit(h * .26, 14, 21), THEME(T_INK));
+        text(d, x + 2, y + (h - side) / 2 + side * .54, side - 4, side * .38, i == l.count && !l.note[0].up ? "P8" : q->shortname, FONT_BOLD, fmax(side * .32, 13), on(c));
+        if (i + 1 < n && each - side > 9) text(d, x + side, y, each - side, h, q->step == 1 ? "H" : q->step == 2 ? "W" : q->step == 3 ? "W+H" : "..", FONT_HAND, limit(h * .26, 14, 21), THEME(T_INK));
     }
 }
 
@@ -458,7 +475,7 @@ static const agar_rolled *picked(const agar_window *w) {
 
 static void below_roll(pen *d, double y, double h) {
     agar_window *w = d->w;
-    static const char *const NAMES[7] = {"Higher", "Lower", "Shorter", "Longer", "Remove", "Take the first one", "Take all (Freeze)"};
+    static const char *const NAMES[8] = {"Higher", "Lower", "Shorter", "Longer", "Remove", "Curve", "Take the first one", "Take all (Freeze)"};
     int knobs = w->width < 560 ? 2 : w->width < 760 ? 3 : 5;
     double each = fmin(w->width * .095, 92);
     if (each < 62) each = 62;
@@ -467,7 +484,7 @@ static void below_roll(pen *d, double y, double h) {
     const agar_rolled *q = picked(w);
     edge(ink(d, INK_PAPER, x, y + 1, wide, h - 2, THEME(T_PLATE)), 2, THEME(T_INK));
     char words[120], name[8];
-    int made = 0, from = q ? PICK_UP : PICK_FIRST, count = q ? 5 : 2;
+    int made = 0, from = q ? PICK_UP : PICK_FIRST, count = q ? track(w)->mpe ? 6 : 5 : 2;
     for (int i = 0; i < w->count; i++) made += w->notes[i].made;
     if (q) {
         agar_lesson l;
@@ -492,6 +509,122 @@ static void below_roll(pen *d, double y, double h) {
     }
 }
 
+// ---------------------------------------------------------------- the curve of one note
+
+static const struct { const char *name, *about; int hue; } LANES[3] = {{"Bend", "Up and down around the note", 9}, {"Pressure", "How hard the finger presses", 1}, {"Slide", "Where the finger is on the key", 6}};
+static const double REACH[3] = {8192 / 24., 8192 / 4., 8192};  // of the bend: 2, 12 and 48 half steps on a synth that is set the usual way
+static const char *const REACHES[3] = {"2", "12", "48"};
+
+static double lane_share(const agar_window *w, int lane, const agar_point *p) {  // 0 at the bottom, 1 on top
+    if (lane) return (lane == 1 ? p->press : p->slide) / 127.;
+    return limit(.5 + (p->bend - 8192) / REACH[w->zoom] / 2, 0, 1);
+}
+static float lane_value(const agar_window *w, double share) {
+    share = limit(share, 0, 1);
+    return (float)(w->lane ? share * 127 : limit(8192 + (share - .5) * 2 * REACH[w->zoom], 0, 16383));
+}
+
+static const agar_curve *curve_now(const agar_window *w, const agar_core *c) {
+    static const agar_curve none = {0};
+    const agar_rolled *q = picked(w);
+    return w->ours ? &w->drawn : q && q->curve ? &c->curves[q->curve] : &none;
+}
+
+static void curve_plot(pen *d, const agar_core *c, double h) {
+    agar_window *w = d->w;
+    const agar_rolled *q = picked(w);
+    double chip = limit(h * .13, 34, 50), x = 1.5, y = chip + 8, wide = w->width - 3, high = h - y - 1.5;
+    if (!q) return;
+    double len = AGAR_DIVISIONS[track(w)->v[AP_DIVISION]], each = fmin((w->width + 6) / 3, 190);
+    for (int i = 0; i < 3; i++) {
+        uint32_t color = shade(LANES[i].hue, i == w->lane ? 7 : 3);
+        edge(box(d, i * each, 0, each - 6, chip, 9, color), i == w->lane ? 3 : 0, THEME(T_INK));
+        text(d, i * each + 6, 0, each - 18, chip, LANES[i].name, FONT_BOLD, limit(chip * .48, 15, 22), on(color));
+        zone(d, Z_LANE, i, i * each, 0, each, chip + 6);
+    }
+    if (w->width - 3 * each > 190) text(d, 3 * each + 6, 0, w->width - 3 * each - 6, chip, LANES[w->lane].about, FONT_HAND, 18, THEME(T_INK))->align = 0;
+    box(d, x, y, wide, high, 10, 0x141818FF);
+    w->plot[0] = x + 8; w->plot[1] = y + 8; w->plot[2] = wide - 16; w->plot[3] = high - 16;
+    w->plot_long = fmax(q->length * len, .25);
+    zone(d, Z_PLOT, 0, x, y, wide, high);
+    double left = w->plot[0], top = w->plot[1], right = left + w->plot[2], bottom = top + w->plot[3];
+    for (int i = 0; i * len <= w->plot_long + 1e-6; i++) {
+        double at = left + i * len / w->plot_long * w->plot[2];
+        line(d, at, top, at, bottom, i % 4 ? 1 : 2, 0x57504AFF);
+    }
+    for (int i = 0; i <= 4; i++) line(d, left, top + i * w->plot[3] / 4, right, top + i * w->plot[3] / 4, !w->lane && i == 2 ? 2.5 : 1, !w->lane && i == 2 ? 0xB3A798FF : 0x3A3531FF);
+    const agar_curve *is = curve_now(w, c);
+    int points = is->count > AGAR_POINTS ? AGAR_POINTS : is->count;
+    for (int pass = 0; pass < 2; pass++) for (int lane = 0; lane < 3; lane++) {
+        if ((lane == w->lane) != pass) continue;
+        uint32_t color = pass ? hue_of(LANES[lane].hue) : dim(hue_of(LANES[lane].hue), .35);
+        agar_point last = agar_curve_at(is, 0);
+        double from_x = left, from_y = bottom - lane_share(w, lane, &last) * w->plot[3];
+        for (int i = 1; i <= points; i++) {  // and on to the end of the note
+            bool end = i == points || is->p[i].at / 48. > w->plot_long;
+            agar_point p = end ? agar_curve_at(is, w->plot_long) : is->p[i];
+            double to_x = end ? right : left + is->p[i].at / 48. / w->plot_long * w->plot[2], to_y = bottom - lane_share(w, lane, &p) * w->plot[3];
+            line(d, from_x, from_y, to_x, to_y, pass ? 5 : 2.5, color);
+            from_x = to_x; from_y = to_y;
+            if (end) break;
+        }
+        if (!points) line(d, left, from_y, right, from_y, pass ? 5 : 2.5, color);
+    }
+    char far[24];
+    if (!w->lane) { snprintf(far, sizeof far, "+%s", REACHES[w->zoom]); text(d, right - 48, top, 44, 22, far, FONT_KEYS, 15, 0xF5EAD4FF)->align = 2; snprintf(far, sizeof far, "-%s", REACHES[w->zoom]); text(d, right - 48, bottom - 22, 44, 22, far, FONT_KEYS, 15, 0xF5EAD4FF)->align = 2; }
+}
+
+static void below_curve(pen *d, double y, double h) {
+    static const char *const NAMES[3] = {"Flat", "Bend further", "Back to the notes"};
+    agar_window *w = d->w;
+    const agar_rolled *q = picked(w);
+    char words[120] = "", name[8];
+    if (q) {
+        agar_lesson l;
+        agar_teach(&w->song, &l);
+        agar_spelled(&l, q->pitch, name);
+        snprintf(words, sizeof words, "Step %d: %s. Draw with a finger. Undo takes it back", q->step + 1, name);
+    }
+    edge(ink(d, INK_PAPER, 0, y + 1, w->width - 2, h - 2, THEME(T_PLATE)), 2, THEME(T_INK));
+    text(d, 12, y + 2, w->width - 26, h * .4, words, FONT_HAND, limit(h * .19, 15, 21), THEME(T_INK))->align = 0;
+    double button = (w->width - 22 + 6) / 3, tall = limit(h * .5, 30, 50);
+    for (int i = 0; i < 3; i++) {
+        double left = 10 + i * button;
+        if (i == CURVE_WIDER && w->lane) continue;  // only a bend can reach further
+        edge(ink(d, INK_PAPER, left, y + h - tall - 6, button - 6, tall, THEME(T_PAGE)), 2, THEME(T_INK));
+        text(d, left + 4, y + h - tall - 6, button - 14, tall, i == CURVE_WIDER && w->zoom == 2 ? "Bend less" : NAMES[i], FONT_HAND, limit(tall * .42, 14, 19), THEME(T_INK));
+        zone(d, Z_CURVE, i, left, y + h - tall - 8, button, tall + 8);
+    }
+}
+
+static void open_curve(agar_window *w, const agar_core *c) {
+    const agar_rolled *q = picked(w);
+    if (!q) return;
+    w->curve = true;
+    w->ours = w->waits = false;
+    w->curve_track = w->song.cur;
+    const agar_curve *is = curve_now(w, c);
+    int far = 0;
+    for (int i = 0; i < is->count && i < AGAR_POINTS; i++) far = abs(is->p[i].bend - 8192) > far ? abs(is->p[i].bend - 8192) : far;
+    w->zoom = far > REACH[1] ? 2 : far > REACH[0] ? 1 : 0;
+}
+
+static void change_curve(agar_window *w, const agar_core *c) {  // from here on it is the one on the screen that counts
+    const agar_rolled *q = picked(w);
+    if (w->ours) return;
+    w->drawn = *curve_now(w, c);
+    if (w->drawn.count > AGAR_POINTS) w->drawn.count = 0;
+    w->was = q ? q->curve : 0;
+    w->ours = true;
+}
+static void send_curve(agar_window *w, agar_core *c) {
+    const agar_rolled *q = picked(w);
+    if (!w->waits || !q) return;
+    if (!agar_curve_send(c, w->song.cur, q->step, q->pitch, &w->drawn)) return;  // the one before is still on its way
+    w->waits = false;
+    w->sent_at = w->time;
+}
+
 // ---------------------------------------------------------------- where the parts are
 
 typedef struct { double main, below, below_high, parameters, tracks, control, key; } parts;
@@ -500,7 +633,7 @@ static parts lay_out(const agar_window *w) {
     parts p = {.control = h - k8, .key = k8};
     p.tracks = p.control - GAP - k7;
     double room = p.tracks - 9;
-    p.main = w->page == PAGE_TRACKS ? p.control - 9 : w->page == PAGE_LEARN ? room : w->page == PAGE_ROLL ? room * .755 : room * .8;
+    p.main = w->page == PAGE_TRACKS ? p.control - 9 : w->page == PAGE_LEARN ? room : w->page == PAGE_ROLL || w->page == PAGE_CURVE ? room * .755 : room * .8;
     p.below = p.main + 8;
     p.below_high = room - p.below;
     p.parameters = p.tracks - 7 - k7;
@@ -518,7 +651,6 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
     pen me = {w, out}, *d = &me;
     parts p = lay_out(w);
     double k7 = p.control - GAP - p.tracks;
-    (void)c;
     out->count = out->points = w->zones = 0;
     if (w->width < 100 || w->height < 100) return;
     if (w->page == PAGE_GRID) { keys(d, 0, 8, 0, w->height, agar_view_rows(&w->song)); return; }
@@ -527,13 +659,17 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
         double top = p.parameters * .215, high = p.parameters - top - 12;
         strip(d, 0, top);
         if (w->width < 640) section(d, w->song.par, 0, top + 6, w->width, high, true);
-        else for (int i = 0; i < 4; i++) section(d, (w->song.par & 12) + i, i * (w->width + GAP) / 4, top + 6, (w->width + GAP) / 4 - GAP, high, false);
+        else {
+            int first = w->song.par & 12, count = first == 12 ? 3 : 4;  // the last one of row 6 is free
+            for (int i = 0; i < count; i++) section(d, first + i, i * (w->width + GAP) / count, top + 6, (w->width + GAP) / count - GAP, high, false);
+        }
         keys(d, ROW_PARAMETERS, 1, p.parameters, k7, 0);
     }
     if (w->page == PAGE_KEYS) keys(d, 0, 6, 0, p.main, 0);
     if (w->page == PAGE_FACTS) facts(d, p.main);
     if (w->page == PAGE_KEYS || w->page == PAGE_FACTS) scale_strip(d, p.below, p.below_high);
     if (w->page == PAGE_ROLL) below_roll(d, p.below, p.below_high);
+    if (w->page == PAGE_CURVE) { curve_plot(d, c, p.main); below_curve(d, p.below, p.below_high); }
     if (w->page != PAGE_TRACKS) keys(d, ROW_TRACKS, 1, p.tracks, k7, 0);
     keys(d, ROW_CONTROL, 1, p.control, p.key, 0);
 }
@@ -555,12 +691,26 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
     w->time = time;
     w->now = atomic_load(&c->at_step[song->cur]);
     w->count = agar_roll_notes(c, track(w), song->cur, w->notes);
+    bool runs = atomic_load(&c->running);
+    double pass = runs ? atomic_load(&c->pass_start[song->cur]) : 0;
+    w->round = atomic_load(&c->at_round[song->cur]);
+    w->turn = agar_round(track(w), pass);
+    w->heards = agar_pass(track(w), pass, runs ? atomic_load(&c->pass_walk[song->cur]) : 0, false, w->heard, AGAR_ROLLED);
     if (song->learn.mode && !w->lesson) w->petri = PETRI_LEARN;  // opened on the grid: here too
     if (!song->learn.mode && w->petri == PETRI_LEARN) w->petri = PETRI_KEYS;
     if (points) w->petri = PETRI_KEYS;
     w->lesson = song->learn.mode;
     if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
-    else w->page = song->view == AV_ROLL ? PAGE_ROLL : song->view == AV_TRACKS ? PAGE_TRACKS : song->view == AV_PAGE || song->view == AV_LENGTH ? PAGE_GRID : PAGE_COLUMNS;
+    else if (song->view == AV_PATTERNS || song->view == AV_TEMPO) w->page = PAGE_GRID;
+    else w->page = song->view == AV_ROLL ? w->curve ? PAGE_CURVE : PAGE_ROLL : song->view == AV_TRACKS ? PAGE_TRACKS : song->view == AV_PAGE || song->view == AV_LENGTH ? PAGE_GRID : PAGE_COLUMNS;
+    if (w->curve) {
+        const agar_rolled *q = picked(w);
+        if (song->view != AV_ROLL || song->cur != w->curve_track || !track(w)->mpe || (!q && !w->ours)) { w->curve = false; if (w->page == PAGE_CURVE) w->page = PAGE_ROLL; }
+        send_curve(w, c);
+        bool busy = false;
+        for (int i = 0; i < AGAR_WINDOW_FINGERS; i++) busy |= w->finger[i].what == Z_PLOT;
+        if (w->ours && !w->waits && !busy && ((q && q->curve != w->was) || time - w->sent_at > .6)) w->ours = false;  // it has arrived
+    }
     for (int i = 0; i < AGAR_WINDOW_FINGERS; i++) {  // a step that is held opens in Biblion
         if (w->finger[i].what != Z_STEP || w->finger[i].long_ || time - w->finger[i].time < HOLD) continue;
         w->finger[i].long_ = true;
@@ -574,10 +724,10 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
 }
 
 int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) {
-    static const char *const EUCLID[2] = {"One track", "All tracks"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Learn"};
-    int view = w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 2;
+    static const char *const EUCLID[3] = {"One track", "All tracks", "Patterns"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Learn"};
+    int view = w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 3;
     for (int i = 0; i < count; i++) names[i] = view == AV_ROLL ? BIBLION[i] : view == AV_KEYS ? PETRI[i] : EUCLID[i];
-    *lit = view == AV_KEYS ? 1u << w->petri : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : 1;
+    *lit = view == AV_KEYS ? 1u << w->petri : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : view == AV_PATTERNS ? 4 : view == AV_TEMPO ? 0 : 1;
     if (view == AV_ROLL) *lit = (w->roll && w->roll->loud ? 2u : 1u) | (w->song.recording ? 4u : 0) | (track(w)->mpe ? 8u : 0);
     return count;
 }
@@ -585,7 +735,7 @@ int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) 
 void agar_window_tab(agar_window *w, agar_core *c, int tab) {
     agar_ring *r = &c->from_screen;
     if (w->song.view == AV_ROLL) {
-        if (tab < 2 && w->roll) w->roll->loud = tab == 1;
+        if (tab < 2 && w->roll) { w->roll->loud = tab == 1; w->curve = false; }
         if (tab == 2) agar_do(r, AGAR_DO_RECORD, 0);
         if (tab == 3) agar_do(r, AGAR_DO_MPE, 0);
     } else if (w->song.view == AV_KEYS) {
@@ -594,7 +744,7 @@ void agar_window_tab(agar_window *w, agar_core *c, int tab) {
         w->petri = tab;  // a page or a game stays open, so its keys can be played here
         if (tab != PETRI_KEYS && w->song.point) agar_do(r, AGAR_DO_VIEW, AV_KEYS);
     } else {
-        agar_do(r, AGAR_DO_VIEW, tab ? AV_TRACKS : AV_STEPS);
+        agar_do(r, AGAR_DO_VIEW, tab == 2 ? AV_PATTERNS : tab ? AV_TRACKS : AV_STEPS);
     }
 }
 
@@ -603,6 +753,7 @@ void agar_window_tab(agar_window *w, agar_core *c, int tab) {
 static void change_picked(agar_window *w, agar_core *c, int what) {
     agar_ring *r = &c->from_screen;
     int cur = w->song.cur, n = track(w)->v[AP_STEPS];
+    if (what == PICK_CURVE) { open_curve(w, c); return; }
     if (what == PICK_FREEZE) { agar_roll(r, AGAR_ROLL_FREEZE, cur, 0, 0, 0); return; }
     if (what == PICK_FIRST) {
         for (int i = 0; i < w->count; i++) if (w->notes[i].made) {
@@ -627,6 +778,17 @@ static void change_picked(agar_window *w, agar_core *c, int what) {
     agar_roll(r, AGAR_ROLL_END, cur, 0, 0, 0);
 }
 
+static void draw_curve(agar_window *w, const agar_core *c, int i, double x, double y) {  // from where the finger was to where it is
+    if (w->plot[2] < 1 || w->plot[3] < 1 || !w->curve) return;
+    change_curve(w, c);
+    double a = limit((w->finger[i].x - w->plot[0]) / w->plot[2], 0, 1), b = limit((x - w->plot[0]) / w->plot[2], 0, 1);
+    float values[2] = {lane_value(w, 1 - (w->finger[i].y - w->plot[1]) / w->plot[3]), lane_value(w, 1 - (y - w->plot[1]) / w->plot[3])};
+    if (b < a) { double swap = a; a = b; b = swap; float v = values[0]; values[0] = values[1]; values[1] = v; }
+    if (b - a < .004) { a = fmax(0, a - .004); b = fmin(1, b + .004); values[0] = values[1]; }
+    double last = w->drawn.count ? w->drawn.p[w->drawn.count - 1].at / 48. : 0;
+    agar_curve_draw(&w->drawn, w->lane, a * w->plot_long, b < 1 ? b * w->plot_long : fmax(w->plot_long, last), values, 2);
+}
+
 static void turn(agar_window *w, agar_core *c, int i) {
     int param = w->finger[i].index, lo, hi;
     span(w, param, &lo, &hi);
@@ -648,6 +810,10 @@ void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x
         w->finger[i].what = z->what; w->finger[i].index = z->index;
         w->finger[i].x = w->finger[i].from_x = x; w->finger[i].y = w->finger[i].from_y = y; w->finger[i].time = time;
         if (z->what == Z_KEY) agar_key(r, z->index, true);
+        if (z->what == Z_PLOT) {
+            for (int k = 0; k < AGAR_WINDOW_FINGERS; k++) if (k != i && w->finger[k].what == Z_PLOT) { w->finger[i].what = Z_NONE; return; }
+            draw_curve(w, c, i, x, y);
+        }
         if (z->what != Z_KNOB) return;
         for (int k = 0; k < AGAR_WINDOW_FINGERS; k++) if (k != i && w->finger[k].what == Z_KNOB) { w->finger[i].what = Z_NONE; return; }  // one at a time: one gesture is one Undo
         w->finger[i].was = w->finger[i].sent = place_of(z->index, agar_get(track(w), z->index, w->song.step));
@@ -655,15 +821,17 @@ void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x
         return;
     }
     int what = w->finger[i].what, index = w->finger[i].index;
+    if (what == Z_PLOT && phase == AGAR_FINGER_MOVE) draw_curve(w, c, i, x, y);
     w->finger[i].x = x; w->finger[i].y = y;
     if (phase == AGAR_FINGER_MOVE) {
         if (what == Z_KNOB) turn(w, c, i);
-        else if (what != Z_KEY && hypot(x - w->finger[i].from_x, y - w->finger[i].from_y) > SLOP * 2) w->finger[i].what = Z_NONE;
+        else if (what != Z_KEY && what != Z_PLOT && hypot(x - w->finger[i].from_x, y - w->finger[i].from_y) > SLOP * 2) w->finger[i].what = Z_NONE;
         return;
     }
     w->finger[i].what = Z_NONE;
     if (what == Z_KEY) agar_key(r, index, false);
     if (what == Z_KNOB) agar_turn(r, index, AGAR_KNOB_END, 0);
+    if (what == Z_PLOT && w->ours) { if (phase == AGAR_FINGER_CANCEL) w->ours = false; else { w->waits = true; send_curve(w, c); } }
     if (phase == AGAR_FINGER_CANCEL) return;
     if (what == Z_STEP && !w->finger[i].long_) agar_do(r, AGAR_DO_HIT, index);
     if (what == Z_ROOT) agar_do(r, AGAR_DO_ROOT, index);
@@ -671,5 +839,10 @@ void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x
     if (what == Z_PICK) change_picked(w, c, index);
     if (what == Z_FACT && w->petri == PETRI_DEGREES && index < 7) w->degree = index;  // the page may have changed under the finger
     if (what == Z_FACT && w->petri == PETRI_INTERVALS) w->interval = index;
+    if (what == Z_ROUND) agar_do(r, AGAR_DO_ROUND, index);
+    if (what == Z_LANE) w->lane = index;
+    if (what == Z_CURVE && index == CURVE_DONE) w->curve = false;
+    if (what == Z_CURVE && index == CURVE_WIDER) w->zoom = w->zoom == 2 ? 0 : w->zoom + 1;
+    if (what == Z_CURVE && index == CURVE_FLAT && w->curve) { change_curve(w, c); agar_curve_flat(&w->drawn, w->lane); w->waits = true; send_curve(w, c); }
     if (what == Z_SHOW) agar_do(r, AGAR_DO_POINT, index);
 }

@@ -16,7 +16,7 @@ static agar_core *c;
 static double beat, tempo = 120; static bool host;
 #define SR 48000
 #define SIXTEENTH 6000  // samples, at 120
-static void reset(void) { agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; tempo = 120; }
+static void reset(void) { agar_free(c); agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; tempo = 120; }
 static void block(uint32_t frames) { last_frame = 0; block_frames = frames; agar_render(c, frames, SR, tempo, beat, host, emit, NULL); now_ += frames; if (host) beat += frames * tempo / 60 / SR; }
 static void run(double sixteenths) { for (uint64_t end = now_ + (uint64_t)(sixteenths * SIXTEENTH); now_ < end;) block(end - now_ < 256 ? (uint32_t)(end - now_) : 256); }
 #define T(i) (c->song.p.t[i])
@@ -189,7 +189,7 @@ static void freezing(void) {
     srand(8); int full = 0, chords = 0;
     for (int round = 0; round < 700; round++) {
         reset(); agar_track_reset(&T(0), 0); agar_track *t = &T(0); int n = 1 + rand() % 24; t->v[AP_STEPS] = (int16_t)n; t->v[AP_PULSES] = (int16_t)(1 + rand() % n); t->v[AP_ROTATE] = (int16_t)(rand() % n); t->v[AP_SCALE] = (int16_t)(rand() % 7); t->note_count = (uint8_t)(1 + rand() % 4); for (int i = 0; i < t->note_count; i++) t->notes[i] = (uint8_t)agar_shift(50, i * 2 + rand() % 2, agar_scale(t));
-        t->v[AP_STYLE] = (int16_t)(rand() % 10); t->v[AP_VOICING] = (int16_t)(rand() % 3 ? 0 : rand() % 8 - 4); t->v[AP_RANGE] = (int16_t)(rand() % 3 ? 0 : rand() % 12 - 6); t->v[AP_PHRASE] = (int16_t)(rand() % 8); t->v[AP_PHRASE_LENGTH] = (int16_t)(rand() % 3); t->v[AP_PITCH] = (int16_t)(rand() % 5 - 2); t->v[AP_ORDER] = rand() % 2; t->v[AP_SUSTAIN] = (int16_t)(50 + rand() % 100); t->v[AP_ACCENT] = (int16_t)(rand() % 9); t->v[AP_TIMING] = (int16_t)(rand() % 5);
+        t->v[AP_STYLE] = (int16_t)(rand() % 10); t->v[AP_VOICING] = (int16_t)(rand() % 3 ? 0 : rand() % 8 - 4); t->v[AP_RANGE] = (int16_t)(rand() % 3 ? 0 : rand() % 12 - 6); t->v[AP_PHRASE] = (int16_t)(rand() % 8); t->v[AP_PHRASE_LENGTH] = (int16_t)(rand() % 3); t->v[AP_PITCH] = (int16_t)(rand() % 5 - 2); t->v[AP_ORDER] = rand() % 2; t->v[AP_SUSTAIN] = (int16_t)(50 + rand() % 100); t->v[AP_RANDOM] = (int16_t)(t->v[AP_RANGE] ? 0 : rand() % 6); t->v[AP_RANDOM_VELOCITY] = (int16_t)(rand() % 9); t->v[AP_TIMING] = (int16_t)(rand() % 5);
         if (rand() % 3 == 0) { t->v[AP_REPEATS] = (int16_t)(1 + rand() % 3); t->v[AP_RAMP] = -2; t->v[AP_TAIL] = rand() % 2; } if (rand() % 2) agar_set(t, AP_STYLE, rand() % n, rand() % 10); if (rand() % 2) agar_set(t, AP_VOICING, rand() % n, 2); if (rand() % 3 == 0) { t->hand[rand() % n] = 1; }
         double pass = n; int passes = rand() % 3; agar_track before = *t;  // freeze during this pass, and compare it with the one before freezing
         start(); run(passes * pass + .5); uint64_t mark = (uint64_t)(passes * pass * SIXTEENTH); run(pass - .75); collect(); static note was[20000]; int m = 0; for (int i = 0; i < n_out; i++) if (out[i].on * SIXTEENTH >= mark - 2.) was[m++] = out[i]; qsort(was, (size_t)m, sizeof *was, by_time);
@@ -221,8 +221,8 @@ static void meanings(void) {
     // Repeats play the note again, with Ramp and Pace. Those of a long note end where it ends
     melody(); T(0).v[AP_REPEATS] = 2; T(0).v[AP_TIME] = 4; T(0).v[AP_RAMP] = -4; play(8); collect(); CHECK(n_out == 9); { int c60 = 0; for (int i = 0; i < n_out; i++) { if (out[i].pitch == 60) { CHECK(NEAR(out[i].on, c60) && out[i].vel == 95 - 20 * c60); if (++c60 == 3) CHECK(NEAR(out[i].off, 4)); } if (out[i].pitch == 67 && out[i].on > 1.5) CHECK(NEAR(out[i].off, 3)); } CHECK(c60 == 3); } quiet();
     melody(); T(0).v[AP_REPEATS] = 3; T(0).v[AP_TIME] = 4; T(0).v[AP_PACE] = 8; play(8); { double at[9]; int k = 0; for (int i = 0; i < n_out; i++) if (out[i].pitch == 60) at[k++] = out[i].on; CHECK(k == 4 && at[3] - at[2] > at[2] - at[1] && at[2] - at[1] > at[1] - at[0]); } quiet();
-    // Accent and Groove go on top of each note's own velocity
-    melody(); say(AGAR_ROLL_START, 0, 0, 64, 0); say(AGAR_ROLL_LOUD, 0, 0, 0, 80); say(AGAR_ROLL_END, 0, 0, 0, 0); T(0).v[AP_ACCENT] = 4; T(0).v[AP_GROOVE] = 7; T(0).v[AP_GROOVE_LENGTH] = 2; play(15.9); for (int i = 0; i < n_out; i++) CHECK(out[i].vel == (out[i].pitch == 64 ? 80 : 95) + (out[i].on < 7.9 ? 16 : -16)); quiet();
+    // a note's own velocity
+    melody(); say(AGAR_ROLL_START, 0, 0, 64, 0); say(AGAR_ROLL_LOUD, 0, 0, 0, 80); say(AGAR_ROLL_END, 0, 0, 0, 0); play(15.9); for (int i = 0; i < n_out; i++) CHECK(out[i].vel == (out[i].pitch == 64 ? 80 : 95)); quiet();
     // Timing and Delay move the start; the length stays
     melody(); say(AGAR_ROLL_TAP, 0, 5, 62, 0); say(AGAR_ROLL_START, 0, 5, 62, 0); say(AGAR_ROLL_LONG, 0, 0, 0, 3); say(AGAR_ROLL_END, 0, 0, 0, 0); T(0).v[AP_TIMING] = 8; T(0).v[AP_DELAY] = 12; play(15.9); CHECK(NEAR(off_at(.5, 60), 4.5) && NEAR(off_at(5 + 1 / 3. + .5, 62), 8 + 1 / 3. + .5)); quiet();
     // Probability leaves out the whole step, chord and all
@@ -433,9 +433,9 @@ static void mashing(void) {
 }
 
 int main(void) {
-    c = malloc(sizeof *c);
+    c = calloc(1, sizeof *c);
     heard(); rotated(); gestures(); made(); freezing(); meanings(); endings(); messages(); screen(); songs(); picture(); mashing();
     printf("roll: all checks pass\n");
-    free(c);
+    agar_free(c); free(c);
     return 0;
 }

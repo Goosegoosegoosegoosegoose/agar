@@ -426,6 +426,13 @@ static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, con
         }
         if (heard < wide - 1 && !q->made && !b->loud) box(p, fmax(x, x + heard - 2), y, fmax(end - fmax(x, x + heard - 2), 0), h, 0x101616A0)->round = 5;  // Sustain makes it shorter
         if (sounds) { s = box(p, x, y, round ? end - x : first, h, 0xFFFFFFFF); s->round = 5; }
+        if (q->curve && !round && !b->loud) {  // how it was bent, as a dotted line. The furthest bend fills the row
+            const agar_curve *is = &c->curves[q->curve];
+            double len = AGAR_DIVISIONS[track(b)->v[AP_DIVISION]], most = 8192 / 96., from = q->steps > 1 ? x + first + 3 : x + 3;
+            for (int i = 0; i < is->count && i < AGAR_POINTS; i++) most = fmax(most, abs(is->p[i].bend - 8192));
+            for (double at = from; at < end - 4 && p->count < AGAR_SHAPES - 600; at += 5)
+                box(p, at, y + h * (q->steps > 1 ? .5 : .16) - 1.7 - (agar_curve_at(is, (at - x) / b->step * len).bend - 8192) / most * h * (q->steps > 1 ? .36 : .1), 3.4, 3.4, 0x000000FF)->round = 1.7f;
+        }
         if (b->aligned && b->pick == q->step && b->pick_pitch == q->pitch) { s = box(p, x - 1, y - 1, end - x + 2, h + 2, 0); s->round = 6; s->line = 3; s->edge = 0xFFFFFFFF; }
         if (!round && h >= SMALLEST + 1 && first >= 22) {
             s = box(p, x, y, first, h, 0);

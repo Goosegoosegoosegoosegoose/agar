@@ -69,7 +69,7 @@ Keys 11, 12 and 13 of the bottom row are the three modes. They are there on ever
 - **Euclid** makes the patterns: the steps, the parameters and everything on this page so far. Tap it from anywhere to get to the steps. Tap it again for all tracks: it shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
 - **Petri** is for playing and for learning scales, on rows 1-6. The notes are laid out in fourths: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
   - A note's color says how far it is above the root: root yellow, 3rd pink, 5th light blue, 7th green. The 2nd, 4th and 6th are dark blue. Notes outside the scale are dark, sounding ones white. Chords use the same colors, counted from the chord's root.
-  - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root.
+  - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root. **Hold Layout** for the scales and the root; tap Petri to go back.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 - **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. A tap on a light blue note makes it yours; the next tap takes it away.
 
@@ -77,22 +77,44 @@ Keys 11, 12 and 13 of the bottom row are the three modes. They are there on ever
 
 It has the grid's rows, columns and colors, so your hands learn one thing. The keys at the bottom are the grid's own.
 
-- **Euclid:** the 16 steps on top, with their notes. Tap a step to switch it on or off. **Hold** it to edit its note in Biblion. Below are four parameters with a picture and knobs; the row of parameters changes which four. Drag a knob up or to the right. Hold a parameter for its whole page, exactly as on the grid.
+- **Euclid:** the 16 steps on top, with their notes. Tap a step to switch it on or off. **Hold** it to edit its note in Biblion. Below are four parameters with a picture and knobs; the row of parameters changes which four. Drag a knob up or to the right. Hold a parameter for its whole page, exactly as on the grid. **Patterns** at the top opens the patterns.
 - **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length, or hold it and drag to move it. Euclid's knobs stay below: turn Pulses and your own notes stay. Velocity, Rec and MPE are at the top.
-- **Petri:** Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and Learn. **Show me on the keys** lights one up on the grid too.
+- **Petri:** knobs for Scale and Root below the keys. Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and Learn. **Show me on the keys** lights one up on the grid too.
 
 ### Recording an instrument
 
 1. In AUM's MIDI routing, connect your keyboard or controller to **Petri**. Don't connect it to the synth as well, or you hear every note twice: Petri passes it on.
 2. Choose the track. Then hold the **Biblion** key, or tap **Rec** in the window. The key blinks red.
-3. Press Play and play. Every note lands on its nearest step and is drawn when you let go. The track loops, so you can add more each time round. The Petri keys on the grid are recorded too.
+3. Press Play and play. It counts a bar first, on the synth of that track, and the Rec key shows the beats that are left. When AUM is stopped and you press Petri's own Play key, the song starts after the count. When AUM plays, the music goes on while it counts. The **Tempo** key has the settings: no count or up to 4 bars, and with or without the click. Every note lands on its nearest step and is drawn when you let go. The track loops, so you can add more each time round. The Petri keys on the grid are recorded too.
 4. Hold Biblion again to stop. One Undo takes back one round of the track.
 
 Notes outside the track's scale go to the nearest note that is in it, and you hear that too. Choose the scale Chrom to keep every note. Notes are kept to the step: for finer timing use a smaller Division. A track has 64 steps at most, 4 bars of 16ths.
 
 **Which instrument goes where:** hold the Channel parameter for its page. Row 1 is the channel the track plays on. Row 3 is the channel it records from. "Any in" takes everything while the track is shown. With a channel chosen, the track records that channel all the time, so two people can record two tracks at once.
 
-**MPE:** turn on **MPE** in the Biblion window or on the Channel page (row 4, key 3). Then every note keeps its own bend, pressure and slide, and plays them back. The track then plays through its own output, **Agar MPE**: connect that to a synth in MPE mode, with the same bend range as your controller (usually 48). All MPE tracks share this one output and its 15 channels, so use one MPE synth. The curves can be recorded and copied, but not drawn or edited yet.
+**MPE:** turn on **MPE** in the Biblion window or on the Channel page (row 4, key 3). Then every note keeps its own bend, pressure and slide, and plays them back. The track then plays through its own output, **Agar MPE**: connect that to a synth in MPE mode, with the same bend range as your controller (usually 48). All MPE tracks share this one output and its 15 channels, so use one MPE synth.
+
+**Drawing a curve:** a dotted line on a note shows how it is bent. Pick the note, then tap **Curve**. Choose Bend, Pressure or Slide and draw with a finger, from left to right. Every stroke is one Undo. **Flat** takes one of the three out, **Bend further** gives the bend more room: 2, 12 or 48 half steps up and down.
+
+### Patterns and banks
+
+Tap **Pattern** (row 8, key 3).
+
+- Row 1 has the 16 patterns of a bank. Tap one to change to it. While music plays, it comes in on the next bar, exactly.
+- Row 2 has the 16 banks. **Bank** goes to the next one.
+- Row 4 says when a new pattern comes in: now, on the beat, or after 1 to 8 bars.
+
+Nothing has to be saved: whatever you do in a pattern stays in it. A pattern that is still empty starts with the same channels and scales. Tap the one that plays to call a change off. Hold Pattern, choose one and let go, and you are back on the page you came from.
+
+**Copy** (Ctrl and Clear) and **Clear** work on patterns too, and one Undo takes them back. **Temp** with an empty pattern: what you tried out becomes that pattern, and the old one is as it was before.
+
+### Cycles: rounds that differ
+
+Hold **Cycles** for its page. Row 1 is how many rounds the track has. Row 2 shows them; the white one plays. Tap a round, then change anything on any page: pulses, notes up or down, velocity. It counts for that round only, and the Cycles key blinks to remind you. Tap the round again, or **All** (row 4, key 1), to change every round again. Clear and a round makes it like the others. What you draw belongs to every round, and so do Steps, Division, Length and Channel.
+
+### Random
+
+Hold **Random** for its page. Row 1 moves the notes along the scale, row 2 changes the velocity, row 3 the length. Every step gets its own amount and keeps it, so it is a part of the pattern: the roll shows it, and Freeze turns it into notes. **Drift** (row 4) says how often a step gets a new one. **New** (row 4, key 16) throws all of them again.
 
 ### Learn
 
@@ -109,6 +131,8 @@ Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold
 | Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity. Steps: tap several to change them together. Pitch page: the Oct keys move the notes |
 | Ctrl and Clear | Copy. Tap a track, a step or a parameter, then tap where it goes |
 | Length | When the track starts over |
+| Bank, Pattern | The patterns |
+| Tempo | The beat, and the count before recording |
 | Undo | Takes back the last 50 changes, one at a time |
 | Prev, Next | Which 16 steps to show, for longer tracks. An octave down or up in Petri |
 
@@ -116,9 +140,9 @@ The song is saved with the AUM session.
 
 ### Not in yet
 
-Cycles, Random, Bank and Pattern stay dark for now. FX tracks, track-to-track Output and CC tracks come later too. Tempo is set in AUM.
+A played chord that feeds a track, one track that drives another, and CC tracks. Tempo is set in AUM.
 
-How far Accent, Timing, Pace and Ramp go is a first guess. The numbers are at the top of `core/engine.c`.
+How far Timing, Pace and Ramp go is a first guess. The numbers are at the top of `core/engine.c`.
 
 ### If something is off
 

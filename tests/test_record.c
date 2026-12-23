@@ -37,7 +37,7 @@ static void until(double end) {
     }
 }
 static void fresh(void) {  // 16 empty steps in a scale with every note, running
-    agar_init(c); n_got = n_in = at_in = 0; now_ = 0; beat = 0; host = true; tempo = 120;
+    agar_free(c); agar_init(c); c->song.count_in = 0; n_got = n_in = at_in = 0; now_ = 0; beat = 0; host = true; tempo = 120;
     for (int i = 0; i < AGAR_TRACKS; i++) { T(i).v[AP_PULSES] = 0; T(i).v[AP_SCALE] = 0; T(i).v[AP_SUSTAIN] = 100; T(i).v[AP_STYLE] = 0; }
     rec(); CHECK(c->song.recording); beat = (double)now_ / SIXTEENTH / 4;
 }
@@ -179,5 +179,5 @@ static void abuse(void) {
 int main(void) {
     c = calloc(1, sizeof *c); srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 5);
     plain(); rhythms(); gestures(); vibrato(); routes(); full(); abuse();
-    printf("record: all checks pass\n"); free(c); return 0;
+    printf("record: all checks pass\n"); agar_free(c); free(c); return 0;
 }

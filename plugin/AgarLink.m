@@ -171,7 +171,7 @@ static char kOnQueue;
     }
     if (route != AgarRouteNone) {
         agar_cell picture[AGAR_KEYS];
-        agar_read(&st->core, &_song);
+        agar_look(&st->core, &_song);
         agar_view(&st->core, &_song, picture);
         agar_lights(&st->core, picture, QueueForGrid, (__bridge void *)self);
         [self flush];

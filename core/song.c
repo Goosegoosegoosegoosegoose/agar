@@ -13,12 +13,12 @@ static const char *const LENGTH_NAMES[] = {"1 bar", "2 bars", "3 bars", "4 bars"
 const double AGAR_LENGTHS[16] = {16, 32, 48, 64, 80, 96, 112, 128, INFINITY, 8, 4, 2, 1, .5, .25, 256};
 static const char *const STYLE_NAMES[] = {"Poly Fixed", "Poly Ramp", "Poly Climb", "Poly Up Down", "Poly Climb Up Down", "Mono Fixed", "Mono Ramp", "Mono Climb", "Mono Up Down", "Mono Climb Up Down"};
 static const char *const PHRASE_NAMES[] = {"Cad 1", "Cad 2", "Cad 3", "Cad 4", "Saw", "Tri", "Sine", "Pulse"};
-static const char *const GROOVE_NAMES[] = {"Agogo", "Timbal", "Conga", "Bongo", "Saw", "Tri", "Sine", "Pulse"};
 static const char *const SCALE_NAMES[AGAR_SCALES] = {"Chrom", "Major", "Minor", "Penta", "Hira", "Iwato", "Tetra", "User",
     "Maj Penta", "Blues", "Harm Min", "Dorian", "Phrygian", "Lydian", "Mixolyd", "Locrian", "Mel Min", "Whole", "Dimin"};
 static const char *const BAR_NAMES[] = {"1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
 static const char *const SPREAD_NAMES[] = {"x1", "x2", "x4"};
 static const char *const TAIL_NAMES[] = {"Choke", "Tail"};
+static const char *const DRIFT_NAMES[] = {"Same", "16 rounds", "12 rounds", "8 rounds", "6 rounds", "4 rounds", "3 rounds", "2 rounds", "Always new"};  // how long a step keeps its random amounts
 static const char *const ORDER_NAMES[] = {"Up", "Down"};
 // Half steps above the root, one bit each. core/theory.c names the same notes; the tests compare the two.
 static const uint16_t SCALES[AGAR_SCALES] = {0xFFF, 0xAB5, 0x5AD, 0x4A9, 0x18D, 0x463, 0x891, 0, 0x295, 0x4E9, 0x9AD, 0x6AD, 0x5AB, 0xAD5, 0x6B5, 0x56B, 0xAAD, 0x555, 0xB6D};
@@ -38,7 +38,7 @@ const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_PULSES] = PLAIN("pulses", "Pulses", 0, 64, 0, -1, "", ONETO16),
     [AP_ROTATE] = PLAIN("rotate", "Rotate", 0, 63, 0, -1, "", UPTO16),
     [AP_DIVISION] = CHOICE("division", "Division", DIVISION_NAMES, 4, -1),
-    [AP_CYCLES] = PLAIN("cycles", "Cycles", 1, 16, 4, -1, "", ONETO16),
+    [AP_CYCLES] = PLAIN("cycles", "Cycles", 1, 16, 1, -1, "", ONETO16),
     [AP_REPEATS] = PLAIN("repeats", "Repeats", 0, AGAR_ENDLESS, 0, AL_REPEATS, "", {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, AGAR_ENDLESS}),
     [AP_RAMP] = AROUND("ramp", "Ramp", AL_RAMP),
     [AP_TIME] = CHOICE("time", "Time", DIVISION_NAMES, 5, AL_TIME),
@@ -50,21 +50,21 @@ const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_VELOCITY] = PLAIN("velocity", "Velocity", 1, 127, 95, AL_VELOCITY, "", {7, 15, 23, 31, 39, 47, 55, 63, 71, 79, 87, 95, 103, 111, 119, 127}),
     [AP_PROBABILITY] = AROUND("probability", "Probability", AL_PROBABILITY),
     [AP_SUSTAIN] = PLAIN("sustain", "Sustain", 5, 400, 100, AL_SUSTAIN, "%", {10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200, 250, 300, 400}),
-    [AP_ACCENT] = FAR("accent", "Accent", 15, AL_ACCENT, {-15, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14, 15}),
-    [AP_GROOVE] = CHOICE("groove", "Groove", GROOVE_NAMES, 0, -1),
     [AP_TIMING] = AROUND("timing", "Timing", AL_TIMING),
     [AP_DELAY] = FAR("delay", "Delay", 96, -1, {-96, -48, -24, -12, -6, -3, -1, 0, 1, 3, 6, 12, 24, 48, 72, 96}),
     [AP_PITCH] = AROUND("pitch", "Transpose", AL_PITCH),
     [AP_SCALE] = CHOICE("scale", "Scale", SCALE_NAMES, 2, -1),
     [AP_ROOT] = CHOICE("root", "Root", AGAR_NOTE_NAMES, 9, -1),
     [AP_CHANNEL] = PLAIN("channel", "MIDI channel", 1, 16, 1, -1, "", ONETO16),
-    [AP_RANDOM] = PLAIN("random", "Random", 0, 15, 2, -1, "", UPTO16),
+    [AP_RANDOM] = PLAIN("random", "Random notes", 0, 15, 0, -1, "", UPTO16),
     [AP_LENGTH] = CHOICE("length", "Length", LENGTH_NAMES, 8, -1),
     [AP_PHRASE_LENGTH] = CHOICE("phraselength", "Phrase length", BAR_NAMES, 2, -1),
-    [AP_GROOVE_LENGTH] = CHOICE("groovelength", "Groove length", BAR_NAMES, 2, -1),
     [AP_TIMING_SPREAD] = CHOICE("timingspread", "Timing spread", SPREAD_NAMES, 0, -1),
     [AP_TAIL] = CHOICE("tail", "Repeats", TAIL_NAMES, 0, -1),
     [AP_ORDER] = CHOICE("order", "Notes run", ORDER_NAMES, 0, -1),
+    [AP_RANDOM_VELOCITY] = PLAIN("randomvelocity", "Random velocity", 0, 15, 0, -1, "", UPTO16),
+    [AP_RANDOM_SUSTAIN] = PLAIN("randomsustain", "Random length", 0, 15, 0, -1, "", UPTO16),
+    [AP_DRIFT] = CHOICE("drift", "Drift", DRIFT_NAMES, 0, -1),
 };
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -97,6 +97,7 @@ void agar_track_reset(agar_track *t, int index) {
     for (int i = 0; i < AP_COUNT; i++) t->v[i] = (int16_t)AGAR_PARAMS[i].normal;
     t->v[AP_CHANNEL] = (int16_t)(index + 1);
     t->user_scale = SCALES[3];
+    t->seed = (uint16_t)(index * 7919 + 1);
     t->notes[0] = (uint8_t)agar_home(t);
     t->note_count = 1;
 }
@@ -111,7 +112,10 @@ void agar_song_reset(agar_song *s) {
     t->v[AP_STYLE] = 5;
     t->notes[0] = 57; t->notes[1] = 60; t->notes[2] = 64;
     t->note_count = 3;
-    s->step = -1;
+    s->step = s->next_sheet = s->cycle = -1;
+    s->wait = 2;
+    s->count_in = 1;
+    s->click = true;
     s->octave = 3;
     snprintf(s->title, sizeof s->title, "Track 1");
     snprintf(s->detail, sizeof s->detail, "Press play in AUM, or the Play key when AUM is stopped");
@@ -245,14 +249,6 @@ double agar_phrase(int shape, double x) {
     static const double CADENCE[4][4] = {{0, .46, 1, 1}, {0, 0, .41, .85}, {0, .49, -.98, -.24}, {0, .17, -1, -.71}};
     return shape < 4 ? CADENCE[shape][(int)(x * 4) & 3] : wave(shape, x);
 }
-double agar_groove(int shape, double x) {
-    static const double DRUMS[4][16] = {
-        {.63, .18, .59, .18, .88, 1, .18, .59, .18, .59, .18, .63, .18, 1, .88, .18},
-        {.32, .17, 1, .41, .32, .27, .55, .32, .82, .41, .27, .32, .67, .41, .17, .27},
-        {.26, .35, .65, .22, .35, .35, 1, .29, .22, .26, .73, .45, .85, .35, 1, .16},
-        {.28, .62, .33, .4, .87, .22, .28, .62, .22, .4, .51, 1, .4, .47, 1, .22}};
-    return shape < 4 ? DRUMS[shape][(int)(x * 16) & 15] * 2 - 1 : wave(shape, x);
-}
 
 // ---------------------------------------------------------------- saving
 // Words, one track or step per line. Anything at its normal value is left out, and unknown words are skipped,
@@ -281,37 +277,57 @@ static void put_notes(writer *w, const agar_note *q, int n, const agar_curve *cu
     if (bent) { put(w, " curves %d", n); for (int k = 0; k < n; k++) put(w, " %d", q[k].curve); }
 }
 
-int agar_save(const agar_song *s, char *out, int size) { return agar_save_all(s, NULL, out, size); }
-int agar_save_all(const agar_song *s, const agar_curve *curves, char *out, int size) {
-    bool used[AGAR_CURVES] = {false};
-    writer w = {out, size, 0, size < 1};
-    put(&w, "agar 4\ncurrent %d lights %d\n", s->cur, s->lights);
+static void put_pattern(writer *w, const agar_pattern *p, const agar_curve *curves, bool used[AGAR_CURVES]) {
     for (int i = 0; i < AGAR_TRACKS; i++) {
-        const agar_track *t = &s->p.t[i];
-        put(&w, "track %d", i);
+        const agar_track *t = &p->t[i];
+        put(w, "track %d", i);
         for (int k = 0; k < AP_COUNT; k++)
-            if (t->v[k] != (k == AP_CHANNEL ? i + 1 : AGAR_PARAMS[k].normal)) put(&w, " %s %d", AGAR_PARAMS[k].id, t->v[k]);
-        if (t->mute) put(&w, " mute 1");
-        if (t->more_channels) put(&w, " morechannels %d", t->more_channels);
-        if (t->input) put(&w, " input %d", t->input);
-        if (t->mpe) put(&w, " mpe 1");
-        put(&w, " userscale %d harmonyat %d notes %d", t->user_scale, t->harmony_at, t->note_count);
-        for (int k = 0; k < t->note_count; k++) put(&w, " %d", t->notes[k]);
-        put(&w, "\n");
+            if (t->v[k] != (k == AP_CHANNEL ? i + 1 : AGAR_PARAMS[k].normal)) put(w, " %s %d", AGAR_PARAMS[k].id, t->v[k]);
+        if (t->mute) put(w, " mute 1");
+        if (t->more_channels) put(w, " morechannels %d", t->more_channels);
+        if (t->input) put(w, " input %d", t->input);
+        if (t->mpe) put(w, " mpe 1");
+        if (t->seed != (uint16_t)(i * 7919 + 1)) put(w, " seed %d", t->seed);
+        put(w, " userscale %d harmonyat %d notes %d", t->user_scale, t->harmony_at, t->note_count);
+        for (int k = 0; k < t->note_count; k++) put(w, " %d", t->notes[k]);
+        for (int j = 0; j < 16; j++) {  // each value is one word, so a version that doesn't know rounds skips it
+            if (!t->cycle_has[j]) continue;
+            put(w, "\nround %d", j);
+            for (int k = 0; k < AP_COUNT; k++) if (t->cycle_has[j] >> k & 1) put(w, " %s=%d", AGAR_PARAMS[k].id, t->cycle[j][k]);
+        }
+        put(w, "\n");
         for (int j = 0; j < AGAR_STEPS; j++) {
             if (!t->hand[j] && !t->locked[j]) continue;
-            put(&w, "step %d", j);
-            if (t->hand[j]) put(&w, " hand %d", t->hand[j]);
+            put(w, "step %d", j);
+            if (t->hand[j]) put(w, " hand %d", t->hand[j]);
             for (int k = 0; k < AP_COUNT; k++) {
                 int l = AGAR_PARAMS[k].lock;
-                if (l >= 0 && t->locked[j] >> l & 1) put(&w, " %s %d", AGAR_PARAMS[k].id, t->lock[j][l]);
+                if (l >= 0 && t->locked[j] >> l & 1) put(w, " %s %d", AGAR_PARAMS[k].id, t->lock[j][l]);
             }
             if (t->locked[j] >> AL_NOTES & 1) {
-                put_notes(&w, t->lock_notes[j], t->lock_note_count[j], curves);
+                put_notes(w, t->lock_notes[j], t->lock_note_count[j], curves);
                 for (int k = 0; k < t->lock_note_count[j]; k++) used[t->lock_notes[j][k].curve % AGAR_CURVES] = true;
             }
-            put(&w, "\n");
+            put(w, "\n");
         }
+    }
+}
+
+int agar_save(const agar_song *s, char *out, int size) { return agar_save_all(s, NULL, NULL, out, size); }
+int agar_save_all(const agar_song *s, const agar_curve *curves, const agar_library *others, char *out, int size) {
+    bool used[AGAR_CURVES] = {false};
+    writer w = {out, size, 0, size < 1};
+    put(&w, "agar 4\ncurrent %d lights %d", s->cur, s->lights);
+    if (s->sheet) put(&w, " sheet %d", s->sheet);
+    if (s->wait != 2) put(&w, " wait %d", s->wait);
+    if (s->count_in != 1) put(&w, " countin %d", s->count_in);
+    if (!s->click) put(&w, " click 0");
+    put(&w, "\n");
+    put_pattern(&w, &s->p, curves, used);
+    for (int k = 0; others && k < AGAR_SHEETS; k++) {  // all the curves come before the first end, where every version finds them
+        if (k == s->sheet || !(s->full[k / 16] >> k % 16 & 1)) continue;
+        for (int i = 0; i < AGAR_TRACKS; i++) for (int j = 0; j < AGAR_STEPS; j++)
+            for (int n = 0; others->p[k].t[i].locked[j] >> AL_NOTES & 1 && n < others->p[k].t[i].lock_note_count[j] && n < AGAR_POOL; n++) used[others->p[k].t[i].lock_notes[j][n].curve % AGAR_CURVES] = true;
     }
     for (int i = 1; curves && i < AGAR_CURVES; i++) {
         if (!used[i] || !curves[i].count || w.full) continue;
@@ -319,6 +335,12 @@ int agar_save_all(const agar_song *s, const agar_curve *curves, char *out, int s
         if (n < 0) w.full = true; else w.at += n;
     }
     put(&w, "end\n");
+    for (int k = 0; others && k < AGAR_SHEETS; k++) {  // older versions stop reading before this
+        if (k == s->sheet || !(s->full[k / 16] >> k % 16 & 1)) continue;
+        put(&w, "pattern %d\n", k);
+        put_pattern(&w, &others->p[k], curves, used);
+        put(&w, "end\n");
+    }
     return w.full ? -1 : w.at;
 }
 
@@ -373,64 +395,80 @@ static void by_slot(agar_track *t) {
     }
 }
 
-bool agar_load(agar_song *s, const char *text, int length) { return agar_load_all(s, NULL, text, length); }
-bool agar_load_all(agar_song *s, agar_curve *curves, const char *text, int length) {
-    reader r = {text, text + length};
-    char w[24];
-    if (!word(&r, w) || strcmp(w, "agar")) return false;
-    int version = number(&r);
-    if (version < 2) return false;
-    agar_song_reset(s);
-    if (curves) memset(curves, 0, AGAR_CURVES * sizeof *curves);
-    for (int i = 0; i < AGAR_TRACKS; i++) {
-        agar_track_reset(&s->p.t[i], i);
-        if (version < 3) s->p.t[i].v[AP_LENGTH] = 0;  // 1 bar was the normal length
+static void read_round(reader *r, agar_track *t) {  // what one round has for itself: words like pulses=5
+    int k = clamp(number(r), 0, 15);
+    for (;;) {
+        reader before = *r;
+        char w[24], *is;
+        if (!word(r, w)) return;
+        if (!(is = strchr(w, '='))) { *r = before; return; }
+        *is = 0;
+        for (int p = 0; p < AP_COUNT; p++) {
+            if (strcmp(w, AGAR_PARAMS[p].id) || !agar_cycled(p)) continue;
+            t->cycle[k][p] = (int16_t)clamp((int)strtol(is + 1, NULL, 10), AGAR_PARAMS[p].lo, AGAR_PARAMS[p].hi);
+            t->cycle_has[k] |= 1ull << p;
+        }
     }
-    agar_track *t = &s->p.t[0], spare;  // tracks we don't have are read, but not kept
+}
+
+// Up to the word "end". s: gets what belongs to the whole song, NULL for a pattern that isn't playing.
+static void read_pattern(reader *r, agar_pattern *p, agar_song *s, agar_curve *curves, int version) {
+    char w[24];
+    for (int i = 0; i < AGAR_TRACKS; i++) {
+        agar_track_reset(&p->t[i], i);
+        if (version < 3) p->t[i].v[AP_LENGTH] = 0;  // 1 bar was the normal length
+    }
+    agar_track *t = &p->t[0], spare;  // tracks we don't have are read, but not kept
     int step = -1;
-    while (word(&r, w) && strcmp(w, "end")) {
-        if (!strcmp(w, "current")) { s->cur = clamp(number(&r), 0, AGAR_TRACKS - 1); continue; }
-        if (!strcmp(w, "lights")) { s->lights = clamp(number(&r), 0, LIGHTS_COUNT - 1); continue; }
+    while (word(r, w) && strcmp(w, "end")) {
+        if (s && !strcmp(w, "current")) { s->cur = clamp(number(r), 0, AGAR_TRACKS - 1); continue; }
+        if (s && !strcmp(w, "lights")) { s->lights = clamp(number(r), 0, LIGHTS_COUNT - 1); continue; }
+        if (s && !strcmp(w, "sheet")) { s->sheet = clamp(number(r), 0, AGAR_SHEETS - 1); s->bank = s->sheet / 16; continue; }
+        if (s && !strcmp(w, "wait")) { s->wait = clamp(number(r), 0, AGAR_WAITS - 1); continue; }
+        if (s && !strcmp(w, "countin")) { s->count_in = clamp(number(r), 0, 4); continue; }
+        if (s && !strcmp(w, "click")) { s->click = number(r) != 0; continue; }
         if (!strcmp(w, "track")) {
-            int i = number(&r);
-            t = i >= 0 && i < AGAR_TRACKS ? &s->p.t[i] : &spare;
+            int i = number(r);
+            t = i >= 0 && i < AGAR_TRACKS ? &p->t[i] : &spare;
             if (t == &spare) agar_track_reset(t, 0);
             step = -1;
             continue;
         }
-        if (!strcmp(w, "step")) { step = clamp(number(&r), 0, AGAR_STEPS - 1); continue; }
-        if (!strcmp(w, "hand") && step >= 0) { t->hand[step] = (int8_t)clamp(number(&r), -1, 1); continue; }
-        if (!strcmp(w, "mute")) { t->mute = number(&r) != 0; continue; }
-        if (!strcmp(w, "morechannels")) { t->more_channels = (uint16_t)number(&r); continue; }
-        if (!strcmp(w, "input")) { t->input = (uint8_t)clamp(number(&r), 0, 16); continue; }
-        if (!strcmp(w, "mpe")) { t->mpe = number(&r) != 0; continue; }
+        if (!strcmp(w, "step")) { step = clamp(number(r), 0, AGAR_STEPS - 1); continue; }
+        if (!strcmp(w, "round")) { read_round(r, t); continue; }
+        if (!strcmp(w, "hand") && step >= 0) { t->hand[step] = (int8_t)clamp(number(r), -1, 1); continue; }
+        if (!strcmp(w, "mute")) { t->mute = number(r) != 0; continue; }
+        if (!strcmp(w, "morechannels")) { t->more_channels = (uint16_t)number(r); continue; }
+        if (!strcmp(w, "input")) { t->input = (uint8_t)clamp(number(r), 0, 16); continue; }
+        if (!strcmp(w, "mpe")) { t->mpe = number(r) != 0; continue; }
+        if (!strcmp(w, "seed")) { t->seed = (uint16_t)number(r); continue; }
         if (!strcmp(w, "curve")) {
-            int id = number(&r), n = clamp(number(&r), 0, AGAR_POINTS);
-            agar_curve none, *q = curves && id > 0 && id < AGAR_CURVES ? &curves[id] : &none;
+            int id = number(r), n = clamp(number(r), 0, AGAR_POINTS);
+            agar_curve none, *q = s && curves && id > 0 && id < AGAR_CURVES ? &curves[id] : &none;
             q->count = 0;
-            for (int i = 0; i < n && word(&r, w); i++) agar_curve_word(q, w);
+            for (int i = 0; i < n && word(r, w); i++) agar_curve_word(q, w);
             continue;
         }
-        if (!strcmp(w, "userscale")) { t->user_scale = (uint16_t)(number(&r) & 0xFFF); continue; }
-        if (!strcmp(w, "harmonyat")) { t->harmony_at = (uint8_t)clamp(number(&r), 0, 127); continue; }
-        if (!strcmp(w, "notes") && step < 0) { t->note_count = (uint8_t)read_notes(&r, t->notes); continue; }
-        if (step >= 0 && (!strcmp(w, "notes") || !strcmp(w, "long") || !strcmp(w, "louder") || !strcmp(w, "curves"))) { read_own(&r, w, t, step); continue; }
+        if (!strcmp(w, "userscale")) { t->user_scale = (uint16_t)(number(r) & 0xFFF); continue; }
+        if (!strcmp(w, "harmonyat")) { t->harmony_at = (uint8_t)clamp(number(r), 0, 127); continue; }
+        if (!strcmp(w, "notes") && step < 0) { t->note_count = (uint8_t)read_notes(r, t->notes); continue; }
+        if (step >= 0 && (!strcmp(w, "notes") || !strcmp(w, "long") || !strcmp(w, "louder") || !strcmp(w, "curves"))) { read_own(r, w, t, step); continue; }
         for (int k = 0; k < AP_COUNT; k++) {
             if (strcmp(w, AGAR_PARAMS[k].id)) continue;
-            int v = clamp(number(&r), AGAR_PARAMS[k].lo, AGAR_PARAMS[k].hi);
+            int v = clamp(number(r), AGAR_PARAMS[k].lo, AGAR_PARAMS[k].hi);
             if (step < 0) t->v[k] = (int16_t)v;
             else if (AGAR_PARAMS[k].lock >= 0) { t->lock[step][AGAR_PARAMS[k].lock] = (int16_t)v; t->locked[step] |= (uint16_t)(1u << AGAR_PARAMS[k].lock); }
             break;
         }
     }
     for (int i = 0; i < AGAR_TRACKS; i++) {  // a track always has a note
-        agar_track *q = &s->p.t[i];
+        agar_track *q = &p->t[i];
         if (!q->note_count) { q->notes[0] = (uint8_t)agar_home(q); q->note_count = 1; }
         if (version < 3) {  // Pulses counted hits that were taken out, Delay went by the step, Length cut every track at a bar
-            double step = AGAR_DIVISIONS[q->v[AP_DIVISION]];
+            double len = AGAR_DIVISIONS[q->v[AP_DIVISION]];
             q->v[AP_PULSES] = (int16_t)clamp(q->v[AP_PULSES] - taken_out(q), 0, AGAR_STEPS);
-            q->v[AP_DELAY] = (int16_t)clamp((int)lround(q->v[AP_DELAY] * .05 * step * 24), -96, 96);
-            if (!q->v[AP_LENGTH] && q->v[AP_STEPS] * step == 16) q->v[AP_LENGTH] = 8;
+            q->v[AP_DELAY] = (int16_t)clamp((int)lround(q->v[AP_DELAY] * .05 * len * 24), -96, 96);
+            if (!q->v[AP_LENGTH] && q->v[AP_STEPS] * len == 16) q->v[AP_LENGTH] = 8;
         }
         for (int j = 0; j < AGAR_STEPS; j++) if (!q->lock_note_count[j]) q->locked[j] &= (uint16_t)~(1u << AL_NOTES);
         for (int j = 0; j < AGAR_STEPS; j++) for (int k = 0; k < AGAR_POOL; k++) {  // a number without a curve
@@ -438,6 +476,25 @@ bool agar_load_all(agar_song *s, agar_curve *curves, const char *text, int lengt
             if (!curves || !curves[*id].count) *id = 0;
         }
         if (version < 4) by_slot(q);
+    }
+}
+
+bool agar_load(agar_song *s, const char *text, int length) { return agar_load_all(s, NULL, NULL, text, length); }
+bool agar_load_all(agar_song *s, agar_curve *curves, agar_library *others, const char *text, int length) {
+    reader r = {text, text + length};
+    char w[24];
+    if (!word(&r, w) || strcmp(w, "agar")) return false;
+    int version = number(&r);
+    if (version < 2) return false;
+    agar_song_reset(s);
+    if (curves) memset(curves, 0, AGAR_CURVES * sizeof *curves);
+    read_pattern(&r, &s->p, s, curves, version);
+    while (others && word(&r, w)) {  // the patterns that don't play
+        if (strcmp(w, "pattern")) continue;
+        int k = number(&r);
+        if (k < 0 || k >= AGAR_SHEETS) continue;
+        read_pattern(&r, &others->p[k], NULL, curves, version);
+        if (k != s->sheet && !agar_nothing(&others->p[k])) s->full[k / 16] |= (uint16_t)(1u << k % 16);
     }
     s->title[0] = s->detail[0] = 0;
     snprintf(s->title, sizeof s->title, "Track %d", s->cur + 1);

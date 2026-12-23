@@ -10,7 +10,7 @@ L.shim_new.restype = C.c_void_p
 L.shim_title.restype = L.shim_detail.restype = C.c_char_p
 class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("label", C.c_char * 11), ("under", C.c_char * 5)]
 VAL, PAR, TRK, CTL = 64, 80, 96, 112
-STEPS, PULSES, DIVISION, CYCLES, REPEATS, TIME, VOICING, RANGE, VELOCITY, SUSTAIN, ACCENT, TIMING, PITCH, SCALE, CHANNEL = range(15)
+STEPS, PULSES, DIVISION, CYCLES, REPEATS, TIME, VOICING, RANGE, VELOCITY, SUSTAIN, RANDOM, TIMING, PITCH, SCALE, CHANNEL = range(15)
 S, LEFT, TOP, GAP = 64, 172, 70, 12  # a key, the space for row names, the space for the two lines of text
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 def font(size, path=BOLD): return ImageFont.truetype(path, size)
@@ -87,7 +87,7 @@ PICTURES = {
     "range": lambda: page(RANGE, "Range", "Phrase, length", "Above", "Below"),
     "velocity": lambda: page(VELOCITY, "Loud", "Medium", "Soft", "Probability"),
     "sustain": lambda: page(SUSTAIN, "Long", "Medium", "Short", "Whole track"),
-    "accent": lambda: page(ACCENT, "Accent", "Groove, length", "The groove", ""),
+    "random": lambda: page(RANDOM, "Notes", "Velocity", "Length", "Drift, New"),
     "timing": lambda: page(TIMING, "Timing", "Delay", "", "Which steps"),
     "pitch": lambda: page(PITCH, "Higher octave,\nblack keys", "white keys", "Lower octave,\nblack keys", "white keys"),
     "scale": lambda: page(SCALE, "Scale", "Root", "More scales", "Your own"),

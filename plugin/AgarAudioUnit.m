@@ -71,7 +71,7 @@ static void FromHost(AgarState *st, uint32_t frame, const uint8_t *b, int length
 - (void)dealloc {
     [_link stop];
     [_memory stop];
-    if (_state) free(_state->scratch);
+    if (_state) { free(_state->scratch); agar_free(&_state->core); }
     free(_state);
 }
 
@@ -86,8 +86,12 @@ static void FromHost(AgarState *st, uint32_t frame, const uint8_t *b, int length
 // The song is saved with the host's session, as plain text.
 - (NSDictionary<NSString *, id> *)fullState {
     NSMutableDictionary *state = [NSMutableDictionary dictionaryWithDictionary:[super fullState] ?: @{}];
-    NSMutableData *text = [NSMutableData dataWithLength:1 << 20];
-    int length = agar_store(&_state->core, text.mutableBytes, (int)text.length);
+    NSMutableData *text = nil;
+    int length = -1;
+    for (int size = 1 << 20; length < 0 && size <= 1 << 25; size <<= 1) {  // many patterns need more room
+        text = [NSMutableData dataWithLength:size];
+        length = agar_store(&_state->core, text.mutableBytes, size);
+    }
     if (length > 0) state[@"agar"] = [text subdataWithRange:NSMakeRange(0, length)];
     return state;
 }
@@ -95,7 +99,7 @@ static void FromHost(AgarState *st, uint32_t frame, const uint8_t *b, int length
 - (void)setFullState:(NSDictionary<NSString *, id> *)state {
     [super setFullState:state];
     NSData *text = state[@"agar"];
-    if ([text isKindOfClass:NSData.class] && text.length < 1 << 21) agar_restore(&_state->core, text.bytes, (int)text.length);
+    if ([text isKindOfClass:NSData.class] && text.length <= 1 << 25) agar_restore(&_state->core, text.bytes, (int)text.length);
 }
 
 - (BOOL)allocateRenderResourcesAndReturnError:(NSError **)outError {

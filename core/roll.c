@@ -71,7 +71,7 @@ int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rol
             if (at < count && out[at].steps >= steps) continue;  // two notes the scale bent into one
             if (at == count) count++;
             int velocity = clamp(agar_get(t, AP_VELOCITY, step) + (own ? own[i].louder : 0), 1, 127);
-            out[at] = (agar_rolled){(uint8_t)step, (uint8_t)p, (uint8_t)clamp(steps, 1, n), (uint8_t)velocity, !own, (float)(steps * agar_get(t, AP_SUSTAIN, step) / 100.)};
+            out[at] = (agar_rolled){(uint8_t)step, (uint8_t)p, (uint8_t)clamp(steps, 1, n), (uint8_t)velocity, !own, own && t->mpe ? own[i].curve : 0, (float)(steps * agar_get(t, AP_SUSTAIN, step) / 100.)};
         }
     }
     first[n] = count;
@@ -226,6 +226,7 @@ static const char *but(const agar_track *t, int step) {
     if (step * AGAR_DIVISIONS[t->v[AP_DIVISION]] >= AGAR_LENGTHS[t->v[AP_LENGTH]] - 1e-9) return "Length starts the track over before it gets there";
     if (t->lock_note_count[agar_slot(t, step)] > 1 && mono(t, step)) return "Style is Mono: it plays them one at a time";
     if (agar_get(t, AP_VOICING, step) || agar_get(t, AP_RANGE, step)) return "Voicing and Range move what you hear";
+    if (t->v[AP_RANDOM]) return "Random moves what you hear";
     return "";
 }
 
@@ -250,6 +251,15 @@ void agar_roll_record(agar_core *c, int track, int step, int pitch, int steps, i
     if (i >= 0) set_loud(t, step, i, velocity);
     spell(c, pitch, name);
     SAY(s, but(t, step), "Recorded %s on step %d", name, step + 1);
+}
+
+bool agar_roll_curve(agar_core *c, int track, int step, int pitch, int curve) {  // for the note that is seen there
+    agar_track *t = &c->song.p.t[track];
+    agar_rolled there;
+    if (step >= t->v[AP_STEPS] || !look(c, t, track, step, pitch, &there)) return false;
+    int i = grab(c, t, track, there.step, pitch);
+    if (i >= 0) t->lock_notes[agar_slot(t, there.step)][i].curve = (uint16_t)curve;
+    return i >= 0;
 }
 
 // ---------------------------------------------------------------- the whole track
@@ -292,7 +302,7 @@ static void freeze(const agar_core *c, agar_track *t, int track) {
         if (!walks) to.locked[j] &= (uint16_t)~(1u << AL_VOICING | 1u << AL_STYLE | 1u << AL_RANGE);
     }
     to.v[AP_PULSES] = 0;
-    if (!walks) to.v[AP_VOICING] = to.v[AP_STYLE] = to.v[AP_RANGE] = 0;
+    if (!walks) to.v[AP_VOICING] = to.v[AP_STYLE] = to.v[AP_RANGE] = to.v[AP_RANDOM] = 0;
     *t = to;
 }
 
@@ -301,7 +311,7 @@ void agar_roll_freeze(agar_core *c, int track) {
     agar_track *t = &s->p.t[track], was = *t;
     bool any = false;
     for (int step = 0; step < t->v[AP_STEPS]; step++)
-        any |= agar_hit(t, step) && (!drawn(t, agar_slot(t, step)) || agar_get(t, AP_VOICING, step) || agar_get(t, AP_STYLE, step) || agar_get(t, AP_RANGE, step));
+        any |= agar_hit(t, step) && (!drawn(t, agar_slot(t, step)) || agar_get(t, AP_VOICING, step) || agar_get(t, AP_STYLE, step) || agar_get(t, AP_RANGE, step) || t->v[AP_RANDOM]);
     if (any) freeze(c, t, track);
     if (!memcmp(&was, t, sizeof was)) { SAY(s, "It turns what Pulses plays into notes you can change", "Nothing to freeze on track %d", track + 1); return; }
     bool moves = t->v[AP_VOICING] || t->v[AP_STYLE] || t->v[AP_RANGE];
@@ -588,7 +598,7 @@ void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
     agar_lesson lesson;
     int count = agar_roll_notes(c, t, s->cur, list), from = window(s), n = t->v[AP_STEPS], now = atomic_load(&c->at_step[s->cur]);
     int cut = (int)ceil(fmin(AGAR_LENGTHS[t->v[AP_LENGTH]] / AGAR_DIVISIONS[t->v[AP_DIVISION]], AGAR_STEPS) - 1e-6);  // steps from here on are never heard
-    bool above = false, below = false, made = t->v[AP_VOICING] || t->v[AP_STYLE] || t->v[AP_RANGE];
+    bool above = false, below = false, made = t->v[AP_VOICING] || t->v[AP_STYLE] || t->v[AP_RANGE] || t->v[AP_RANDOM];
     agar_teach(s, &lesson);
     for (int key = 0; key < ROWS * 16; key++) {
         int step = from + key % 16, pitch = row_pitch(s, key / 16);
@@ -688,7 +698,7 @@ void agar_roll_do(agar_core *c, uint32_t v) {
     if (command == AGAR_ROLL_HEAR) { c->preview[0] = pitch; c->preview_count = 1; return; }
     if (command == AGAR_ROLL_TAP || command == AGAR_ROLL_FREEZE || command == AGAR_ROLL_WIPE) {
         bool alone = !c->knob_open;
-        if (alone) memcpy(&c->before, &s->p, sizeof s->p);
+        if (alone) agar_keep(c);
         if (command == AGAR_ROLL_FREEZE) agar_roll_freeze(c, track);
         else if (command == AGAR_ROLL_WIPE) agar_roll_wipe(c, track);
         else if (step < t->v[AP_STEPS]) {
@@ -706,7 +716,7 @@ void agar_roll_do(agar_core *c, uint32_t v) {
     if (command == AGAR_ROLL_START) {
         if (c->roll.open || step >= t->v[AP_STEPS] || !look(c, t, track, step, pitch, &there)) return;
         if (!c->knob_open) {
-            memcpy(&c->before, &s->p, sizeof s->p);
+            agar_keep(c);
             c->knob_open = c->roll.one = true;
         }
         c->roll.open = true;

@@ -10,7 +10,7 @@ static agar_core *c, *kept[400];
 static double beat;
 static void run(double seconds) { for (int i = 0; i < seconds * 48000 / 256; i++) agar_render(c, 256, 48000, 120, beat, false, emit, 0); }
 static void press(int k, bool hold) { agar_key(&c->from_link, k, true); run(hold ? .4 : .02); agar_key(&c->from_link, k, false); run(.02); }
-static const char *const PAR[16] = {"Steps", "Pulses", "Division", "Cycles", "Repeats", "Time", "Voicing", "Range", "Velocity", "Sustain", "Accent", "Timing", "Pitch", "Scale", "Channel", "Random"};
+static const char *const PAR[16] = {"Steps", "Pulses", "Division", "Cycles", "Repeats", "Time", "Voicing", "Range", "Velocity", "Sustain", "Random", "Timing", "Pitch", "Scale", "Channel", ""};
 static void name(char out[40]) {
     const agar_song *s = &c->song;
     const agar_learn *l = &s->learn;

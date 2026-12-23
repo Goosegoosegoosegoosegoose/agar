@@ -228,6 +228,34 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [unit deallocateRenderResources];
 }
 
+// The patterns, a page of the grid, and the curve of a note on an MPE track.
+- (void)testPatterns {
+    AgarAudioUnit *unit = [self unitPlayingSong];
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
+    AgarBoard *board = [controller valueForKey:@"board"];
+    [self tap:112 + 2 on:unit for:.05];
+    [self picture:window named:@"window8"];
+    XCTAssertEqual(board.window_->page, PAGE_GRID);
+    int track = unit.state->core.song.cur;
+    [self tap:112 + 12 on:unit for:.05];
+    agar_do(&unit.state->core.from_screen, AGAR_DO_MPE, 0);
+    agar_roll(&unit.state->core.from_screen, AGAR_ROLL_TAP, track, 2, 64, 0);
+    [self render:unit seconds:.3];
+    agar_curve curve = {0};
+    float up[3] = {8192, 8900, 8300};
+    agar_curve_draw(&curve, 0, 0, 1, up, 3);
+    agar_window *w = board.window_;
+    XCTAssertTrue(agar_curve_send(&unit.state->core, track, 2, 64, &curve));
+    [self render:unit seconds:.05];
+    w->roll->pick = 2; w->roll->pick_pitch = 64; w->roll->track = track;
+    w->curve = true; w->curve_track = track; w->zoom = 0;
+    [self picture:window named:@"window9"];
+    window.hidden = YES;
+    [unit deallocateRenderResources];
+}
+
 // The same window, small and upright: first the steps, then the Keys page.
 - (void)testSizes {
     NSDictionary<NSString *, NSValue *> *sizes = @{@"window_small": @(CGSizeMake(600, 420)), @"window_upright": @(CGSizeMake(768, 1000))};

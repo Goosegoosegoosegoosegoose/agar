@@ -14,7 +14,7 @@ static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) {
     got[n_got].at = now_ + f; memcpy(got[n_got].b, b, 3); n_got++;
 }
 static agar_core *c; static double beat, sr = 48000, tempo = 120; static bool host;
-static void reset(void) { agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; tempo = 120; }
+static void reset(void) { agar_free(c); agar_init(c); n_got = 0; now_ = 0; beat = 0; host = false; tempo = 120; }
 static void block(uint32_t frames) { last_frame = 0; block_frames = frames; agar_render(c, frames, sr, tempo, beat, host, emit, NULL); now_ += frames; if (host) beat += frames * tempo / 60 / sr; }
 static void seconds(double s) { for (uint64_t end = now_ + (uint64_t)(s * sr); now_ < end;) block(end - now_ < 256 ? (uint32_t)(end - now_) : 256); }
 static int unbalanced(void) {
@@ -131,9 +131,9 @@ static void examples(void) {
 // ---------------------------------------------------------------- getting around on the grid
 
 static void doors(void) {
-    reset(); look(); CHECK(!seen[LEARN].color); tap(KEYS); look(); CHECK(seen[LEARN].color && !strcmp(seen[LEARN].label, "Learn") && !seen[NEXT].color && !seen[SHOW].color); n_got = 0;
+    reset(); look(); CHECK(strcmp(seen[LEARN].label, "Learn")); tap(KEYS); look(); CHECK(seen[LEARN].color && !strcmp(seen[LEARN].label, "Learn") && strcmp(seen[NEXT].label, "Next") && strcmp(seen[SHOW].label, "Show me")); n_got = 0;
     agar_cell plain[96]; memcpy(plain, seen, sizeof plain);
-    tap(LEARN); CHECK(L->mode == LEARN_LIST); look(); CHECK(seen[NEXT].color && !seen[SHOW].color && !strcmp(seen[3].label, "3rds") && !strcmp(seen[64].label, "Fade"));
+    tap(LEARN); CHECK(L->mode == LEARN_LIST); look(); CHECK(!strcmp(seen[NEXT].label, "Next") && strcmp(seen[SHOW].label, "Show me") && !strcmp(seen[3].label, "3rds") && !strcmp(seen[64].label, "Fade"));
     // the list: keys choose, they don't play. Every lit key opens what it says, dark keys do nothing
     for (int k = 0; k < 96; k++) { if (L->mode != LEARN_LIST) tap(LEARN); look(); bool lit = seen[k].color; char label[11]; strcpy(label, seen[k].label); n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST) == lit); if (L->mode == LEARN_PAGE) CHECK(!strcmp(label, agar_page_label(L->item))); if (lit && L->mode == LEARN_PAGE) CHECK(!n_got); }
     tap(LEARN); CHECK(L->mode == LEARN_LIST); tap(LEARN); CHECK(!L->mode && S->view == AV_KEYS); seconds(2); look(); for (int k = 0; k < 96; k++) CHECK(plain[k].color == seen[k].color && !strcmp(plain[k].label, seen[k].label) && !strcmp(plain[k].under, seen[k].under)); CHECK(!unbalanced());
@@ -148,7 +148,7 @@ static void doors(void) {
     for (int from = 0; from < 5; from++) { reset(); if (from) tap((int[]){0, PAR + 8, CTL + 10, CTL + 12, CTL + 7}[from]); if (from == 4) { tap(KEYS); tap(LEARN); tap(0); } key(KEYS, 1); seconds(.5); key(KEYS, 0); CHECK(S->view == AV_KEYS && L->mode == LEARN_LIST); }
     tap(CTL + 10); tap(PAR + 8); start(LEARN_FADE, 0); CHECK(S->view == AV_KEYS); start(LEARN_OFF, 0); CHECK(S->view == AV_MIX && !L->mode); start(LEARN_FIND, 1); tap(CTL + 10); CHECK(S->view == AV_STEPS && !L->mode); tap(CTL + 10); CHECK(S->view == AV_TRACKS);
     // the old meaning of the three keys everywhere else
-    tap(CTL + 1); CHECK(S->view == AV_TRACKS && !L->mode); tap(CTL + 8); CHECK(strstr(S->title, "Tempo")); tap(CTL + 10); tap(KEYS); tap(NEXT); CHECK(!L->mode); tap(SHOW); CHECK(strstr(S->title, "Tempo"));
+    tap(CTL + 1); CHECK(S->view == AV_PATTERNS && !L->mode); tap(CTL + 8); CHECK(strstr(S->title, "Tempo")); tap(CTL + 10); tap(KEYS); tap(NEXT); CHECK(!L->mode && S->view == AV_PATTERNS); tap(KEYS); tap(SHOW); CHECK(S->view == AV_TEMPO && !L->mode);
     // Layout and Move keep their jobs, and Move moves an example
     start(LEARN_PAGE, 3); look(); int first = -1, second = -1; for (int i = 0; i < 96; i++) if (seen[i].color) first = i; tap(TRK + 15); look(); for (int i = 0; i < 96; i++) if (seen[i].color) second = i; CHECK(first >= 0 && second >= 0 && first != second && L->mode == LEARN_PAGE);
     // your own keys still sound in a page, and are named
@@ -313,7 +313,8 @@ static void mashing(void) {
         for (int i = 0; i < 6000; i++) {
             int k = rand() % 14 ? rand() % 96 : OURS[rand() % 7]; down[k] = !down[k]; agar_key(k % 2 ? &c->from_link : &c->from_screen, k, down[k]);
             if (rand() % 60 == 0) agar_do(&c->from_screen, AGAR_DO_LEARN + rand() % 3, rand() % 3 ? AGAR_OPEN(1 + rand() % 6, rand() % 60) : rand() % 9 - 1); if (rand() % 80 == 0) agar_do(&c->from_screen, rand() % 2, rand() % 5); if (rand() % 900 == 0) atomic_store(&c->let_go, 1); if (rand() % 500 == 0) host = !host; if (rand() % 700 == 0) beat = rand() % 640 / 7.; if (rand() % 300 == 0) tempo = 40 + rand() % 200;
-            block(32u << rand() % 7); if (i % 20 == 0) { look(); for (int q = 0; q < 128; q++) CHECK(seen[q].color < 128 && strlen(seen[q].label) < 11 && strlen(seen[q].under) < 5); agar_words w; agar_practice_words(&copy, &w); CHECK(!has_mark(w.ask) && !has_mark(w.tell)); }
+            block(32u << rand() % 7); if (S->view != AV_KEYS) { agar_do(&c->from_screen, AGAR_DO_VIEW, AV_KEYS); block(64); }
+            if (i % 20 == 0) { look(); for (int q = 0; q < 128; q++) CHECK(seen[q].color < 128 && strlen(seen[q].label) < 11 && strlen(seen[q].under) < 5); agar_words w; agar_practice_words(&copy, &w); CHECK(!has_mark(w.ask) && !has_mark(w.tell)); }
             if (n_got > 300000) { for (int q = 0; q < 128; q++) if (down[q]) { down[q] = 0; key(q, 0); } start(LEARN_OFF, 0); host = false; seconds(.1); seconds(9); CHECK(!c->voice_count && !unbalanced()); n_got = 0; }
         }
         CHECK(!memcmp(was, &S->p, sizeof *was)); for (int q = 0; q < 128; q++) if (down[q]) key(q, 0); start(LEARN_OFF, 0); host = false; seconds(9); CHECK(!c->voice_count && !unbalanced()); free(was);
@@ -325,9 +326,9 @@ static void mashing(void) {
 }
 
 int main(void) {
-    c = malloc(sizeof *c); reset();
+    c = calloc(1, sizeof *c); reset();
     pages(); examples(); doors(); endings(); fade(); find(); echo(); follow(); memory(); mashing();
     printf("learn: all checks pass. The song is %zu bytes, %zu of them for what is open\n", sizeof(agar_song), sizeof(agar_learn));
-    free(c);
+    agar_free(c); free(c);
     return 0;
 }

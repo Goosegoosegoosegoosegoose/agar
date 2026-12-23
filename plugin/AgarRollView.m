@@ -74,7 +74,7 @@
 
 - (void)refresh {
     if (!self.unit) return;
-    agar_read(&self.unit.state->core, _song);
+    agar_look(&self.unit.state->core, _song);
     [self show:_song];
 }
 

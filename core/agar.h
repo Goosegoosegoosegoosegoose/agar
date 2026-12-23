@@ -9,6 +9,7 @@
 //   roll.c    Biblion, the piano roll: notes drawn on a track
 //   window.h  the plugin's window: what it shows and what a finger does. biblion.h is its piano roll
 //   record.c  recording an instrument into Biblion, with bend, pressure and slide
+//   patterns.c  16 banks of 16 patterns, the rounds of a track (Cycles), and Random
 //
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
 // Everyone else reads a published copy (agar_read), so nobody waits for anybody.
@@ -69,8 +70,9 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v);
 
 enum {
     AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
-    AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_ACCENT, AP_GROOVE, AP_TIMING, AP_DELAY, AP_PITCH,
-    AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_GROOVE_LENGTH, AP_TIMING_SPREAD, AP_TAIL, AP_ORDER,
+    AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_TIMING, AP_DELAY, AP_PITCH,
+    AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_TIMING_SPREAD, AP_TAIL, AP_ORDER,
+    AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, AP_DRIFT,
     AP_COUNT
 };
 enum { AGAR_PLAIN, AGAR_TWO_SIDED, AGAR_CHOICE };
@@ -87,15 +89,17 @@ typedef struct {
 extern const agar_param AGAR_PARAMS[AP_COUNT];
 
 // What one step can have for itself.
-enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_ACCENT, AL_TIMING, AL_VALUES, AL_NOTES = AL_VALUES };
+enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_TIMING, AL_VALUES, AL_NOTES = AL_VALUES };
 #define AGAR_ENDLESS 49  // repeats without end
 
 typedef struct { uint8_t pitch, steps; int8_t louder; uint8_t zero; uint16_t curve; } agar_note;  // a step's own note: how many steps it lasts, its velocity next to the step's, and its curve (0: none). zero fills a gap, so notes can be compared
 
 typedef struct {
+    uint64_t cycle_has[16];  // which parameters each round has for itself, one bit each. See patterns.c
     int16_t v[AP_COUNT];
     uint16_t user_scale;     // 12 bits, counted from the root
     uint16_t more_channels;  // bit 0 = channel 1. AP_CHANNEL always plays as well
+    uint16_t seed;           // Random
     uint8_t notes[AGAR_POOL], note_count, harmony_at, mute;
     uint8_t input, mpe;      // the channel it records from, 0 = any while the track is shown. mpe: every note has its own bend, pressure and slide
     // What a step has for itself goes by its place before rotation (agar_slot), so Rotate takes all of it along.
@@ -104,9 +108,14 @@ typedef struct {
     int16_t lock[AGAR_STEPS][AL_VALUES];
     agar_note lock_notes[AGAR_STEPS][AGAR_POOL];
     uint8_t lock_note_count[AGAR_STEPS];
+    int16_t cycle[16][AP_COUNT];
 } agar_track;
 
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
+#define AGAR_SHEETS 256  // 16 banks of 16 patterns
+typedef struct { agar_pattern p[AGAR_SHEETS]; } agar_library;  // about 11 MB, but only what is used takes real memory
+#define AGAR_WAITS 6
+extern const double AGAR_WAIT[AGAR_WAITS];  // how long a new pattern may have to wait, in 16ths
 
 // How a note was bent, pressed and slid while it was held. See record.c.
 #define AGAR_POINTS 96
@@ -115,9 +124,9 @@ typedef struct { uint16_t at, bend; uint8_t press, slide; } agar_point;  // at: 
 typedef struct { uint8_t count; agar_point p[AGAR_POINTS]; } agar_curve;
 #define AGAR_NEUTRAL ((agar_point){0, 8192, 0, 64})
 
-enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL };
+enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL, AV_PATTERNS, AV_TEMPO };
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
-enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM };
+enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM, COPY_SHEET };
 enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_CHORD, LIGHTS_ROOTS, LIGHTS_COUNT };  // in the order you practice them
 
 typedef struct agar_song {
@@ -134,6 +143,14 @@ typedef struct agar_song {
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp, recording;
     int undos;
+    int sheet, next_sheet, bank;                             // the pattern that plays, the one that waits (-1: none), and the bank the page shows
+    uint16_t full[16];                                       // which patterns hold something, a bank each. The one that plays: agar_sheet_full
+    int wait;                                                // when a new pattern comes in, see AGAR_WAIT
+    int count_in, count;                                     // bars counted before recording, and the beats that are left right now
+    bool click;                                              // the count can be heard
+    int cycle;                                               // the round that is being changed, -1 for all
+    int in;                                                  // its values are in the tracks right now: its number + 1. Only while a key or knob is at work
+    int16_t base[AGAR_TRACKS][AP_COUNT], came[AGAR_TRACKS][AP_COUNT];
     agar_learn learn;                                        // the theory page or game that is open. Not saved
     char title[48], detail[128];
 } agar_song;
@@ -156,12 +173,12 @@ void agar_format(int param, int value, char *out, size_t size);
 extern const char *const AGAR_NOTE_NAMES[12];
 extern const double AGAR_DIVISIONS[12], AGAR_LENGTHS[16];  // in 16ths
 double agar_phrase(int shape, double x);  // x 0-1 over the whole length, result -1 to 1
-double agar_groove(int shape, double x);
 int agar_save(const agar_song *s, char *out, int size);     // returns the length, or -1 if it doesn't fit
 bool agar_load(agar_song *s, const char *text, int length);  // leaves s alone if it isn't a saved song
 // The same with the curves of its notes. agar_save and agar_load leave them out.
-int agar_save_all(const agar_song *s, const agar_curve *curves, char *out, int size);
-bool agar_load_all(agar_song *s, agar_curve *curves, const char *text, int length);
+// And with all the other patterns.
+int agar_save_all(const agar_song *s, const agar_curve *curves, const agar_library *others, char *out, int size);
+bool agar_load_all(agar_song *s, agar_curve *curves, agar_library *others, const char *text, int length);
 
 // ---------------------------------------------------------------- learning
 
@@ -201,6 +218,7 @@ void agar_spell_fact(const agar_lesson *l, int fact, char out[8]);  // the note 
 
 typedef struct {
     uint8_t channel, note, track, drawn;
+    int64_t round;          // of its track, when its pulse began
     int8_t slot;            // a long note of this step's own, drawn as this pitch. -1: anything else
     double on, off, began;  // began: its pulse
     bool taught;             // from a theory page or a game
@@ -213,8 +231,9 @@ typedef struct {  // a pulse and the repeats it still has to play
     bool active;
     uint8_t track, step;
     int done;               // repeats so far
+    int64_t round;
     int64_t at;             // where in the track's chance sequence it started
-    double start;           // its place in the song, in 16ths: Phrase and Groove go by it
+    double start;           // its place in the song, in 16ths: Phrase goes by it
     double began, next, gap;
 } agar_echo;
 
@@ -228,6 +247,7 @@ typedef struct {  // a note that is being recorded
     uint8_t key, track, step, pitch, velocity;
     double on, off, due, gap;  // due: when its step begins. By the clock
     long pass;
+    int round;                 // of the track, counted from 0 up to Cycles
     const agar_point *from;    // what its finger does now, NULL if there is no MPE
     agar_curve curve;
 } agar_take;
@@ -265,6 +285,7 @@ typedef struct agar_core {
     _Atomic int host_playing, running;
     _Atomic int at_step[AGAR_TRACKS];        // -1 when stopped
     _Atomic uint32_t hit_ms[AGAR_TRACKS];
+    _Atomic int at_round[AGAR_TRACKS];       // counted from 0 up to Cycles
     _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
     _Atomic int old_script;                  // the grid runs version 1 of its script
@@ -298,6 +319,7 @@ typedef struct agar_core {
     bool panic;                              // end every note there is
     uint32_t rng;
     double down_at[AGAR_KEYS];
+    int back;                                // the view before the patterns were opened
     uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];
     agar_roll_state roll;
     int preview[AGAR_POOL], preview_count;   // notes to play once, because a key asked for it
@@ -309,6 +331,21 @@ typedef struct agar_core {
     bool rec_ready;                          // if it is moving
     agar_curve curves[AGAR_CURVES], incoming_curves[AGAR_CURVES];
     _Atomic uint32_t curves_freed;           // odd while old curves are cleared away
+    _Atomic(agar_library *) library, incoming_library;  // the patterns that don't play right now. Written like the curves
+    agar_pattern lost;                       // one that was cleared or written over,
+    int lost_sheet;                          // its place, -1 for none,
+    bool lost_full;
+    uint32_t lost_at;                        // and `changes` then
+    bool sheet_asked;
+    double sheet_at;                         // where in the song the next pattern comes in
+    bool count_asked, counting;
+    double count_until, click_at;            // recording begins there. The next beat that is counted
+    agar_track round[AGAR_TRACKS][16];       // each track as it is in each of its rounds, worked out when it is needed
+    uint32_t round_at[AGAR_TRACKS][16];      // from the song as it was at this number of
+    uint32_t edits;                          // messages that may have changed it
+    _Atomic int curve_state;                 // a curve that was drawn on the screen: 0 empty, 1 ready
+    agar_curve curve_new;
+    int curve_track, curve_step, curve_pitch;
     uint32_t changes;                        // counts what Undo can take back, and Undo itself
 
     // Lights thread only.
@@ -318,7 +355,8 @@ typedef struct agar_core {
     agar_practice practice;                  // see learn.h
 } agar_core;
 
-void agar_init(agar_core *c);
+void agar_init(agar_core *c);  // before it is used again: agar_free
+void agar_free(agar_core *c);  // only what agar_init made, not c itself
 
 // Audio thread. beat is the host's position in quarter notes.
 void agar_render(agar_core *c, uint32_t frames, double sample_rate, double tempo, double beat, bool playing,
@@ -347,6 +385,7 @@ enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE, AGAR_DO_RECORD
     AGAR_DO_HIT,    // value: a step of the chosen track. Adds a hit or takes it out
     AGAR_DO_EDIT,   // value: a step. Opens Biblion there
     AGAR_DO_VIEW,   // value: AV_STEPS, AV_TRACKS, AV_KEYS or AV_ROLL
+    AGAR_DO_ROUND,  // value: the round of the chosen track that is changed from now on, -1 for all
     AGAR_DO_POINT,  // value: a number in AGAR_FACTS. Shows that interval on the Petri keys, until the next key
 };  // buttons that only the screen has
 bool agar_do(agar_ring *r, int command, int value);
@@ -361,6 +400,7 @@ bool agar_roll(agar_ring *r, int command, int track, int step, int note, int val
 typedef struct {
     uint8_t step, pitch, steps, velocity;
     bool made;     // by Pulses, not drawn
+    uint16_t curve;  // 0: none
     float length;  // how long it sounds, in steps
 } agar_rolled;
 #define AGAR_ROLLED (AGAR_STEPS * AGAR_POOL)
@@ -368,6 +408,12 @@ int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rol
 
 // Any thread.
 void agar_read(agar_core *c, agar_song *out);
+void agar_look(agar_core *c, agar_song *out);  // to show it: if one round is being changed, with that round's values
+// Any one thread: a new curve for the note that is seen there. False if the last one hasn't been taken yet.
+bool agar_curve_send(agar_core *c, int track, int step, int pitch, const agar_curve *curve);
+// One lane of a curve drawn anew between two places (in 16ths): value(x) for each. lane: 0 bend, 1 pressure, 2 slide
+void agar_curve_draw(agar_curve *q, int lane, double from, double to, const float *values, int count);
+void agar_curve_flat(agar_curve *q, int lane);
 int agar_store(agar_core *c, char *out, int size);
 bool agar_restore(agar_core *c, const char *text, int length);
 
@@ -411,10 +457,27 @@ void agar_roll_record(agar_core *c, int track, int step, int pitch, int steps, i
 void agar_roll_do(agar_core *c, uint32_t v);
 void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 
+void agar_keep(agar_core *c);  // before a change: agar_remember compares with this
+bool agar_cycled(int param);
+void agar_as_round(agar_track *t, int round);
+void agar_cycle_in(agar_song *s, int round);
+void agar_cycle_out(agar_song *s);
+double agar_wild(const agar_track *t, int kind, int step, int64_t round);
+int64_t agar_round(const agar_track *t, double start);
+bool agar_nothing(const agar_pattern *p);
+bool agar_sheet_full(const agar_song *s, int sheet);
+void agar_sheet_press(agar_core *c, int sheet);
+void agar_sheet_go(agar_core *c);
+bool agar_sheet_undo(agar_core *c);
+bool agar_sheet_undoes(const agar_core *c);
+double agar_random_length(const agar_track *t, int step, int64_t round);
+bool agar_roll_curve(agar_core *c, int track, int step, int pitch, int curve);
+
+void agar_rec_flush(agar_core *c);
 void agar_rec_switch(agar_core *c);
 void agar_rec_tick(agar_core *c);
 int agar_rec_track(const agar_core *c, int channel);
-void agar_rec_note(agar_core *c, int key, int track, int pitch, int velocity, const agar_point *now, double at, int step, double due, long pass);
+void agar_rec_note(agar_core *c, int key, int track, int pitch, int velocity, const agar_point *now, double at, int step, double due, long pass, int round);
 void agar_rec_end(agar_core *c, int key, double at);
 void agar_rec_end_all(agar_core *c, double at);
 agar_point agar_curve_at(const agar_curve *q, double x);

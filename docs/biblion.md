@@ -28,7 +28,7 @@ The same six rows and 16 columns as on the grid, right above its keys. Up, Down,
 | --- | --- |
 | Tap a key | Draws a note |
 | Tap a hollow note | It came from Pulses. Now it is yours, and sounds the same |
-| Tap one of yours | Picks it. Higher, Lower, Shorter, Longer and Remove are below. A second tap removes it |
+| Tap one of yours | Picks it. Higher, Lower, Shorter, Longer and Remove are below, and Curve on an MPE track. A second tap removes it |
 | Drag a note's end, or a short note to the right | Its length |
 | Drag up, down or left. Or hold a note until it says its name, then drag anywhere | Moves it |
 | Velocity on, drag a note up or down | Its velocity, note by note, also in chords |
@@ -49,7 +49,8 @@ Small white ticks are repeats. A small hollow orange note shows where Voicing, S
 | Style | Poly: the chord as drawn. Mono: one note of it at a time, repeats walk on through it. So a drawn chord with Repeats becomes an arpeggio |
 | Range, Phrase | Move what is drawn along the scale |
 | Velocity | Moves all notes. The difference that was set for one note stays |
-| Accent, Groove | On top of each note's velocity |
+| Random | Moves what is drawn, and its velocity and length, a different amount for each step |
+| Cycles | What is drawn belongs to every round. A round can have its own Pulses, Rotate, Range and so on |
 | Sustain | A part of the drawn length. 100% = as drawn |
 | Timing, Delay | Move the start. The length stays |
 | Probability | Leaves out the whole step, chord and all |
@@ -102,7 +103,7 @@ A long note that sounds follows its drawing: it stops when it is removed, shorte
 
 ## Decisions
 
-- **A part of the engine is different for all tracks.** A note exactly on the edge between two parts of a phrase or groove shape belongs to the new part. Before, rounding of the running clock decided. In my comparison of the old and new core with random songs, that is the only difference in MIDI for tracks without drawn notes or rotated step settings (about 1-2% of the lines, only with Range or Accent on).
+- **A part of the engine is different for all tracks.** A note exactly on the edge between two parts of a phrase shape belongs to the new part. Before, rounding of the running clock decided. In my comparison of the old and new core with random songs, that is the only difference in MIDI for tracks without drawn notes or rotated step settings (about 1-2% of the lines, only with Range on).
 - Touching a note that Pulses made turns its step into a drawn one. With a Poly style it keeps the rest of the chord, with Mono it gets the touched note alone.
 - Freeze never changes the sound of the pass that is playing. Voicing, Style and Range go into the notes. If Repeats walk on through the notes, that can't be drawn on steps: then the chords are drawn and those three stay on.
 - Tapping the tail of a long note removes it. Petri started a new note there. A note is one thing here, on the grid and on the screen.
