@@ -163,7 +163,7 @@ Tap **Cycles** for its page. Row 1 is how many rounds the track has. Row 2 shows
 
 ### When a step plays: rounds and Fill
 
-Hold **When** (row 6, key 16) for its page.
+Tap **When** (row 6, key 16) for its page.
 
 - **Rounds:** row 1 is how many rounds to count, row 2 which of them it plays in. "of 4" and then 4: only every fourth round. The white key is the round that plays now.
 - **Fill:** row 3. **In Fill** plays only while Fill is on, **No Fill** only while it is off. **Fill** is the last key of row 8 in Euclid. Hold it for as long as you want the fill, or tap it on and off.
