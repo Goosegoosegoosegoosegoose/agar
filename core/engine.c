@@ -66,6 +66,17 @@ static spot upcoming(const agar_track *t, double last, double pos) {
     return p;
 }
 
+// The step whose time is nearest to this place in the song.
+static spot nearest_spot(const agar_track *t, double pos) {
+    double len = AGAR_DIVISIONS[t->v[AP_DIVISION]];
+    spot p = spot_after(t, pos - t->v[AP_DELAY] * DELAY_PER_STEP - 2 * len), best = p;
+    for (int i = 0; i < 4; i++) {
+        p = spot_after(t, p.start);
+        if (fabs(p.time - pos) < fabs(best.time - pos)) best = p;
+    }
+    return best;
+}
+
 static bool plays(agar_core *c, int track, const spot *p) {
     const agar_track *t = &c->song.p.t[track];
     if (t->mute || !agar_hit(t, p->step)) return false;
@@ -77,31 +88,61 @@ static bool plays(agar_core *c, int track, const spot *p) {
 
 typedef struct { agar_emit emit; void *ctx; double start, per_frame; uint32_t frames; } sink;
 
-static void send_note(sink *o, double at, int channel, int note, int velocity) {
+static void send_midi(sink *o, double at, bool mpe, int status, int a, int b) {
     double f = (at - o->start) / o->per_frame + 1e-3;
     uint32_t frame = f <= 0 ? 0 : f >= o->frames ? o->frames - 1 : (uint32_t)f;
-    uint8_t b[3] = {(uint8_t)((velocity ? 0x90 : 0x80) | channel), (uint8_t)note, (uint8_t)velocity};
-    o->emit(o->ctx, frame, AGAR_CABLE_NOTES, b);
+    o->emit(o->ctx, frame, mpe ? AGAR_CABLE_MPE : AGAR_CABLE_NOTES, (const uint8_t[3]){(uint8_t)status, (uint8_t)a, (uint8_t)b});
+}
+static void send_note(sink *o, double at, bool mpe, int channel, int note, int velocity) {
+    send_midi(o, at, mpe, (velocity ? 0x90 : 0x80) | channel, note, velocity);
+}
+
+// Bend, pressure and slide of one note: only what changed, or all of it before the note starts.
+static void send_curve(sink *o, double at, agar_voice *v, agar_point p, bool all) {
+    if (all || p.bend != v->sent.bend) send_midi(o, at, true, 0xE0 | v->channel, p.bend & 127, p.bend >> 7);
+    if (all || p.press != v->sent.press) send_midi(o, at, true, 0xD0 | v->channel, p.press, 0);
+    if (all || p.slide != v->sent.slide) send_midi(o, at, true, 0xB0 | v->channel, 74, p.slide);
+    v->sent = p;
 }
 
 static void voice_end(agar_core *c, sink *o, int i, double at) {
     agar_voice v = c->voices[i];
-    send_note(o, at, v.channel, v.note, 0);
-    c->voice_at[v.channel][v.note] = -1;
+    send_note(o, at, v.mpe, v.channel, v.note, 0);
+    c->voice_at[v.mpe][v.channel][v.note] = -1;
+    if (v.mpe) c->member_at[v.channel] = at;
     atomic_fetch_and(&c->sounding[v.note], (uint16_t)~(1u << v.track));
     if (i != --c->voice_count) {
         c->voices[i] = c->voices[c->voice_count];
-        c->voice_at[c->voices[i].channel][c->voices[i].note] = (int16_t)i;
+        c->voice_at[c->voices[i].mpe][c->voices[i].channel][c->voices[i].note] = (int16_t)i;
     }
 }
 
-// drawing: the long note of a step this comes from, or NULL.
-static void voice_start(agar_core *c, sink *o, int track, int channel, int note, int velocity, double at, double length, const agar_voice *drawing) {
-    agar_voice v = drawing ? *drawing : (agar_voice){.slot = -1};
-    int i = c->voice_at[channel][note];
+// A channel of its own for a note on an MPE track. The same note of the same track again gets the one it had.
+static int member(agar_core *c, sink *o, int track, int note, double at) {
+    bool busy[16] = {false};
+    int best = 0, first = -1;
+    for (int i = 0; i < c->voice_count; i++) {
+        const agar_voice *v = &c->voices[i];
+        if (!v->mpe) continue;
+        if (v->track == track && v->note == note && !isinf(v->off)) return v->channel;
+        busy[v->channel] = true;
+        if (first < 0 || v->off < c->voices[first].off || (v->off == c->voices[first].off && v->on < c->voices[first].on)) first = i;
+    }
+    for (int ch = 1; ch < 16; ch++) if (!busy[ch] && (!best || c->member_at[ch] < c->member_at[best])) best = ch;
+    if (best) return best;
+    best = c->voices[first].channel;  // 15 notes sound already: the one that ends first makes room
+    voice_end(c, o, first, at);
+    return best;
+}
+
+// like: the long note of a step this comes from, its curve, whether it is MPE. NULL for a plain note.
+static void voice_start(agar_core *c, sink *o, int track, int channel, int note, int velocity, double at, double length, const agar_voice *like) {
+    agar_voice v = like ? *like : (agar_voice){.slot = -1};
+    int i = c->voice_at[v.mpe][channel][note];
     if (i >= 0) {
         if (isinf(c->voices[i].off)) length = INFINITY;  // a finger is still on it
         if (at - c->voices[i].on < TOGETHER) {  // the same note twice at once: play it once
+            if (v.holder) c->voices[i].holder = v.holder;
             if (at + length > c->voices[i].off) { c->voices[i].off = at + length; c->voices[i].slot = v.slot; c->voices[i].drawn = v.drawn; c->voices[i].began = v.began; }
             return;
         }
@@ -114,21 +155,36 @@ static void voice_start(agar_core *c, sink *o, int track, int channel, int note,
     }
     // Ends a hair early, so a note is always over before the next one starts.
     double off = at + fmax(length - JUST_BEFORE, JUST_BEFORE);
-    c->voice_at[channel][note] = (int16_t)c->voice_count;
+    c->voice_at[v.mpe][channel][note] = (int16_t)c->voice_count;
     v.channel = (uint8_t)channel; v.note = (uint8_t)note; v.track = (uint8_t)track; v.on = at; v.off = off;
+    if (v.mpe) send_curve(o, at, &v, v.holder ? v.sent : v.curve ? agar_curve_at(&c->curves[v.curve], 0) : AGAR_NEUTRAL, true);
     c->voices[c->voice_count++] = v;
     atomic_fetch_or(&c->sounding[note], (uint16_t)(1u << track));
     atomic_fetch_add(&c->notes, 1);
-    send_note(o, at, channel, note, velocity);
+    send_note(o, at, v.mpe, channel, note, velocity);
 }
 
-static void track_note(agar_core *c, sink *o, int track, int note, int velocity, double at, double length, const agar_voice *drawing) {
+static void track_note(agar_core *c, sink *o, int track, int note, int velocity, double at, double length, const agar_voice *like) {
     const agar_track *t = &c->song.p.t[track];
     while (note > 127) note -= 12;
     while (note < 0) note += 12;
+    if (t->mpe) {
+        agar_voice v = like ? *like : (agar_voice){.slot = -1};
+        v.mpe = 1;
+        voice_start(c, o, track, member(c, o, track, note, at), note, clamp(velocity, 1, 127), at, length, &v);
+        return;
+    }
     unsigned channels = t->more_channels | 1u << (t->v[AP_CHANNEL] - 1);
     for (int ch = 0; ch < 16; ch++)
-        if (channels >> ch & 1) voice_start(c, o, track, ch, note, clamp(velocity, 1, 127), at, length, drawing);
+        if (channels >> ch & 1) voice_start(c, o, track, ch, note, clamp(velocity, 1, 127), at, length, like);
+}
+
+// Notes on MPE tracks move along their curves.
+static void follow_curves(agar_core *c, sink *o) {
+    for (int i = 0; i < c->voice_count; i++) {
+        agar_voice *v = &c->voices[i];
+        if (v->mpe && v->curve && !v->holder && v->on < c->clock) send_curve(o, c->clock, v, agar_curve_at(&c->curves[v->curve], c->clock - v->on), false);
+    }
 }
 
 static void all_off(agar_core *c, sink *o, bool fingers_too) {
@@ -147,33 +203,128 @@ static void end_taught(agar_core *c, sink *o) {
     c->practice.hush = false;
 }
 
-// The Keys page: a note lasts as long as its key is down.
-static void let_go(agar_core *c, sink *o, int key) {
+// Live notes, from the Petri keys or an instrument: a note lasts as long as its key is down. key: a key of the grid, or
+// AGAR_KEYS + the instrument's finger.
+static void let_go(agar_core *c, sink *o, int key, double at) {
     int note = c->live_note[key];
     if (note < 0) return;
     unsigned channels = c->live_channels[key];
     c->live_note[key] = -1;
-    for (int k = 0; k < AGAR_KEYS; k++) if (c->live_note[k] == note) channels &= ~(unsigned)c->live_channels[k];  // held somewhere else too
-    for (int ch = 0; ch < 16; ch++) {
-        int i = c->voice_at[ch][note];
-        if (!(channels >> ch & 1) || i < 0 || !isinf(c->voices[i].off)) continue;
-        if (c->clock - c->voices[i].on < SHORTEST) c->voices[i].off = c->voices[i].on + SHORTEST;  // pressed and let go in one block
-        else voice_end(c, o, i, c->clock);
+    agar_rec_end(c, key, at);
+    if (!channels) {
+        for (int i = c->voice_count - 1; i >= 0; i--) {
+            if (c->voices[i].holder != key + 1) continue;
+            if (at - c->voices[i].on < SHORTEST) { c->voices[i].off = c->voices[i].on + SHORTEST; c->voices[i].holder = 0; }
+            else voice_end(c, o, i, at);
+        }
+        return;
     }
+    for (int k = 0; k < AGAR_HANDS; k++) if (c->live_note[k] == note) channels &= ~(unsigned)c->live_channels[k];  // held somewhere else too
+    for (int ch = 0; ch < 16; ch++) {
+        int i = c->voice_at[0][ch][note];
+        if (!(channels >> ch & 1) || i < 0 || !isinf(c->voices[i].off)) continue;
+        if (at - c->voices[i].on < SHORTEST) c->voices[i].off = c->voices[i].on + SHORTEST;  // pressed and let go in one block
+        else voice_end(c, o, i, at);
+    }
+}
+
+// now: what the finger does, for an instrument on an MPE track. NULL otherwise.
+static void hold_note(agar_core *c, sink *o, int key, int track, int note, int velocity, double at, const agar_point *now) {
+    const agar_track *t = &c->song.p.t[track];
+    unsigned channels = t->mpe ? 0 : t->more_channels | 1u << (t->v[AP_CHANNEL] - 1);
+    let_go(c, o, key, at);
+    if (t->mpe) {
+        agar_voice v = {.slot = -1, .mpe = 1, .holder = (uint8_t)(key + 1), .sent = now ? *now : AGAR_NEUTRAL};
+        voice_start(c, o, track, member(c, o, track, note, at), note, velocity, at, INFINITY, &v);
+    }
+    c->live_note[key] = (int8_t)note;
+    c->live_channels[key] = (uint16_t)channels;
+    for (int ch = 0; ch < 16; ch++) if (channels >> ch & 1) voice_start(c, o, track, ch, note, velocity, at, INFINITY, NULL);
+    if (!c->song.recording || !atomic_load(&c->running) || !c->rec_ready) return;
+    double pos = c->rec_pos + at - c->clock;
+    spot p = nearest_spot(t, pos);
+    double round_ = t->v[AP_STEPS] * AGAR_DIVISIONS[t->v[AP_DIVISION]];
+    agar_rec_note(c, key, track, note, velocity, now, at, p.step, at + p.time - pos, (long)floor(p.start / round_ + 1e-6));
 }
 
 static void play_live(agar_core *c, sink *o) {
     int key = abs(c->live) - 1, track = c->song.cur;
     bool on = c->live > 0;
     c->live = 0;
-    let_go(c, o, key);
-    if (!on) return;
+    let_go(c, o, key, c->clock);
+    if (on) hold_note(c, o, key, track, c->live_new, agar_get(&c->song.p.t[track], AP_VELOCITY, -1), c->clock, NULL);
+}
+
+// ---------------------------------------------------------------- the instrument, while Rec is on
+
+void agar_instrument(agar_core *c, uint32_t frame, const uint8_t b[3]) {
+    int kind = b[0] >> 4;
+    if (kind < 8 || kind == 15 || c->rec.in_count >= AGAR_IN - (kind > 9 ? 256 : 0)) return;  // notes always find room
+    if (c->rec.in_count && frame < c->rec.in[c->rec.in_count - 1].frame) frame = c->rec.in[c->rec.in_count - 1].frame;  // in order
+    c->rec.in[c->rec.in_count].frame = frame;
+    memcpy(c->rec.in[c->rec.in_count++].b, (const uint8_t[3]){b[0], b[1] & 127, b[2] & 127}, 3);
+}
+
+static void finger_up(agar_core *c, sink *o, int i, double at) {
+    c->rec.finger[i].down = false;
+    let_go(c, o, AGAR_KEYS + i, at);
+}
+
+static void hear_instrument(agar_core *c, sink *o, const uint8_t b[3], double at) {
+    agar_rec *r = &c->rec;
+    int kind = b[0] >> 4, ch = b[0] & 15, track = agar_rec_track(c, ch);
+    agar_point *now = &r->now[ch];
+    bool shape = true;  // bend, pressure or slide
+    if (kind == 14) now->bend = (uint16_t)(b[2] << 7 | b[1]);  // remembered with Rec off too, so the first note is right
+    else if (kind == 13) now->press = b[1];
+    else if (kind == 11 && b[1] == 74) now->slide = b[2];
+    else shape = false;
+    if (kind == 8 || (kind == 9 && !b[2])) {
+        for (int i = 0; i < AGAR_FINGERS; i++) if (r->finger[i].down && r->finger[i].channel == ch && r->finger[i].note == b[1]) finger_up(c, o, i, at);
+        return;
+    }
+    if (!c->song.recording) return;
+    if (kind == 9) {
+        int i = 0;
+        for (int k = 0; k < AGAR_FINGERS; k++) if (r->finger[k].down && r->finger[k].channel == ch && r->finger[k].note == b[1]) finger_up(c, o, k, at);
+        if (track < 0) return;
+        while (i < AGAR_FINGERS && r->finger[i].down) i++;
+        if (i == AGAR_FINGERS) return;
+        r->finger[i].down = true; r->finger[i].channel = (uint8_t)ch; r->finger[i].note = b[1]; r->finger[i].track = (uint8_t)track;
+        int note = agar_nearest(b[1], agar_scale(&c->song.p.t[track]));
+        while (note > 127) note -= 12;
+        while (note < 0) note += 12;
+        hold_note(c, o, AGAR_KEYS + i, track, note, b[2], at, c->song.p.t[track].mpe ? now : NULL);
+        return;
+    }
+    bool held = false;
+    for (int i = 0; shape && i < AGAR_FINGERS; i++) {
+        if (!r->finger[i].down || r->finger[i].channel != ch || c->live_channels[AGAR_KEYS + i]) continue;
+        held = true;
+        for (int v = 0; v < c->voice_count; v++) if (c->voices[v].holder == AGAR_KEYS + i + 1) send_curve(o, at, &c->voices[v], *now, false);
+    }
+    if (held || track < 0 || kind == 10 || kind == 12) return;
+    // Everything else, like a pedal, goes to the synth but isn't recorded.
     const agar_track *t = &c->song.p.t[track];
-    unsigned channels = t->more_channels | 1u << (t->v[AP_CHANNEL] - 1);
-    c->live_note[key] = (int8_t)c->live_new;
-    c->live_channels[key] = (uint16_t)channels;
-    for (int ch = 0; ch < 16; ch++)
-        if (channels >> ch & 1) voice_start(c, o, track, ch, c->live_new, agar_get(t, AP_VELOCITY, -1), c->clock, INFINITY, NULL);
+    if (t->mpe && shape && ch) return;  // a finger that isn't down
+    unsigned channels = t->mpe ? 1 : t->more_channels | 1u << (t->v[AP_CHANNEL] - 1);
+    r->touched[t->mpe] |= channels;
+    for (int k = 0; k < 16; k++) if (channels >> k & 1) send_midi(o, at, t->mpe, kind << 4 | k, b[1], b[2]);
+}
+
+static void hush_instrument(agar_core *c, sink *o) {
+    agar_rec *r = &c->rec;
+    for (int i = 0; i < AGAR_FINGERS; i++) if (r->finger[i].down) finger_up(c, o, i, c->clock);
+    agar_rec_end_all(c, c->clock);
+    for (int mpe = 0; mpe < 2; mpe++)
+        for (int ch = 0; ch < 16; ch++) {  // no bend and no pedal may stay behind
+            if (!(r->touched[mpe] >> ch & 1)) continue;
+            send_midi(o, c->clock, mpe, 0xE0 | ch, 0, 64);
+            send_midi(o, c->clock, mpe, 0xD0 | ch, 0, 0);
+            send_midi(o, c->clock, mpe, 0xB0 | ch, 64, 0);
+        }
+    memset(r->touched, 0, sizeof r->touched);
+    r->hush = false;
 }
 
 // ---------------------------------------------------------------- one pulse and its repeats
@@ -261,8 +412,8 @@ static void echo_play(agar_core *c, sink *o, agar_echo *e) {
         int slot = agar_slot(t, step), count = sounds(t, step, e->done, t->v[AP_TAIL] ? (uint32_t)e->done : c->walk[e->track]++, e->start + e->next - e->began, e->next - e->began, n);
         for (int i = 0; i < count; i++) {
             const agar_note *q = &t->lock_notes[slot][n[i].from];
-            bool lasts = agar_own(t, step) && q->steps > 1;
-            track_note(c, o, e->track, n[i].pitch, n[i].velocity, e->next, n[i].length, lasts ? &(agar_voice){.slot = (int8_t)slot, .drawn = q->pitch, .began = e->began} : NULL);
+            bool own = agar_own(t, step), lasts = own && q->steps > 1;
+            track_note(c, o, e->track, n[i].pitch, n[i].velocity, e->next, n[i].length, own ? &(agar_voice){.slot = (int8_t)(lasts ? slot : -1), .drawn = q->pitch, .began = e->began, .curve = t->mpe ? q->curve : 0} : NULL);
         }
     }
     if (++e->done > repeats && repeats != AGAR_ENDLESS) { e->active = false; return; }
@@ -354,7 +505,8 @@ void agar_init(agar_core *c) {
     agar_song_reset(&c->song);
     atomic_store(&c->tempo_x100, 12000);
     for (int i = 0; i < AGAR_TRACKS; i++) atomic_store(&c->at_step[i], -1);
-    for (int ch = 0; ch < 16; ch++) for (int n = 0; n < 128; n++) c->voice_at[ch][n] = -1;
+    memset(c->voice_at, -1, sizeof c->voice_at);
+    for (int i = 0; i < 17; i++) c->rec.now[i] = AGAR_NEUTRAL;
     memset(c->live_note, -1, sizeof c->live_note);
     c->rng = 0x9E3779B9u;
     for (int i = 0; i < AGAR_TRACKS; i++) for (int k = 0; k < 16; k++) c->chance[i][k] = (float)(dice(c) >> 8) / 16777216.f;
@@ -385,15 +537,22 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     // A song that is being opened.
     int ready = 1;
     if (atomic_compare_exchange_strong(&c->incoming_state, &ready, 2)) {
-        memcpy(&c->song, &c->incoming, sizeof c->song);
-        atomic_store(&c->incoming_state, 0);
         all_off(c, &o, true);
+        hush_instrument(c, &o);
+        memset(c->rec.take, 0, sizeof c->rec.take);
+        memcpy(&c->song, &c->incoming, sizeof c->song);
+        atomic_fetch_add(&c->curves_freed, 1);
+        memcpy(c->curves, c->incoming_curves, sizeof c->curves);
+        atomic_fetch_add(&c->curves_freed, 1);
+        atomic_store(&c->incoming_state, 0);
         memset(c->live_note, -1, sizeof c->live_note);
         agar_pages_loaded(c);
     }
 
     // The host's play button starts and stops us. The Play key can do the same without it.
     bool was_running = atomic_load(&c->running);
+    c->rec_ready = was_running && !(playing != c->was_playing);  // a key pressed right now: by last block's place in the song
+    c->rec_pos = playing ? beat * 4 : c->free_pos;
     if (playing != c->was_playing) atomic_store(&c->running, playing);
     uint32_t v;
     while (agar_ring_pop(&c->from_link, &v)) take(c, &o, v);
@@ -409,9 +568,12 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
 
     double pos = playing ? beat * 4 : c->free_pos;
     if (running && !was_running && !playing) pos = 0;
+    c->rec_pos = pos;
+    c->rec_ready = running;
+    if (c->rec.hush) hush_instrument(c, &o);
     double pos_end = pos + frames * per_frame, clock_end = c->clock + frames * per_frame;
     bool jumped = false;
-    if (was_running && !running) all_off(c, &o, false);
+    if (was_running && !running) { all_off(c, &o, false); agar_rec_end_all(c, c->clock); }
     if (running && (!was_running || playing != c->was_playing || fabs(pos - c->expected) > .5)) {  // started or jumped
         for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
         for (int i = 0; i < AGAR_TRACKS; i++) { c->last[i] = pos - JUST_BEFORE; c->walk[i] = 0; }
@@ -421,11 +583,13 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
             v->off = c->clock;
             v->slot = -1;
         }
+        agar_rec_end_all(c, c->clock);  // what was held is drawn as long as it was until now
         jumped = true;
     }
     if (c->panic) {  // every note, on every channel, also ones we never started
         all_off(c, &o, true);
         for (int ch = 0; ch < 16; ch++) emit(ctx, 0, AGAR_CABLE_NOTES, (const uint8_t[3]){(uint8_t)(0xB0 | ch), 123, 0});
+        for (int ch = 0; ch < 16; ch++) emit(ctx, 0, AGAR_CABLE_MPE, (const uint8_t[3]){(uint8_t)(0xB0 | ch), 123, 0});
         c->panic = false;
     }
     c->was_playing = playing;
@@ -434,7 +598,9 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
 
     for (int i = 0; i < AGAR_ECHOES; i++)
         if (c->echoes[i].active && c->song.p.t[c->echoes[i].track].mute) c->echoes[i].active = false;
+    agar_rec_tick(c);
     follow(c);
+    follow_curves(c, &o);
 
     if (c->preview_count) {  // a key on the Pitch page, while nothing plays
         for (int i = 0; i < c->preview_count; i++) track_note(c, &o, c->song.cur, c->preview[i], 95, c->clock, .4 * tempo / 15, NULL);
@@ -445,6 +611,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     spot next[AGAR_TRACKS];
     for (int i = 0; running && i < AGAR_TRACKS; i++) next[i] = upcoming(&c->song.p.t[i], c->last[i], pos);
     for (int i = 0; jumped && i < AGAR_TRACKS; i++) new_pass(c, i, &next[i]);
+    int heard = 0;
     for (int guard = 0; guard < 4096; guard++) {
         double best = clock_end;
         int kind = 0, which = 0;
@@ -456,9 +623,12 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         }
         for (int i = 0; i < AGAR_ECHOES; i++)
             if (c->echoes[i].active && c->echoes[i].next < best) { best = c->echoes[i].next; kind = 3; which = i; }
+        if (heard < c->rec.in_count && c->clock + c->rec.in[heard].frame * per_frame < best) { best = c->clock + c->rec.in[heard].frame * per_frame; kind = 5; }
         if (agar_practice_next(c) < best) { best = fmax(agar_practice_next(c), c->clock); kind = 4; }
         if (!kind) break;
-        if (kind == 4) {
+        if (kind == 5) {
+            hear_instrument(c, &o, c->rec.in[heard++].b, best);
+        } else if (kind == 4) {
             agar_cue q;
             while (agar_practice_cue(c, best, &q)) play_taught(c, &o, &q, best);
         } else if (kind == 1) {
@@ -480,6 +650,9 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
             else echo_play(c, &o, e);
         }
     }
+
+    while (heard < c->rec.in_count) hear_instrument(c, &o, c->rec.in[heard++].b, clock_end);
+    c->rec.in_count = 0;
 
     for (int i = 0; i < AGAR_TRACKS; i++) {
         int step = -1;
@@ -523,9 +696,14 @@ void agar_read(agar_core *c, agar_song *out) {
 int agar_store(agar_core *c, char *out, int size) {
     agar_song *s = malloc(sizeof *s);
     if (!s) return -1;
-    if (atomic_load(&c->incoming_state) == 1) memcpy(s, &c->incoming, sizeof *s);  // opened, but not played yet
-    else agar_read(c, s);
-    int n = agar_save(s, out, size);
+    int n = -1;
+    for (int again = 0; again < 100; again++) {  // until no curves were cleared away meanwhile
+        bool waits = atomic_load(&c->incoming_state) == 1;  // opened, but not played yet
+        uint32_t before = atomic_load(&c->curves_freed);
+        if (waits) memcpy(s, &c->incoming, sizeof *s); else agar_read(c, s);
+        n = agar_save_all(s, waits ? c->incoming_curves : c->curves, out, size);
+        if (waits || (!(before & 1) && atomic_load(&c->curves_freed) == before)) break;
+    }
     free(s);
     return n;
 }
@@ -533,14 +711,17 @@ int agar_store(agar_core *c, char *out, int size) {
 bool agar_restore(agar_core *c, const char *text, int length) {
     agar_song *s = calloc(1, sizeof *s);
     if (!s) return false;
-    bool ok = agar_load(s, text, length);
+    agar_curve *curves = calloc(AGAR_CURVES, sizeof *curves);
+    bool ok = curves && agar_load_all(s, curves, text, length);
     if (ok) {
         // Take it back if it hasn't been picked up, wait if it is being copied right now.
         int was = 1;
         while (!atomic_compare_exchange_weak(&c->incoming_state, &was, 3) && was != 0) was = 1;
         memcpy(&c->incoming, s, sizeof *s);
+        memcpy(c->incoming_curves, curves, sizeof c->incoming_curves);
         atomic_store(&c->incoming_state, 1);
     }
+    free(curves);
     free(s);
     return ok;
 }

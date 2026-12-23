@@ -64,9 +64,10 @@ A long note that sounds follows its drawing: it stops when it is removed, shorte
 
 ## Data and format
 
-- `agar_note {pitch, steps, louder}` in `lock_notes`: every note of a step has its own length and velocity offset.
+- `agar_note {pitch, steps, louder, curve}` in `lock_notes`: every note of a step has its own length and velocity offset.
 - `locked`, `lock`, `lock_notes`, `lock_note_count` now go by the place before rotation, like `hand`. Use `agar_slot(t, step)` for direct access. `agar_get`, `agar_set`, `agar_hit`, `agar_pool`, `agar_own` still take the step you hear.
 - Songs are `agar 4`: two new words in a step's line, `long` and `louder`, only if there is something to tell. Versions 2 and 3 open with every step setting where it was heard. An older Agar opens version 4 songs and skips the two words; if Rotate isn't 0, it puts step settings in the wrong place.
+- Recorded curves: `curves` in a step's line has the numbers, `curve` lines near the end hold the points, 12 hex digits each. `input` and `mpe` belong to the track. See `core/record.c`.
 - Messages: bit 29 set, bits 31 and 30 clear (`agar_roll`, decoded in `agar_roll_do`).
 
 ## New files
@@ -120,7 +121,6 @@ A long note that sounds follows its drawing: it stops when it is removed, shorte
 ## Next
 
 - Following the playhead on long tracks, on the iPad.
-- Recording what is played on the Keys page or another keyboard into the roll. `draw` in `roll.c` does the hard part.
 - The Pitch page could show drawn notes in orange. For now it says that the track is all drawn.
 - A split: Keys on rows 4-6 under the roll on rows 1-3.
 

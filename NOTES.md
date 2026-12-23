@@ -20,7 +20,8 @@ Judge a new feature by whether it serves this idea.
 
 - It runs in AUM on a real iPad with a real grid, installed through AltStore with a free Apple ID.
 - 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
-- Not tried on real hardware yet: Biblion, Learn, the three mode keys and the note colors.
+- Recording into Biblion, with MPE (`core/record.c`).
+- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors and recording.
 - Dark keys, because nothing is behind them yet: Cycles, Random, Bank, Pattern. Tempo only says that AUM sets it.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
@@ -35,6 +36,8 @@ Judge a new feature by whether it serves this idea.
 - **The interval stands under each note name,** nearly as big as the name.
 - **Five layouts, each with less help:** Five notes, One position, Full scale, Chord notes, Root only. Ctrl shows the plain notes.
 - **In Biblion only the root's rows have a color of their own.** There color means who made a note: orange is drawn, light blue comes from Euclid.
+- **Recording:** a note is drawn when it has ended and its own step has gone by; drawn earlier, it would be heard twice. It goes to the nearest step and into the scale, and what you hear while playing is already in the scale. The timing within a step isn't kept.
+- **MPE curves are written once and never changed.** Notes hold only a number, so Undo and copies stay small. There are 383 curves of up to 96 points. MPE tracks have an output of their own, because they need all its channels.
 - **How strong things are is tuned by ear:** Accent, Pace, Ramp and how Probability is shared out (top of `core/engine.c`), and how long a hold is (`HOLD_SECONDS` in `core/pages.c`, 0.34 s).
 - **On purpose:** Pulses can be 0, a single tap keeps Temp, Mute, Clear and Ctrl on, holding a parameter opens its page, the tempo comes from AUM.
 - A step's own settings turn with the hits when Rotate moves them.
@@ -54,7 +57,7 @@ Judge a new feature by whether it serves this idea.
 2. **Euclid and Biblion closer together:** Euclid's knobs under the roll, a strip of the notes above Euclid's parameters, hold a step to edit its note, a tap on a note from Euclid takes it over instead of removing it.
 3. **Patterns and banks:** 16 banks of 16 patterns, changes that wait for the bar, Temp saved into a pattern, copy. The saved song format needs a line that says which pattern the tracks belong to.
 4. **An Experimental section,** a place to try new ideas once the features above have been checked.
-5. **Later:** Random (looping 16-step sequences that drift), Cycles, a played chord that feeds a track, one track driving another, CC tracks, retrigger steps, free Division and Time, and one gesture that moves all tracks.
+5. **Later:** Random (looping 16-step sequences that drift), Cycles, a played chord that feeds a track, one track driving another, CC tracks, retrigger steps, free Division and Time, and one gesture that moves all tracks. Seeing and editing the curves of recorded notes.
 
 Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep their names until the user agrees to connect them again. Some words on the keys are under 13 points at 900 x 620 (Velocity, Channel, Repeats).
 
@@ -63,7 +66,7 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 - **Every push to `main` is a release.** GitHub tests it, builds it on a Mac, tries it in the iPad simulator and publishes version 0.1.(run number), which AltStore offers as an update. Changes to `.md` files alone don't start a build.
 - It takes 3 to 15 minutes. If the Mac job fails with "not acquired by Runner", GitHub was short of Macs: run the failed job again.
 - **Look at the window** before trusting a change to it. The job log holds pictures of four pages as base64 JPEG, between `PICTURE window0.png` and `PICTURE END`, each line starting with `PIC:`.
-- **Tests without an iPad** (the same for `test_learn.c` and `test_roll.c`):
+- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c` and `test_record.c`):
 
   ```
   gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror \

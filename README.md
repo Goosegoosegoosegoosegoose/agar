@@ -73,6 +73,19 @@ Keys 11, 12 and 13 of the bottom row are the three modes. They are there on ever
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 - **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. The window has the same roll, bigger, on the tab Biblion.
 
+### Recording an instrument
+
+1. In AUM's MIDI routing, connect your keyboard or controller to **Petri**. Don't connect it to the synth as well, or you hear every note twice: Petri passes it on.
+2. Choose the track. Then hold the **Biblion** key, or tap **Rec** in the window. The key blinks red.
+3. Press Play and play. Every note lands on its nearest step and is drawn when you let go. The track loops, so you can add more each time round. The Petri keys on the grid are recorded too.
+4. Hold Biblion again to stop. One Undo takes back one round of the track.
+
+Notes outside the track's scale go to the nearest note that is in it, and you hear that too. Choose the scale Chrom to keep every note. Notes are kept to the step: for finer timing use a smaller Division. A track has 64 steps at most, 4 bars of 16ths.
+
+**Which instrument goes where:** hold the Channel parameter for its page. Row 1 is the channel the track plays on. Row 3 is the channel it records from. "Any in" takes everything while the track is shown. With a channel chosen, the track records that channel all the time, so two people can record two tracks at once.
+
+**MPE:** turn on **MPE** in the Biblion window or on the Channel page (row 4, key 3). Then every note keeps its own bend, pressure and slide, and plays them back. The track then plays through its own output, **Agar MPE**: connect that to a synth in MPE mode, with the same bend range as your controller (usually 48). All MPE tracks share this one output and its 15 channels, so use one MPE synth. The curves can be recorded and copied, but not drawn or edited yet.
+
 ### Learn
 
 The tab **Learn** in the window has 50 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.

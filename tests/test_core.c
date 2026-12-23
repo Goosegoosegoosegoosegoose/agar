@@ -445,7 +445,7 @@ static void together(void) {
     T(0).v[AP_ROOT] = 9; tap(9 + 1); agar_pool(&T(0), -1, p); int low = p[0], oct = c->song.octave; tap(CTL + 6); look(); CHECK(!strcmp(seen[7].label, "Notes +8")); tap(7); agar_pool(&T(0), -1, p); CHECK(p[0] == low + 12 && p[2] == low + 19 && c->song.octave == oct + 1); tap(23); tap(23); agar_pool(&T(0), -1, p); CHECK(p[0] == low - 12); tap(CTL + 6); tap(7); agar_pool(&T(0), -1, p); CHECK(p[0] == low - 12);
     // Length, a mute, all notes off
     T(0).v[AP_LENGTH] = 2; tap(CTL + 5); tap(CTL + 7); CHECK(T(0).v[AP_LENGTH] == 8 && c->song.view == AV_PAGE); T(3).mute = 1; tap(CTL + 5); tap(TRK + 8 + 3); CHECK(!T(3).mute);
-    reset(); tap(CTL + 11); press(20); n_got = 0; tap(CTL + 5); tap(CTL); CHECK(c->voice_count == 0 && !atomic_load(&c->running)); int off = 0; for (int i = 0; i < n_got; i++) off += (got[i].b[0] & 0xF0) == 0xB0 && got[i].b[1] == 123; CHECK(off == 16 && got[0].b[0] == 0x80); let(20); CHECK(c->voice_count == 0);
+    reset(); tap(CTL + 11); press(20); n_got = 0; tap(CTL + 5); tap(CTL); CHECK(c->voice_count == 0 && !atomic_load(&c->running)); int off = 0; for (int i = 0; i < n_got; i++) off += !got[i].cable && (got[i].b[0] & 0xF0) == 0xB0 && got[i].b[1] == 123; CHECK(off == 16 && got[0].b[0] == 0x80); let(20); CHECK(c->voice_count == 0);
     // what Temp did isn't lost: one Undo brings it back
     reset(); tap(CTL + 3); tap(PAR + 8); tap(VAL + 15); agar_pattern *temp = malloc(sizeof *temp); memcpy(temp, &c->song.p, sizeof *temp); tap(CTL + 3); CHECK(T(0).v[AP_VELOCITY] == 95); tap(CTL + 9); CHECK(!c->song.temp && !memcmp(temp, &c->song.p, sizeof *temp)); free(temp);
 

@@ -145,7 +145,7 @@ static int own_note(const agar_track *t, int step, int pitch) {  // which of the
 
 static void take_over(agar_track *t, int step, int only) {  // the track's notes become the step's own. only: this one, or -1 for all
     int j = agar_slot(t, step), n = 0;
-    for (int i = 0; i < t->note_count; i++) if (only < 0 || i == only) t->lock_notes[j][n++] = (agar_note){t->notes[i], 1, 0};
+    for (int i = 0; i < t->note_count; i++) if (only < 0 || i == only) t->lock_notes[j][n++] = (agar_note){.pitch = t->notes[i], .steps = 1};
     t->lock_note_count[j] = (uint8_t)n;
     t->locked[j] |= 1u << AL_NOTES;
     stay(t, j);
@@ -224,6 +224,18 @@ static void say_length(agar_core *c, const agar_track *t, int step, int pitch, i
 
 static void set_loud(agar_track *t, int step, int i, int velocity) {
     t->lock_notes[agar_slot(t, step)][i].louder = (int8_t)clamp(velocity - agar_get(t, AP_VELOCITY, step), -126, 126);
+}
+
+// A recorded note. It is always one of the scale's.
+void agar_roll_record(agar_core *c, int track, int step, int pitch, int steps, int velocity, int curve) {
+    agar_song *s = &c->song;
+    agar_track *t = &s->p.t[track];
+    char name[8];
+    if (!draw(s, t, step, agar_nearest(pitch, agar_scale(t)), (agar_note){.steps = (uint8_t)steps, .curve = (uint16_t)curve})) return;
+    int i = own_note(t, step, agar_nearest(pitch, agar_scale(t)));
+    if (i >= 0) set_loud(t, step, i, velocity);
+    spell(c, pitch, name);
+    SAY(s, but(t, step), "Recorded %s on step %d", name, step + 1);
 }
 
 // ---------------------------------------------------------------- the whole track

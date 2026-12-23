@@ -18,7 +18,7 @@
 #define THIN .3         // a row that isn't in the scale, next to one that is
 #define SMALLEST 13     // no text below this
 enum { IDLE, ON_EMPTY, ON_NOTE, ON_KEYS, ON_NUMBERS, ON_BUTTON, SCROLLING, STRETCHING, MOVING, LOUDER, PINCHING, OVER };
-enum { B_TRACK, B_VELOCITY = AGAR_TRACKS, B_FREEZE, B_CLEAR, B_UNDO, B_SMALLER, B_BIGGER, BUTTONS };
+enum { B_TRACK, B_VELOCITY = AGAR_TRACKS, B_RECORD, B_FREEZE, B_CLEAR, B_UNDO, B_MPE, B_SMALLER, B_BIGGER, BUTTONS };
 
 static double limit(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
 static const agar_track *track(const agar_biblion *b) { return &b->song.p.t[b->song.cur]; }
@@ -77,9 +77,9 @@ bool agar_biblion_place(const agar_biblion *b, int step, int pitch, double *x, d
 }
 
 static bool button(const agar_biblion *b, int i, double *x, double *w) {  // false if there is no room for it
-    static const double WIDE[BUTTONS] = {34, 34, 34, 34, 34, 34, 34, 78, 68, 56, 56, 36, 36};
+    static const double WIDE[BUTTONS] = {34, 34, 34, 34, 34, 34, 34, 78, 50, 68, 56, 56, 50, 36, 36};
     bool zoom = b->width >= 640;
-    int n = zoom ? BUTTONS : B_SMALLER;
+    int n = zoom ? BUTTONS : B_MPE;
     double all = 0, at = 0;
     for (int k = 0; k < n; k++) all += WIDE[k] + (k == B_VELOCITY - 1 ? 12 : 4);
     double by = limit(b->width / all, .3, 1.3);
@@ -165,6 +165,8 @@ static void zoom(agar_biblion *b, double by_x, double by_y, double x, double y) 
 static void push_button(agar_biblion *b, agar_core *c, int i) {
     if (i < B_VELOCITY) press(c, 96 + i);
     else if (i == B_VELOCITY) b->loud = !b->loud;
+    else if (i == B_RECORD) agar_do(&c->from_screen, AGAR_DO_RECORD, 0);
+    else if (i == B_MPE) agar_do(&c->from_screen, AGAR_DO_MPE, 0);
     else if (i == B_FREEZE) send(b, c, AGAR_ROLL_FREEZE, 0, 0, 0);
     else if (i == B_CLEAR) send(b, c, AGAR_ROLL_WIPE, 0, 0, 0);
     else if (i == B_UNDO) press(c, 112 + 9);
@@ -459,14 +461,14 @@ static void draw_piano(const agar_biblion *b, const agar_core *c, picture *p, co
 }
 
 static void draw_buttons(const agar_biblion *b, picture *p) {
-    static const char *const NAMES[BUTTONS] = {"1", "2", "3", "4", "5", "6", "7", "Velocity", "Freeze", "Clear", "Undo", "-", "+"};
-    static const int HUES[BUTTONS] = {9, 9, 9, 9, 9, 9, 9, 1, 13, 2, 10, 5, 5};
+    static const char *const NAMES[BUTTONS] = {"1", "2", "3", "4", "5", "6", "7", "Velocity", "Rec", "Freeze", "Clear", "Undo", "MPE", "-", "+"};
+    static const int HUES[BUTTONS] = {9, 9, 9, 9, 9, 9, 9, 1, 1, 13, 2, 10, 13, 5, 5};
     for (int i = 0; i < BUTTONS; i++) {
         double x, w;
         if (!button(b, i, &x, &w)) break;
         const agar_track *t = &b->song.p.t[i < AGAR_TRACKS ? i : 0];
         int hue = HUES[i], level = 3;
-        bool on = i == b->song.cur || (i == B_VELOCITY && b->loud);
+        bool on = i == b->song.cur || (i == B_VELOCITY && b->loud) || (i == B_RECORD && b->song.recording) || (i == B_MPE && track(b)->mpe);
         if (i < AGAR_TRACKS && on) hue = 2;
         if (i < AGAR_TRACKS && t->mute) hue = 0;
         if (on) level = t->mute && i < AGAR_TRACKS ? 5 : 7;
@@ -474,7 +476,7 @@ static void draw_buttons(const agar_biblion *b, picture *p) {
         agar_mark *s = box(p, x, 1, w, bar(b) - 10, grid_color(hue, level));
         s->round = 7;
         s->button = i < AGAR_TRACKS ? 0 : on ? 2 : 1;
-        words(s, NAMES[i], i >= B_SMALLER ? 22 : 15, on && (hue || t->mute) && i != B_VELOCITY ? 0x000000FF : 0xFFFFFFFF);
+        words(s, NAMES[i], i >= B_SMALLER ? 22 : 15, on && (hue || t->mute) && i != B_VELOCITY && i != B_RECORD ? 0x000000FF : 0xFFFFFFFF);
     }
 }
 

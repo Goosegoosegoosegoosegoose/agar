@@ -45,10 +45,47 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [self render:unit seconds:.05];
 }
 
+// An instrument that the host sends in: heard at once with Rec on, with MPE through the third output.
+- (void)testRecord {
+    AgarAudioUnit *unit = [self unit];
+    __block int plain = 0, shaped = 0, pressure = 0;
+    unit.MIDIOutputEventBlock = ^OSStatus(AUEventSampleTime t, uint8_t cable, NSInteger length, const uint8_t *b) {
+        if (cable == 0 && b[0] >> 4 == 9) plain++;
+        if (cable == 2 && b[0] >> 4 == 9) shaped++;
+        if (cable == 2 && b[0] >> 4 == 13) { pressure++; XCTAssertEqual(length, 2); }
+        return noErr;
+    };
+    NSError *error = nil;
+    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    AUScheduleMIDIEventBlock send = unit.scheduleMIDIEventBlock;
+    XCTAssertNotNil(send);
+    const uint8_t on[3] = {0x91, 60, 100}, off[3] = {0x81, 60, 0}, press[2] = {0xD1, 50};
+    send(AUEventSampleTimeImmediate, 0, 3, on);
+    [self render:unit seconds:.05];
+    XCTAssertEqual(plain, 0, @"Rec is off");
+    send(AUEventSampleTimeImmediate, 0, 3, off);
+    agar_do(&unit.state->core.from_screen, AGAR_DO_RECORD, 0);
+    [self render:unit seconds:.05];
+    send(AUEventSampleTimeImmediate, 0, 3, on);
+    [self render:unit seconds:.05];
+    XCTAssertEqual(plain, 1);
+    send(AUEventSampleTimeImmediate, 0, 3, off);
+    agar_do(&unit.state->core.from_screen, AGAR_DO_MPE, 0);
+    [self render:unit seconds:.05];
+    send(AUEventSampleTimeImmediate, 0, 3, on);
+    [self render:unit seconds:.05];
+    int before = pressure;
+    send(AUEventSampleTimeImmediate, 0, 2, press);
+    [self render:unit seconds:.05];
+    XCTAssertEqual(shaped, 1);
+    XCTAssertEqual(pressure, before + 1);
+    [unit deallocateRenderResources];
+}
+
 // The code itself: it plays when its Play key is pressed, follows the host, and the host can save and reopen its song.
 - (void)testRender {
     AgarAudioUnit *unit = [self unit];
-    XCTAssertEqual(unit.MIDIOutputNames.count, 2u);
+    XCTAssertEqual(unit.MIDIOutputNames.count, 3u);
     NSMutableArray<NSNumber *> *notes = [NSMutableArray array];
     __block int balance = 0;
     unit.MIDIOutputEventBlock = ^OSStatus(AUEventSampleTime t, uint8_t cable, NSInteger length, const uint8_t *b) {
@@ -327,7 +364,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     __block AUAudioUnit *plugin = nil;
     [AUAudioUnit instantiateWithComponentDescription:kAgar options:kAudioComponentInstantiation_LoadOutOfProcess completionHandler:^(AUAudioUnit *unit, NSError *error) {
         XCTAssertNotNil(unit, @"%@", error);
-        XCTAssertEqual(unit.MIDIOutputNames.count, 2u);
+        XCTAssertEqual(unit.MIDIOutputNames.count, 3u);
         plugin = unit;
         [opened fulfill];
         [unit requestViewControllerWithCompletionHandler:^(AUViewControllerBase *controller) {

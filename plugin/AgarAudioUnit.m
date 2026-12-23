@@ -8,12 +8,15 @@ typedef struct { AgarState *state; AUEventSampleTime now; } HostOut;
 
 static void EmitToHost(void *context, uint32_t frame, int cable, const uint8_t bytes[3]) {
     HostOut *out = context;
-    if (out->state->midiOut) out->state->midiOut(out->now + frame, (uint8_t)cable, 3, bytes);
+    int length = bytes[0] >> 4 == 0xD ? 2 : 3;  // channel pressure has two bytes
+    if (out->state->midiOut) out->state->midiOut(out->now + frame, (uint8_t)cable, length, bytes);
 }
 
-static void FromHost(AgarState *st, const uint8_t *b, int length) {
-    if (length < 3) return;
+// Two kinds of messages come in through the host: the grid's keys, if it is wired up there, and an instrument to record.
+static void FromHost(AgarState *st, uint32_t frame, const uint8_t *b, int length) {
+    if (length < 2) return;
     if (b[0] == AGAR_ST_CMD) {
+        if (length < 3) return;
         if (b[1] == AGAR_CMD_HELLO) atomic_store(&st->hostHello, b[2] | 0x100);
         if (b[1] == AGAR_CMD_PING) {
             atomic_store(&st->hostPongAt, mach_absolute_time());
@@ -21,9 +24,15 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
         }
         return;
     }
-    // Linked directly as well? Then this press has already arrived.
-    if (atomic_load(&st->route) == AgarRouteDirect) return;
-    agar_host_midi(&st->core, b, length);
+    int route = atomic_load(&st->route);
+    bool old = (b[0] == AGAR_ST_OLD_KEYON || b[0] == AGAR_ST_OLD_KEYOFF) && route != AgarRouteNone && atomic_load(&st->core.old_script);
+    if (b[0] >> 4 == 0xA || old) {
+        // Linked directly as well? Then this press has already arrived.
+        if (route != AgarRouteDirect) agar_host_midi(&st->core, b, length);
+        return;
+    }
+    const uint8_t message[3] = {b[0], b[1], length > 2 ? b[2] : 0};  // pressure has only two bytes
+    if (b[0] >= 0x80 && b[0] < 0xF0) agar_instrument(&st->core, frame, message);
 }
 
 @implementation AgarAudioUnit {
@@ -70,14 +79,14 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
 - (AgarLink *)link { return _link; }
 - (AUAudioUnitBusArray *)inputBusses { return _inputs; }
 - (AUAudioUnitBusArray *)outputBusses { return _outputs; }
-- (NSArray<NSString *> *)MIDIOutputNames { return @[ @"Agar notes", @"Agar grid lights" ]; }
+- (NSArray<NSString *> *)MIDIOutputNames { return @[ @"Agar notes", @"Agar grid lights", @"Agar MPE" ]; }
 - (NSInteger)virtualMIDICableCount { return 1; }
 - (MIDIProtocolID)AudioUnitMIDIProtocol { return kMIDIProtocol_1_0; }
 
 // The song is saved with the host's session, as plain text.
 - (NSDictionary<NSString *, id> *)fullState {
     NSMutableDictionary *state = [NSMutableDictionary dictionaryWithDictionary:[super fullState] ?: @{}];
-    NSMutableData *text = [NSMutableData dataWithLength:1 << 18];
+    NSMutableData *text = [NSMutableData dataWithLength:1 << 20];
     int length = agar_store(&_state->core, text.mutableBytes, (int)text.length);
     if (length > 0) state[@"agar"] = [text subdataWithRange:NSMakeRange(0, length)];
     return state;
@@ -86,7 +95,7 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
 - (void)setFullState:(NSDictionary<NSString *, id> *)state {
     [super setFullState:state];
     NSData *text = state[@"agar"];
-    if ([text isKindOfClass:NSData.class] && text.length < 1 << 20) agar_restore(&_state->core, text.bytes, (int)text.length);
+    if ([text isKindOfClass:NSData.class] && text.length < 1 << 21) agar_restore(&_state->core, text.bytes, (int)text.length);
 }
 
 - (BOOL)allocateRenderResourcesAndReturnError:(NSError **)outError {
@@ -140,8 +149,10 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
 
         HostOut out = {st, (AUEventSampleTime)timestamp->mSampleTime};
         for (const AURenderEvent *e = events; e; e = e->head.next) {
+            AUEventSampleTime ahead = e->head.eventSampleTime - out.now;  // "at once" is far in the past
+            uint32_t frame = ahead <= 0 ? 0 : ahead >= frames ? frames - 1 : (uint32_t)ahead;
             if (e->head.eventType == AURenderEventMIDI) {
-                FromHost(st, e->MIDI.data, e->MIDI.length);
+                FromHost(st, frame, e->MIDI.data, e->MIDI.length);
             } else if (e->head.eventType == AURenderEventMIDIEventList) {
                 const MIDIEventPacket *p = &e->MIDIEventsList.eventList.packet[0];
                 for (UInt32 i = 0; i < e->MIDIEventsList.eventList.numPackets; i++, p = MIDIEventPacketNext(p))
@@ -149,7 +160,7 @@ static void FromHost(AgarState *st, const uint8_t *b, int length) {
                         UInt32 word = p->words[w];
                         if (word >> 28 != 2) continue;  // MIDI 1.0 channel messages
                         const uint8_t b[3] = {(uint8_t)(word >> 16), (uint8_t)(word >> 8 & 0x7F), (uint8_t)(word & 0x7F)};
-                        FromHost(st, b, 3);
+                        FromHost(st, frame, b, 3);
                     }
             }
         }

@@ -575,11 +575,30 @@ static cell page_scale(ctx *x) {
     return dark();
 }
 
+static void say_mpe(agar_song *s, bool on) {
+    SAY(s, on ? "It plays through the output Agar MPE, a channel for every note" : "It plays its own channel again. The curves stay with the notes", "MPE %s", on ? "on" : "off");
+}
+
 static cell page_channel(ctx *x) {
     int main = x->t->v[AP_CHANNEL] - 1;
     if (x->r == 0) {
         if (x->tap) { set(x, AP_CHANNEL, x->x + 1); return dark(); }
         return num(x->x + 1, x->x == main ? 1 : .2, 0);
+    }
+    if (x->r == 2 || (x->r == 3 && (!x->x || x->x == 2))) {  // what it records from
+        bool mpe = x->r == 3 && x->x == 2;
+        int input = x->r == 2 ? x->x + 1 : 0;
+        if (!x->tap) return x->r == 2 ? num(input, x->t->input == input ? 1 : .2, 1) : lit(mpe ? "MPE" : "Any in", (mpe ? x->t->mpe : !x->t->input) ? 1 : .27, mpe ? 13 : 1);
+        x->did = true;
+        bool on = !x->t->mpe && !x->clear;
+        for (int i = 0; i < AGAR_TRACKS; i++) {
+            if (!chosen(x->s, i)) continue;
+            if (mpe) x->s->p.t[i].mpe = on; else x->s->p.t[i].input = (uint8_t)(x->clear ? 0 : input);
+        }
+        if (mpe) say_mpe(x->s, on);
+        else if (input && !x->clear) SAY(x->s, "Also while another track is shown", "Records from channel %d", input);
+        else SAY(x->s, "While this track is shown", "Records from any channel");
+        return dark();
     }
     if (x->r != 1 || x->x == main) return dark();
     bool on = x->t->more_channels >> x->x & 1;
@@ -909,7 +928,7 @@ static void reset_param(agar_song *s, int par) {
         }
         if (s->step >= 0) continue;
         if (par == P_PULSES) memset(t->hand, 0, sizeof t->hand);
-        if (par == P_CHANNEL) t->more_channels = 0;
+        if (par == P_CHANNEL) t->more_channels = t->input = t->mpe = 0;
     }
     SAY(s, "", "%s reset", PARS[par].label);
     say_whom(s, true);
@@ -960,7 +979,7 @@ static void copy_param(agar_track *to, const agar_track *from, int par) {
         }
     }
     if (par == P_PULSES) memcpy(to->hand, from->hand, sizeof to->hand);
-    if (par == P_CHANNEL) to->more_channels = from->more_channels;
+    if (par == P_CHANNEL) { to->more_channels = from->more_channels; to->input = from->input; to->mpe = from->mpe; }
     if (par == P_SCALE) to->user_scale = from->user_scale;
     if (par != P_PITCH) return;
     memcpy(to->notes, from->notes, sizeof to->notes);
@@ -1011,6 +1030,8 @@ static void copy_key(agar_song *s, int r, int x) {
             to->mute = was.mute;  // it stays on its own synth
             to->v[AP_CHANNEL] = was.v[AP_CHANNEL];
             to->more_channels = was.more_channels;
+            to->input = was.input;
+            to->mpe = was.mpe;
             if (track == s->cur) drop_steps(s);
             SAY(s, "", "Track %d now plays what track %d plays", track + 1, s->copy_track + 1);
             DETAIL(s, "Still on channel %d", to->v[AP_CHANNEL]);
@@ -1042,6 +1063,7 @@ static void undo(agar_core *c) {
     c->history_at = (c->history_at + AGAR_UNDO - 1) % AGAR_UNDO;
     memcpy(&s->p, &c->history[c->history_at], sizeof s->p);
     s->undos--;
+    c->changes++;
     for (int j = s->p.t[s->cur].v[AP_STEPS]; j < AGAR_STEPS; j++) drop_step(s, j);
     SAY(s, "", "Undone");
     DETAIL(s, "%d more to go", s->undos);
@@ -1052,6 +1074,7 @@ void agar_remember(agar_core *c) {  // after a change: keep how it was
     memcpy(&c->history[c->history_at], &c->before, sizeof c->before);
     c->history_at = (c->history_at + 1) % AGAR_UNDO;
     if (c->song.undos < AGAR_UNDO) c->song.undos++;
+    c->changes++;
 }
 
 // The keys that change what other keys do: Mute, Clear and Ctrl. Ctrl and Clear together copy.
@@ -1263,7 +1286,7 @@ static void open_page(agar_song *s, int par) {
         "Repeats, Ramp, Time with Choke and Tail, Pace", "Division on the left, Time on the right, Pace below", "Voicing on top, then Style as chords or single notes, up or down",
         "Range on top, then the shape and its length in bars", "A column per step, with Probability below", "A column per step, with the whole track below",
         "Accent on top, then the groove and its length in bars", "Timing, then Delay, then which steps move", "Notes on the left, circle of fifths on the right",
-        "Scale, then Root, then more scales, then your own", "Main channel, then extra channels", ""};
+        "Scale, then Root, then more scales, then your own", "Main channel, then extra channels. Below: the channel it records from, and MPE", ""};
     s->par = par;
     s->view = AV_PAGE;
     if (par == P_PITCH) find_notes(s);
@@ -1275,7 +1298,7 @@ static void open_page(agar_song *s, int par) {
 
 static bool holdable(const agar_song *s, int key) {
     int r = key / 16;
-    if (key == 112 + K_PETRI) return s->latch != LATCH_CLEAR && s->latch != LATCH_COPY;
+    if (key == 112 + K_PETRI || key == 112 + K_BIBLION) return s->latch != LATCH_CLEAR && s->latch != LATCH_COPY;
     if (r == 7 || s->view == AV_KEYS || s->view == AV_ROLL || s->latch == LATCH_CLEAR || s->latch == LATCH_COPY) return false;
     if (s->view == AV_TRACKS) return r < AGAR_TRACKS && s->latch != LATCH_MUTE;
     return (r < 4 && s->view == AV_STEPS && s->latch != LATCH_CTRL && key < s->p.t[s->cur].v[AP_STEPS]) || (r == 5 && PARS[key % 16].first >= 0);
@@ -1285,6 +1308,7 @@ static void hold(agar_core *c, int key) {
     agar_song *s = &c->song;
     if (!holdable(s, key)) return;  // something else happened since it was pressed
     if (key == 112 + K_PETRI) { if (s->learn.mode != LEARN_LIST) open_list(c); return; }
+    if (key == 112 + K_BIBLION) { agar_rec_switch(c); return; }
     if (s->view == AV_TRACKS) { choose_track(s, key / 16); s->view = AV_STEPS; return; }
     if (key / 16 == 5) { open_page(s, key % 16); return; }
     if (!step_held(c, key)) pick_step(s, key);
@@ -1344,6 +1368,14 @@ void agar_pages_do(agar_core *c, int command, int value) {  // buttons on the sc
     agar_track *t = &s->p.t[s->cur];
     c->dirty = true;
     if (agar_practice_do(c, command, value)) return;
+    if (command == AGAR_DO_RECORD) { agar_rec_switch(c); return; }
+    if (command == AGAR_DO_MPE) {
+        if (!c->knob_open) memcpy(&c->before, &s->p, sizeof s->p);
+        t->mpe = !t->mpe;
+        say_mpe(s, t->mpe);
+        if (!c->knob_open) agar_remember(c);
+        return;
+    }
     if (command == AGAR_DO_LIGHTS) s->lights = clamp(value, 0, LIGHTS_COUNT - 1);
     if (command == AGAR_DO_MOVE) s->place = (s->place + 1) % 1000;
     if (s->latch == LATCH_CTRL && s->view == AV_KEYS) s->latch = LATCH_NONE;
@@ -1466,7 +1498,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 case K_UNDO: rest = s->undos ? .6 : .13; break;
                 case K_EUCLID: on = s->view != AV_KEYS && s->view != AV_ROLL; rest = .42; break;
                 case K_PETRI: on = s->view == AV_KEYS; rest = .42; break;
-                case K_BIBLION: on = s->view == AV_ROLL; rest = .42; break;
+                case K_BIBLION: on = s->view == AV_ROLL; rest = .42; if (s->recording) { name = "Rec"; on = on_off; } break;
                 case K_OURS:
                     rest = s->view == AV_KEYS ? .42 : 0;
                     if (s->view == AV_KEYS) name = "Layout";
@@ -1482,7 +1514,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 }
                 default: rest = 0; break;
             }
-            k = lit(name, on ? 1 : rest, HUES[x.x]);
+            k = lit(name, on ? 1 : rest, x.x == K_BIBLION && s->recording ? 1 : HUES[x.x]);
         }
         int level = (int)lround(k.on * 7);
         out[key].color = k.on <= 0 ? 0 : AGAR_COLOR(k.hue, clamp(k.hue ? level : level < 1 ? 1 : level, 0, 7));
