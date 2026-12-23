@@ -11,7 +11,7 @@ Key 13 in the bottom row opens it, from every page. Euclid (key 11) goes back to
 | Rows 1-6 | A column per step, a row per note of the scale. **Tap** draws a note, takes one of yours away, or makes one from Pulses yours. You hear it while stopped |
 | Hold a note, tap in its row | The note ends there. Tap the same end again: one step less. A key to the left: it rings on over the end of the track. Hold several notes and all of them end there |
 | Keep holding (1/3 s) | One row turns into a red velocity bar. Tap it for the note's velocity |
-| Row 7, key 16 / row 8, key 14 | Up / Down by one row. Hold to go on. Orange: there are notes that way |
+| Row 7, key 16 / row 8, key 16, right below it | Up / Down by one row. Hold to go on. Orange: there are notes that way |
 | Row 7, key 8 | Freeze: what the track plays now becomes drawn notes |
 | Prev, Next | The 16 steps to show, as on the other pages. A held note can end on another page |
 | Clear and a column / Clear and Biblion | Resets that step / removes all drawn notes of the track. Hits from Pulses below them come back |
@@ -88,7 +88,7 @@ A long note that sounds follows its drawing: it stops when it is removed, shorte
 | `engine.c` `follow`, `new_pass` | Long notes keep to their drawing. The roll knows where Style is |
 | `engine.c` `take` | One line for bit 29 |
 | `pages.c` data access | `agar_slot(...)` in `unset`, `per_step`, `step_key`, `reset_step`, `reset_param`, `copy_step`, `copy_param`. `hand_index` is gone |
-| `pages.c` one to three lines each | `top` (`view_roll`), `agar_view_rows`, `copy_key`, `control` (keys 13, 14, Clear, Prev/Next), `track_row` (keys 8, 16), `choose_track`, `holdable`, `harmony`, `octave`, `tap` (hint on the Pitch page), `agar_pages_key` (press, release), `agar_pages_tick`, `agar_pages_loaded`, end of `agar_view` |
+| `pages.c` one to three lines each | `top` (`view_roll`), `agar_view_rows`, `copy_key`, `control` (keys 13, 16, Clear, Prev/Next), `track_row` (keys 8, 16), `choose_track`, `holdable`, `harmony`, `octave`, `tap` (hint on the Pitch page), `agar_pages_key` (press, release), `agar_pages_tick`, `agar_pages_loaded`, end of `agar_view` |
 | `pages.c` `remember` | Now `agar_remember`, not static |
 | `AgarViewController.m` | An import and the entry in `Panes()` |
 | `project.yml`, `build.yml` | `tests/RollTests.m`, one line for `test_roll.c` |

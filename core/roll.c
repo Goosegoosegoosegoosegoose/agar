@@ -7,7 +7,7 @@
 //             from Pulses yours. Hold a note and tap in its row:
 //             it ends there. Keep holding: a row shows its velocity, tap it to change that
 //   row 7     key 8 freezes, key 16 goes up    (free on the other pages)
-//   row 8     key 13 opens and closes, key 14 goes down
+//   row 8     key 13 opens and closes, key 16 goes down, right under Up
 //
 // The screen's big roll (biblion.c) changes the same notes with messages of its own, see agar_roll_do.
 #include "agar.h"
@@ -19,7 +19,7 @@
 #define HOLD .34    // seconds, as on the other pages
 #define REPEAT .11  // a held Up or Down key goes on this fast
 #define ROWS 6
-enum { KEY_FREEZE = 96 + 7, KEY_UP = 96 + 15, KEY_DOWN = 112 + 13, KEY_PREV = 112 + 14, KEY_NEXT = 112 + 15 };
+enum { KEY_FREEZE = 96 + 7, KEY_UP = 96 + 15, KEY_DOWN = 112 + 15, KEY_PREV = 112 + 13, KEY_NEXT = 112 + 14 };
 enum { FREE, DRAWN_NOW, WAS_THERE, TURNED };  // what a key holds. TURNED: it did more than a tap
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }

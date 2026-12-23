@@ -78,7 +78,7 @@ static void euclid(void) {
     ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(agar_own(&T(0), 3) && agar_hit(&T(0), 3) && roll.pick == 3); ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(!agar_hit(&T(0), 3)); ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(agar_own(&T(0), 3) && roll.pick == 3);
     roll.pick = -1; ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(agar_own(&T(0), 3) && roll.pick == 3);  // yours: the first tap only picks it
     // it shows what the grid shows: Up, Down and Next move it
-    key(111); CHECK(agar_biblion_place(&roll, 0, 62, &nx, &ny) && ny > 0); double before = ny; key(125); agar_biblion_place(&roll, 0, 62, &nx, &ny); CHECK(fabs(ny - before + room[3] / 6) < 1 || fabs(before - ny - room[3] / 6) < 1); T(0).v[AP_STEPS] = 32; c->dirty = true; frame(); key(127); CHECK(c->song.window == 1 && agar_biblion_place(&roll, 16, 60, &nx, &ny) && fabs(nx - .5 * room[2] / 16) < .5);
+    key(111); CHECK(agar_biblion_place(&roll, 0, 62, &nx, &ny) && ny > 0); double before = ny; key(127); agar_biblion_place(&roll, 0, 62, &nx, &ny); CHECK(fabs(ny - before + room[3] / 6) < 1 || fabs(before - ny - room[3] / 6) < 1); T(0).v[AP_STEPS] = 32; c->dirty = true; frame(); key(126); CHECK(c->song.window == 1 && agar_biblion_place(&roll, 16, 60, &nx, &ny) && fabs(nx - .5 * room[2] / 16) < .5);
     // the buttons
     const char *names[4]; unsigned lit; CHECK(agar_window_tabs(&w, names, &lit) == 4 && lit == 1); tab(1); agar_window_tabs(&w, names, &lit); CHECK(lit == 2 && roll.loud); tab(0); tab(2); agar_window_tabs(&w, names, &lit); CHECK(lit == 5 && c->song.recording); tab(2); tab(3); agar_window_tabs(&w, names, &lit); CHECK(lit == 9 && T(0).mpe); tab(3); CHECK(!T(0).mpe);
     key(122); CHECK(agar_window_tabs(&w, names, &lit) == 3 && lit == 1); tab(2); CHECK(w.page == PAGE_GRID && c->song.view == AV_PATTERNS); tab(1); CHECK(w.page == PAGE_TRACKS); tab(0); CHECK(w.page == PAGE_COLUMNS);
@@ -114,7 +114,7 @@ static void mashing(void) {
 static void more(void) {
     // Scale and Root without leaving the keys
     fresh(872, 519); key(123); CHECK(w.page == PAGE_KEYS); const agar_zone *z = find(Z_KNOB, AP_ROOT); CHECK(z && find(Z_KNOB, AP_SCALE)); int was = T(0).v[AP_ROOT]; double x = z->x + 30, y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 40); frame(); finger(AGAR_FINGER_UP, 0, x, y - 40); frame(); CHECK(T(0).v[AP_ROOT] != was && w.page == PAGE_KEYS && c->song.undos == 1);
-    touch(Z_KEY, 125, 14); CHECK(c->song.view == AV_PAGE && c->song.par == 13 && c->song.lights == 0); key(123); CHECK(w.page == PAGE_KEYS); key(125); CHECK(c->song.lights == 1);
+    touch(Z_KEY, 127, 14); CHECK(c->song.view == AV_PAGE && c->song.par == 13 && c->song.lights == 0); key(123); CHECK(w.page == PAGE_KEYS); key(127); CHECK(c->song.lights == 1);
     // a round, on its picture
     fresh(872, 519); key(83); T(0).v[AP_CYCLES] = 4; c->dirty = true; frame(); touch(Z_ROUND, 2, 1); CHECK(c->song.cycle == 2); z = find(Z_KNOB, AP_REPEATS); CHECK(!z); key(80); z = find(Z_KNOB, AP_PULSES); x = z->x + 30; y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 60); frame(); finger(AGAR_FINGER_UP, 0, x, y - 60); frame(); CHECK(T(0).v[AP_PULSES] == 7 && T(0).cycle[2][AP_PULSES] > 7 && s.p.t[0].v[AP_PULSES] == T(0).cycle[2][AP_PULSES]);
     // a curve drawn with a finger, in every size of the window

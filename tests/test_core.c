@@ -300,7 +300,7 @@ static void all_tracks(void) {
     // two held at once: the first one wins, the second doesn't act on the page that opens
     key(5, 1); key(72, 1); seconds(.5); key(72, 0); key(5, 0); CHECK(c->song.view == AV_STEPS && c->song.cur == 0 && c->song.step == -1); tap(CTL + 10);
     // longer tracks: Next shows the following 16
-    T(2).v[AP_STEPS] = 40; tap(CTL + 15); tap(32 + 3); CHECK(agar_hit(&T(2), 19)); tap(16 + 3); CHECK(c->song.cur == 1 && !agar_hit(&T(1), 3)); tap(CTL + 14);
+    T(2).v[AP_STEPS] = 40; tap(CTL + 14); tap(32 + 3); CHECK(agar_hit(&T(2), 19)); tap(16 + 3); CHECK(c->song.cur == 1 && !agar_hit(&T(1), 3)); tap(CTL + 13);
     // Clear, mutes and Temp work here too
     tap(CTL + 5); tap(16 + 1); CHECK(!agar_hit(&T(1), 1)); key(CTL + 4, 1); tap(4 * 16 + 7); tap(5 * 16); CHECK(c->song.staged == 48 && !agar_hit(&T(4), 7)); key(CTL + 4, 0); CHECK(T(4).mute && T(5).mute);
     agar_pattern *was = malloc(sizeof *was); memcpy(was, &c->song.p, sizeof *was); key(CTL + 3, 1); tap(7); tap(24); key(CTL + 3, 0); CHECK(!memcmp(was, &c->song.p, sizeof *was)); free(was);
@@ -361,11 +361,11 @@ static void fingers(void) {
     press(80 + 5); CHECK(!strcmp(c->song.title, "A2 is the root")); press(80 + 8); CHECK(!strcmp(c->song.title, "A2 C3: minor 3rd") && !strcmp(c->song.detail, "3 half steps. It makes a scale or chord minor")); press(80 + 12); CHECK(!strcmp(c->song.title, "A minor: A2 C3 E3")); let(80 + 5); let(80 + 8); let(80 + 12);
     press(80 + 12); press(64 + 10); press(64 + 15); CHECK(!strcmp(c->song.title, "C major: E3 G3 C4") && !strcmp(c->song.detail, "With E in the bass")); let(80 + 12); let(64 + 10); let(64 + 15); press(80 + 2); CHECK(!strcmp(c->song.title, "F#2 is not in A minor")); let(80 + 2);
     // octaves, also while a key is down; the pitch of a held note never changes
-    n_got = 0; press(80); tap(CTL + 15); CHECK(c->song.keys_octave == 1 && c->song.window == 0 && !strcmp(c->song.title, "Keys from E3 to Ab6")); let(80); CHECK(!unbalanced()); press(80); CHECK(got[n_got - 1].b[1] == 52); let(80); for (int i = 0; i < 9; i++) tap(CTL + 15); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 14); press(80); CHECK(got[n_got - 1].b[1] == 16); let(80); tap(CTL + 15); tap(CTL + 15); CHECK(c->song.keys_octave == 0 && !unbalanced());
+    n_got = 0; press(80); tap(CTL + 14); CHECK(c->song.keys_octave == 1 && c->song.window == 0 && !strcmp(c->song.title, "Keys from E3 to Ab6")); let(80); CHECK(!unbalanced()); press(80); CHECK(got[n_got - 1].b[1] == 52); let(80); for (int i = 0; i < 9; i++) tap(CTL + 14); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 13); press(80); CHECK(got[n_got - 1].b[1] == 16); let(80); tap(CTL + 14); tap(CTL + 14); CHECK(c->song.keys_octave == 0 && !unbalanced());
     // what one key says, in a key with sharps
     T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !c->song.detail[0]); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
     // the four layouts, for every scale and root: one key steps through them, and every light means what it says
-    CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_CHORD); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_SCALE); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
+    CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_CHORD); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_SCALE); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
     for (int li = 0; li < LIGHTS_COUNT; li++) for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) {
         agar_do(&c->from_screen, AGAR_DO_LIGHTS, li); agar_do(&c->from_screen, AGAR_DO_SCALE, sc); agar_do(&c->from_screen, AGAR_DO_ROOT, root); if (root % 5 == 4) agar_do(&c->from_screen, AGAR_DO_MOVE, 0); block(64); look(); agar_lesson l; agar_teach(&c->song, &l); uint16_t in = agar_scale(&T(0)); int shown = 0;
         CHECK(c->song.lights == li && T(0).v[AP_SCALE] == sc && T(0).v[AP_ROOT] == root);
@@ -450,8 +450,8 @@ static void together(void) {
     reset(); tap(CTL + 3); tap(PAR + 8); tap(VAL + 15); agar_pattern *temp = malloc(sizeof *temp); memcpy(temp, &c->song.p, sizeof *temp); tap(CTL + 3); CHECK(T(0).v[AP_VELOCITY] == 95); tap(CTL + 9); CHECK(!c->song.temp && !memcmp(temp, &c->song.p, sizeof *temp)); free(temp);
 
     // Prev and Next: only as far as there are steps, and they turn Rotate and Pulses over too
-    reset(); solo(64, 0); hold(PAR + 1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[32].label, "0") && !strcmp(seen[48].label, "1")); tap(CTL + 14); CHECK(c->song.window == 0); for (int i = 0; i < 5; i++) tap(CTL + 15); CHECK(c->song.window == 3); look(); CHECK(!strcmp(seen[0].label, "33") && !strcmp(seen[32].label, "48") && !strcmp(seen[48].label, "49")); tap(31); CHECK(T(0).v[AP_PULSES] == 64); tap(32 + 15); CHECK(T(0).v[AP_ROTATE] == 63); tap(48); CHECK(!agar_hit(&T(0), 48) && T(0).v[AP_PULSES] == 63);
-    tap(TRK + 1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[48].label, "1")); tap(CTL + 15); CHECK(c->song.window == 0);
+    reset(); solo(64, 0); hold(PAR + 1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[32].label, "0") && !strcmp(seen[48].label, "1")); tap(CTL + 13); CHECK(c->song.window == 0); for (int i = 0; i < 5; i++) tap(CTL + 14); CHECK(c->song.window == 3); look(); CHECK(!strcmp(seen[0].label, "33") && !strcmp(seen[32].label, "48") && !strcmp(seen[48].label, "49")); tap(31); CHECK(T(0).v[AP_PULSES] == 64); tap(32 + 15); CHECK(T(0).v[AP_ROTATE] == 63); tap(48); CHECK(!agar_hit(&T(0), 48) && T(0).v[AP_PULSES] == 63);
+    tap(TRK + 1); look(); CHECK(!strcmp(seen[0].label, "1") && !strcmp(seen[48].label, "1")); tap(CTL + 14); CHECK(c->song.window == 0);
     // steps that Length cuts off are dim, and really silent
     reset(); solo(32, 32); T(0).v[AP_LENGTH] = 0; block(64); c->dirty = true; block(64); look(); for (int i = 0; i < 32; i++) CHECK((seen[i].color % 8 > 3) == (i < 16));
     // the Pulses page is a step sequencer too
@@ -487,7 +487,7 @@ static void from_the_window(void) {
     // an interval on the keys: exactly two keys, the right distance apart, named, heard, and gone with the next key
     for (int root = 0; root < 12; root++) for (int f = 0; f < AGAR_INTERVALS; f++) {
         reset(); T(0).v[AP_ROOT] = (int16_t)root; T(0).v[AP_SCALE] = 1; n_got = 0; DO(AGAR_DO_POINT, f); look(); int lit = 0, low = -1, high = -1; for (int k = 0; k < 96; k++) if (seen[k].color) { lit++; int n = 30 + 5 * (7 - k / 16) + k % 16; if (low < 0 || n < low) low = n; if (n > high) high = n; }
-        CHECK(lit == (f ? 2 : 1) && high - low == AGAR_FACTS[f].up && low % 12 == root && n_got == (f ? 2 : 1)); tap(CTL + 13); look(); lit = 0; for (int k = 0; k < 96; k++) lit += seen[k].color > 0; CHECK(lit > 2);
+        CHECK(lit == (f ? 2 : 1) && high - low == AGAR_FACTS[f].up && low % 12 == root && n_got == (f ? 2 : 1)); tap(CTL + 15); look(); lit = 0; for (int k = 0; k < 96; k++) lit += seen[k].color > 0; CHECK(lit > 2);
         char name[8], want[8]; agar_lesson l; agar_teach(&c->song, &l); agar_spell_fact(&l, f, name); const agar_degree *d = agar_find_degree(&l, (root + AGAR_FACTS[f].up) % 12); snprintf(want, 8, "%s", d ? d->name : name); if (d && !strcmp(d->shortname, AGAR_FACTS[f].shortname)) CHECK(!strcmp(name, want));
     }
 }

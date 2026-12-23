@@ -10,7 +10,7 @@ app = {
     "versions": [{
         "version": version, "buildVersion": build,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "localizedDescription": "New: 16 banks of 16 patterns that change on the bar. Cycles: rounds of a track with settings of their own. Random, a count before recording, and MPE curves you can draw with a finger. Scale and Root are on the Petri page. Accent is gone. Close AUM completely after updating.",
+        "localizedDescription": "Down is right under Up now. For that, Prev and Next moved one key to the left in every mode, and Layout is under Move. New in 0.1.36: patterns and banks, Cycles, Random, a count before recording, and MPE curves you can draw. Close AUM completely after updating.",
         "downloadURL": f"{files}/download/v{version}/Agar.ipa",
         "size": os.path.getsize(f"{out}/Agar.ipa"), "minOSVersion": "15.0"}],
     "appPermissions": {"entitlements": [], "privacy": {}},

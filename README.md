@@ -62,7 +62,7 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
-| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Petri, Biblion, a free key, Prev, Next |
+| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Petri, Biblion, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, free in Euclid |
 
 Keys 11, 12 and 13 of the bottom row are the three modes. They are there on every page, and the lit one is where you are.
 

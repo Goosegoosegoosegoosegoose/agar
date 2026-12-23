@@ -22,7 +22,7 @@ static void run(double sixteenths) { for (uint64_t end = now_ + (uint64_t)(sixte
 #define T(i) (c->song.p.t[i])
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_roll line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
 
-enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, UNDO = CTL + 9, CLEAR = CTL + 5, CTRL = CTL + 6, BIB = CTL + 12, DOWN = CTL + 13, PREV = CTL + 14, NEXT = CTL + 15, FREEZE = TRK + 7, UP = TRK + 15 };
+enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, UNDO = CTL + 9, CLEAR = CTL + 5, CTRL = CTL + 6, BIB = CTL + 12, DOWN = CTL + 15, PREV = CTL + 13, NEXT = CTL + 14, FREEZE = TRK + 7, UP = TRK + 15 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); block(480); key(k, 0); }
 static void hold(int k) { key(k, 1); for (int i = 0; i < 90; i++) block(256); }  // stays down

@@ -45,6 +45,7 @@ Judge a new feature by whether it serves this idea.
 - **One round's values are put into the tracks while a key or knob works,** and taken out again (`agar_cycle_in`, `agar_cycle_out`), so the pages don't have to know about rounds. Whoever copies or replaces a whole track calls `agar_cycle_out` first. The engine plays `in_round(c, track, round)`, never the track itself.
 - **Random is worked out, not stored:** from the track's seed, the step and the round. So it sounds the same from wherever the song starts, and the roll can show it.
 - **The count-in plays on the track's own synth,** because the plugin has no sound. With AUM stopped it starts the song a few bars before its beginning, where nothing plays.
+- **Prev and Next are keys 14 and 15 of row 8 in every mode, and key 16 belongs to the mode.** So Down lies right under Up, and Layout under Move.
 - A step's own settings turn with the hits when Rotate moves them.
 - **Names:** what people see says Petri. What identifies the plugin stays Agar: bundle ids, component `aumi agar Scnc`, the word `agar` in saved songs, this repository's address, the release's file names, `agar.lua`. Changing those breaks updates and saved sessions.
 

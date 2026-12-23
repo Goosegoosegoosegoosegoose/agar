@@ -29,8 +29,8 @@ static const par_info PARS[16] = {
     {"Velocity", AP_VELOCITY, AP_PROBABILITY, -1, 1}, {"Sustain", AP_SUSTAIN, -1, -1, 6}, {"Random", AP_RANDOM, AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, 14}, {"Timing", AP_TIMING, AP_DELAY, AP_TIMING_SPREAD, 5},
     {"Pitch", AP_PITCH, -1, -1, 10}, {"Scale", AP_SCALE, AP_ROOT, -1, 11}, {"Channel", AP_CHANNEL, -1, -1, 0}, {"", -1, -1, -1, 0}};
 
-enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_EUCLID, K_PETRI, K_BIBLION, K_OURS, K_PREV, K_NEXT };
-static const char *const CONTROLS[16] = {"Play", "Bank", "Pattern", "Temp", "Mute", "Clear", "Ctrl", "Length", "Tempo", "Undo", "Euclid", "Petri", "Biblion", "", "Prev", "Next"};
+enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_EUCLID, K_PETRI, K_BIBLION, K_PREV, K_NEXT, K_OURS };
+static const char *const CONTROLS[16] = {"Play", "Bank", "Pattern", "Temp", "Mute", "Clear", "Ctrl", "Length", "Tempo", "Undo", "Euclid", "Petri", "Biblion", "Prev", "Next", ""};
 
 // ---------------------------------------------------------------- small tools
 
@@ -1752,7 +1752,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
             }
             if (s->view == AV_KEYS && x.x == 15) k = lit("Move", s->lights > LIGHTS_POSITION ? .13 : .42, 13);
         } else {
-            static const int HUES[16] = {6, 15, 3, 14, 1, 2, 4, 3, 7, 10, 8, 11, 13, 13, 5, 5};
+            static const int HUES[16] = {6, 15, 3, 14, 1, 2, 4, 3, 7, 10, 8, 11, 13, 5, 5, 13};
             const char *name = CONTROLS[x.x];
             bool on = false;
             double rest = .27;

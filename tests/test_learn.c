@@ -307,7 +307,7 @@ static void memory(void) {
 
 static void mashing(void) {
     srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 7);
-    static const int OURS[] = {LEARN, NEXT, SHOW, TRK + 15, CTL + 13, CTL + 14, CTL + 15};
+    static const int OURS[] = {LEARN, NEXT, SHOW, TRK + 15, CTL + 15, CTL + 13, CTL + 14};
     for (int round = 0; round < 24; round++) {  // rows 1-6 and our own keys: the tracks stay as they are
         reset(); T(1).v[AP_PULSES] = 5; T(0).more_channels = 2; tap(KEYS); start(1 + rand() % 6, rand() % 50); int down[128] = {0}; agar_pattern *was = malloc(sizeof *was); *was = S->p; host = round % 2;
         for (int i = 0; i < 6000; i++) {

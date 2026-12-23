@@ -186,7 +186,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     XCTAssertEqualObjects(AgarHand(20).familyName, @"Patrick Hand");
     AgarBoard *board = [controller valueForKey:@"board"];
     // Euclid, a parameter's page, all tracks, Petri with a chord, the full scale in D major, an interval, every interval, every degree
-    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 11, 112 + 13, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS};
+    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 11, 112 + 15, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS};
     for (int i = 0; i < 8; i++) {
         agar_ring *screen = &unit.state->core.from_screen;
         if (KEYS[i]) [self tap:KEYS[i] on:unit for:i == 1 ? .5 : .05];
