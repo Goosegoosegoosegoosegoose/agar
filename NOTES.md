@@ -11,8 +11,8 @@ Three modes look at the same song:
 | Mode | Key in row 8 | What it is for |
 | --- | --- | --- |
 | Euclid | 11 | Makes patterns: hits spread evenly over the steps, shaped by 15 parameters |
-| Petri | 12 | Playing and learning: scales, intervals, theory, four games |
-| Biblion | 13 | The piano roll: the same notes, one by one |
+| Biblion | 12 | The piano roll: the same notes, one by one |
+| Petri | 13 | Playing and learning: scales, intervals, theory, four games |
 
 Judge a new feature by whether it serves this idea.
 
@@ -30,6 +30,10 @@ Judge a new feature by whether it serves this idea.
 - **A plugin inside AUM,** not a web page or a separate app. The grid script decides nothing: it sends keys and shows colors.
 - **7 tracks,** so all of them fit on the grid with the control row still there.
 - **The three modes never move,** and the lit one is where you are. Every page is at most 2 presses from every other one; `tools/navigation.c` measures it.
+- **Biblion lies next to Euclid,** because those two are changed most often. Petri is the third.
+- **Help is a key on every page** (row 8, key 2, bright yellow) and the ? in the window. While it is open, keys are explained and do nothing. The texts are in `core/help.c`; `tests/test_help.c` fails if a lit key on any page has none.
+- **The Values row is dark on a parameter's own page,** because row 1 has the same values there. Velocity, Sustain and Pitch keep it.
+- **A scale or root moves only the notes that don't fit it.** Petri says which ones moved, and plays the notes while the music is stopped. Before, most keys of the Scale page seemed to do nothing.
 - **The window follows the grid:** the same rows, the same 16 columns, the same order, and the grid's own color for each key.
 - **Holding a note means one thing,** the note menu, in Euclid and Biblion, on the grid and in the window (`core/note.c`). It had four meanings before. A change is worked out from how the track was, so it can spread and be pulled back. For the whole track it goes into the track's own value, so hits that come later have it too. Pitch uses the step's Transpose as long as that reaches, so the step goes on following the track's notes.
 - **Four colors for the parameters,** by what they are about (`HUE_*` in `core/agar.h`): rhythm teal, notes violet, feel orange, output gray. Before, each of the 16 had its own, so color named a key and grouped nothing. The second function on a page gets one neighboring color.
@@ -60,7 +64,7 @@ Judge a new feature by whether it serves this idea.
 ## The look
 
 - `core/window.c` decides what the window shows and what a finger does, in plain C: a list of boxes, lines, arcs and words. `plugin/AgarBoard.m` only draws that list. `core/biblion.c` does the same for the roll, which lies on top of it. The theory pages and games are `plugin/AgarLearnView`.
-- **Look at a page without an iPad:** `python3 tools/window.py out.png k124` draws the window after key 124 was pressed. `tools/window.c` lists what else it can do.
+- **Look at a page without an iPad:** `python3 tools/window.py out.png k124` draws the window after key 124 (Petri) was pressed. `tools/window.c` lists what else it can do.
 - `plugin/AgarTheme` has the colors, letters and ornaments as plain functions, `plugin/AgarControls` the buttons and words. All of it follows Papyrus and Night by itself.
 - The keys are not themed: they have the grid's colors. `tests/test_window.c` checks that their columns are the grid's, in seven window sizes.
 - **Cinzel has no small letters.** Never use it for notes, intervals or chords: Bb, m3 and ii would read BB, M3 and II.

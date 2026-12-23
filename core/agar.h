@@ -158,6 +158,8 @@ typedef struct agar_song {
     int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
     int roll_low;                                            // the roll's lowest row, as a pitch
     agar_note_menu note;
+    bool help;                                               // Help is open: keys are explained, not played
+    int help_key, help_asked;                                // the last one, -1 for none. Counts them
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp, recording;
     int undos;
@@ -362,6 +364,7 @@ typedef struct agar_core {
     bool panic;                              // end every note there is
     uint32_t rng;
     double down_at[AGAR_KEYS];
+    bool help_was;                           // Help was open before its key went down
     int back;                                // the view before the patterns were opened
     uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];
     agar_roll_state roll;
@@ -471,6 +474,7 @@ bool agar_restore(agar_core *c, const char *text, int length);
 typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
 void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 int agar_view_rows(const agar_song *s);              // how many rows the open view takes, from the top
+bool agar_values_above(const agar_song *s);           // the Values row is dark: the open page has them on row 1
 int agar_knob_param(const agar_song *s, int which);  // -1 if this parameter has no second function
 void agar_knob_range(const agar_song *s, int which, int *lo, int *hi, int *value);
 
@@ -480,6 +484,15 @@ void agar_lights_forget(agar_core *c);
 
 void agar_color_rgb(uint8_t color, uint8_t rgb[3]);
 #define AGAR_COLOR(hue, level) ((uint8_t)((hue) * 8 + (level)))  // hue 0 = white, 1-15 round the wheel; level 0-7
+
+// What the keys of a page do, for the window's Help. row and from count from 1.
+typedef struct { uint8_t row, rows, from, to; char name[64], text[260]; bool common; } agar_help_item;  // common: the same on most pages
+#define AGAR_HELP 16
+#define AGAR_HELP_KEY 113  // the Help key, on every page
+void agar_help_where(const agar_help_item *q, char out[32]);  // "Row 3, keys 1 to 3"
+int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40]);  // the blocks of keys on rows 1-7. Returns how many
+const char *agar_help_control(const char *label, int view);
+void agar_help_key(const agar_song *s, const agar_cell cells[AGAR_KEYS], int key, agar_help_item *out);
 
 // ---------------------------------------------------------------- between the files
 

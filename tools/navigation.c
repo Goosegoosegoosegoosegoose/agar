@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 400; i++) for (int j = 0; j < 400; j++) way[i][j] = i == j ? 0 : 99;
     for (int at = 0; at < count; at++) for (int k = 0; k < 128; k++) for (int hold = 0; hold < 2; hold++) {
         if (k >= 112 && k < 119) { if (k != 113 && k != 114) continue; }  // Play, Temp, Mute, Clear, Ctrl
-        if (k == 121) continue;                                          // Undo
+        if (k == 121 || k == AGAR_HELP_KEY) continue;                                          // Undo
         memcpy(c, kept[at], sizeof *c);
         press(k, hold);
         if (c->song.latch || c->song.step >= 0) continue;

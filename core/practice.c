@@ -16,8 +16,8 @@
 #define FLASH_MS 330            // how long a note of an example shows white
 #define PAUSE 1.1               // seconds between an answer and the next question
 #define WHITE 7
-#define HUE_KEYS 9              // Learn, Next and Show me
-enum { K_LEARN = 1, K_NEXT = 2, K_SHOW = 8 };  // in the bottom row
+#define HUE_KEYS 9              // Next and Show me
+enum { K_NEXT = 2, K_SHOW = 8 };  // in the bottom row
 enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN };
 
 _Static_assert(AGAR_SCALES <= MEM_SCALES - 2, "the last two are for five notes");
@@ -904,8 +904,7 @@ bool agar_practice_key(agar_core *c, int key, int note) {
 
 bool agar_practice_control(agar_core *c, int x) {
     int mode = open_now(c)->mode;
-    if (x == K_LEARN) open_item(c, mode == LEARN_LIST ? LEARN_OFF : LEARN_LIST, 0);
-    else if (x == K_NEXT && mode) go_on(c);
+    if (x == K_NEXT && mode) go_on(c);
     else if (x == K_SHOW && mode > LEARN_LIST) show_me(c);
     else return false;
     return true;
@@ -1101,7 +1100,7 @@ void agar_practice_words(const agar_song *s, agar_words *w) {
     char title[48], text[400], page[48];
     memset(w, 0, sizeof *w);
     switch (l->mode) {
-        case LEARN_LIST: ASK("Learn"); TELL("Tap a game below or a page above. Next goes on where you were. Learn closes"); break;
+        case LEARN_LIST: ASK("Learn"); TELL("Tap a game below or a page above. Next goes on where you were. Petri closes"); break;
         case LEARN_PAGE:
             agar_page_words(s, l->item, -1, page, text);
             agar_page_words(s, l->item, l->example, title, text);
@@ -1280,7 +1279,6 @@ void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
     const agar_learn *l = &s->learn;
     uint32_t now = atomic_load(&c->now_ms);
     bool down[128] = {false};
-    put_cell(&out[112 + K_LEARN], AGAR_COLOR(HUE_KEYS, l->mode ? 7 : 3), "Learn", "");
     if (!l->mode) return;
     put_cell(&out[112 + K_NEXT], AGAR_COLOR(HUE_KEYS, 4), "Next", "");
     if (l->mode > LEARN_LIST) put_cell(&out[112 + K_SHOW], AGAR_COLOR(HUE_KEYS, l->turn == TURN_LISTEN || (l->mode == LEARN_PAGE && l->now >= 0) ? 7 : 4), "Show me", "");

@@ -112,6 +112,7 @@ void agar_track_reset(agar_track *t, int index) {
 
 void agar_song_reset(agar_song *s) {
     memset(s, 0, sizeof *s);
+    s->help_key = -1;
     for (int i = 0; i < AGAR_TRACKS; i++) agar_track_reset(&s->p.t[i], i);
     // Something to hear at once: a small arpeggio in A minor on track 1.
     agar_track *t = &s->p.t[0];

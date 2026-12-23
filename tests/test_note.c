@@ -15,7 +15,7 @@ static void block(uint32_t n) { agar_render(c, n, 48000, 120, beat, host, emit, 
 #define M (c->song.note)
 #define T (c->song.p.t[c->song.cur])
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_note line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
-enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH_, TEMPO, UNDO, EUCLID, PETRI, BIB, PREV, NEXT, FILL };
+enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH_, TEMPO, UNDO, EUCLID, BIB, PETRI, PREV, NEXT, FILL };
 enum { NOTE = TRK, BEAT, BAR, NEXTBAR, THREE, EVERY, TRACK, SAME, VEL = PAR + 8, SUS = PAR + 9, TIMING = PAR + 11, PIT = PAR + 12, VOICE = PAR + 6 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); key(k, 0); }
@@ -124,7 +124,7 @@ static void doors(void) {
     reset(16, 4); int u = S->undos; hold(6); CHECK(agar_hit(&T, 6) && M.step == 6 && S->undos == u + 1); tap(EUCLID); agar_set(&T, AP_TIE, 7, 1); hold(7); CHECK(M.step == 6 && !agar_hit(&T, 7)); tap(12); CHECK(M.step == 12); tap(13); CHECK(M.step == 12 && !strcmp(S->title, "No note on step 14"));
     // the colors: held white, reached pink, others blue
     look(); CHECK(hue(12) == 0 && lev(12) == 7 && hue(8) == 9 && lev(8) == 3 && lev(9) == 1 && !seen[16].color); tap(BAR); look(); CHECK(hue(12) == 0 && hue(8) == 14 && lev(9) == 1 && hue(BAR) == 14 && lev(BAR) == 7);
-    for (int k = CTL; k < 128; k++) CHECK(!!seen[k].color == !(k == BANK || k == PATTERN || k == MUTE || k == LENGTH_ || k == TEMPO || k == PREV || k == NEXT)); CHECK(lev(EUCLID) == 7 && lev(BIB) == 3); tap(TEMPO); tap(BANK); CHECK(S->view == AV_NOTE);
+    for (int k = CTL; k < 128; k++) CHECK(!!seen[k].color == !(k == PATTERN || k == MUTE || k == LENGTH_ || k == TEMPO || k == PREV || k == NEXT)); CHECK(lev(EUCLID) == 7 && lev(BIB) == 3); tap(TEMPO); tap(PATTERN); CHECK(S->view == AV_NOTE);
     // the mutes stay, and are an Undo of their own
     tap(TRK + 8); CHECK(T.mute && S->view == AV_NOTE); tap(VEL); tap(VAL + 9); CHECK(T.mute && vel(8) == 111); u = S->undos; tap(TRK + 8); tap(VAL + 10); CHECK(!T.mute && vel(8) == 119 && S->undos == u + 2);
     // Biblion from here shows the same step, Petri its keys
@@ -148,11 +148,11 @@ static void anything(void) {
         reset(1 + rand() % 64, rand() % 20); T.v[AP_DIVISION] = (int16_t)(rand() % 12); T.v[AP_SCALE] = (int16_t)(rand() % 19); T.v[AP_CYCLES] = (int16_t)(1 + rand() % 3); T.v[AP_STYLE] = (int16_t)(rand() % 10); T.v[AP_VOICING] = (int16_t)(rand() % 5); T.note_count = 3; T.notes[1] = 64; T.notes[2] = 67; T.v[AP_ROTATE] = (int16_t)(rand() % T.v[AP_STEPS]); host = rand() % 2; if (rand() % 3 == 0) S->cycle = 0;
         for (int i = 0; i < 150; i++) {
             if (S->view != AV_NOTE) { if (rand() % 3 == 0) tap(BIB); else { tap(EUCLID); if (S->view != AV_STEPS) tap(EUCLID); } if (S->step >= 0) { tap(S->step); } int k = rand() % (S->view == AV_ROLL ? 96 : T.v[AP_STEPS]); hold(k); }
-            int k = rand() % 5 < 3 ? VAL + rand() % 16 : rand() % 3 ? TRK + rand() % 9 : rand() % 128; if (k == PLAY || k == BIB || k == PETRI) continue; if (rand() % 4) tap(k); else hold(k); if (i % 5 == 0) look(); if (rand() % 30 == 0) tap(UNDO);
+            int k = rand() % 5 < 3 ? VAL + rand() % 16 : rand() % 3 ? TRK + rand() % 9 : rand() % 128; if (k == PLAY || k == BANK || k == BIB || k == PETRI) continue; if (rand() % 4) tap(k); else hold(k); if (i % 5 == 0) look(); if (rand() % 30 == 0) tap(UNDO);
             for (int j = 0; j < AGAR_STEPS; j++) for (int q = 0; q < T.lock_note_count[j]; q++) CHECK(T.lock_notes[j][q].pitch < 128 && T.lock_notes[j][q].steps >= 1 && T.lock_note_count[j] <= 8);
             if (S->view == AV_NOTE) CHECK(agar_hit(&T, M.step) && M.step < T.v[AP_STEPS]);
         }
-        while (S->undos) tap(UNDO); CHECK(!strcmp(S->title, "Undone"));
+        if (S->help) tap(BANK); while (S->undos) tap(UNDO); CHECK(!strcmp(S->title, "Undone"));
     }
 }
 

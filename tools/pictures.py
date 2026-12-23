@@ -32,6 +32,7 @@ class Agar:
     def picture(self, rows=(), words=True):
         cells = (Cell * 128)()
         upper = L.shim_cells(self.core, cells)
+        rows = ["" if name == "Values" and not any(k.color for k in cells[64:80]) else name for name in rows]
         left, top = LEFT if any(rows) else 14, TOP if words else 14
         image = Image.new("RGB", (left + 16 * S + 14, top + 8 * S + GAP + 14), (28, 33, 33))
         d = ImageDraw.Draw(image)
@@ -66,13 +67,13 @@ def page(par, *rows, before=()):
     return a.hold(PAR + par).picture([*rows, *[""] * (4 - len(rows)), *BELOW])
 
 def scale_page(layout, *extra):
-    a = Agar(play=0).tap(TRK, CTL + 11)
+    a = Agar(play=0).tap(TRK, CTL + 12)
     a.do(3, 1).do(2, 2).do(0, layout)  # D major
     for k in extra: a.tap(k)
     return a
 
 def biblion():
-    a = Agar(play=0).tap(TRK + 1).tap(CTL + 12)
+    a = Agar(play=0).tap(TRK + 1).tap(CTL + 11)
     for k in (80, 67, 54, 41): a.tap(k)
     a.key(41, 1).tap(45).key(41, 0)
     return a.say("Biblion, track 2", "Tap to draw a note. Hold a note to change it").picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"])
@@ -104,7 +105,7 @@ PICTURES = {
     "note_pitch": lambda: Agar(play=0).hold(4).tap(PAR + PITCH, VAL + 3).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "note_same": lambda: Agar(play=0).tap(PAR, PAR, VAL + 15, PAR + PULSES, PAR + PULSES, VAL + 3).hold(4).tap(PAR + VELOCITY, TRK + 5, VAL + 11).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "biblion": biblion,
-    "learn": lambda: scale_page(0, CTL + 1).picture(["Theory", "", "", "", "Games", "", "Tracks, mutes", "Controls"]),
+    "learn": lambda: scale_page(0, CTL + 12).picture(["Theory", "", "", "", "Games", "", "Tracks, mutes", "Controls"]),
     "keys_five": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_position": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_scale": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),

@@ -21,7 +21,7 @@ static void until(double end) { while (now_ < (uint64_t)(end * SIXTEENTH)) { uin
 #define T(i) (c->song.p.t[i])
 #define S (&c->song)
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_patterns line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
-enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH, TEMPO, UNDO, EUCLID, PETRI, BIB };
+enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH, TEMPO, UNDO, EUCLID, BIB, PETRI };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); key(k, 0); }
 static void hold(int k) { key(k, 1); for (int i = 0; i < 80; i++) block(256); key(k, 0); }
@@ -55,7 +55,7 @@ static void changing(void) {
     reset(); agar_do(&c->from_screen, AGAR_DO_VIEW, AV_ROLL); block(64); agar_roll(&c->from_screen, AGAR_ROLL_TAP, 0, 12, 60, 0); agar_roll(&c->from_screen, AGAR_ROLL_START, 0, 12, 60, 0); agar_roll(&c->from_screen, AGAR_ROLL_LONG, 0, 0, 0, 16); agar_roll(&c->from_screen, AGAR_ROLL_END, 0, 0, 0, 0); block(64);
     T(0).v[AP_SUSTAIN] = 100; T(1).v[AP_PULSES] = 1; T(1).v[AP_REPEATS] = AGAR_ENDLESS; T(1).v[AP_TAIL] = 1; tap(PATTERN); run(); until(2); tap(7); until(30); CHECK(S->sheet == 7 && !ons(-1, -1, 16, 40)); double end = 0; for (int i = 0; i < n_got; i++) if (got[i].b[0] >> 4 == 8) end = got[i].at; CHECK(end < 16.6 && !hanging());
     // prev and next, banks, hold Pattern and choose: back where you were
-    reset(); tap(PATTERN); tap(CTL + 14); CHECK(S->sheet == 1); tap(CTL + 13); CHECK(S->sheet == 0); tap(16 + 5); CHECK(S->bank == 5); tap(2); CHECK(S->sheet == 82); tap(BANK); CHECK(S->bank == 6); tap(PATTERN); CHECK(S->view == AV_STEPS);
+    reset(); tap(PATTERN); tap(CTL + 14); CHECK(S->sheet == 1); tap(CTL + 13); CHECK(S->sheet == 0); tap(16 + 5); CHECK(S->bank == 5); tap(2); CHECK(S->sheet == 82); tap(16 + 6); CHECK(S->bank == 6); tap(PATTERN); CHECK(S->view == AV_STEPS);
     tap(BIB); key(PATTERN, 1); CHECK(S->view == AV_PATTERNS); tap(0); key(PATTERN, 0); CHECK(S->view == AV_ROLL && S->sheet == 80);
 }
 

@@ -19,7 +19,7 @@ static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) {
 static void block(uint32_t frames) { last_frame = 0; block_frames = frames; agar_render(c, frames, SR, tempo, beat, host, emit, NULL); now_ += frames; if (host) beat += frames * tempo / 60 / SR; }
 #define T(i) (c->song.p.t[i])
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_record line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
-enum { CTL = 112, UNDO = CTL + 9, BIB = CTL + 12 };
+enum { CTL = 112, UNDO = CTL + 9, BIB = CTL + 11 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void rec(void) { agar_do(&c->from_screen, AGAR_DO_RECORD, 0); block(64); }
 
@@ -135,7 +135,7 @@ static void routes(void) {
     // Rec off, or another track shown, under a finger
     fresh(); play(0, 60, 100, 1, 6); until(3); rec(); until(8); CHECK(drawn(0) == 1 && !hanging()); fresh(); play(0, 60, 100, 1, 6); until(3); key(96 + 2, 1); key(96 + 2, 0); until(8); CHECK(drawn(0) == 1 && !drawn(2) && !hanging());
     // the Petri keys are an instrument too. In a game they aren't
-    fresh(); key(CTL + 11, 1); key(CTL + 11, 0); until(17.1); key(40, 1); until(19); key(40, 0); until(24); CHECK(drawn(0) == 1 && !hanging());
+    fresh(); key(CTL + 12, 1); key(CTL + 12, 0); until(17.1); key(40, 1); until(19); key(40, 0); until(24); CHECK(drawn(0) == 1 && !hanging());
     // holding Biblion switches it, on the grid
     fresh(); rec(); key(BIB, 1); CHECK(!c->song.recording); until(4); CHECK(c->song.recording && c->song.view == AV_ROLL); key(BIB, 0); static agar_song s; agar_cell seen[128]; c->dirty = true; block(64); agar_read(c, &s); agar_view(c, &s, seen); CHECK(!strcmp(seen[BIB].label, "Rec") && seen[BIB].color / 8 == 1);
     // held for longer than the track

@@ -23,14 +23,14 @@ typedef struct {
     uint32_t fill, edge, ink;
     float size;
     int16_t first, points;               // of a SHAPE
-    char text[120];
+    char text[260];
 } agar_ink;
 #define AGAR_INKS 1000
 #define AGAR_INK_POINTS 1200
 typedef struct { int count, points; agar_ink ink[AGAR_INKS]; float point[AGAR_INK_POINTS][2]; } agar_picture;
 
 enum { PETRI_KEYS, PETRI_INTERVALS, PETRI_DEGREES, PETRI_LEARN };
-enum { PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_LEARN, PAGE_CURVE };
+enum { PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_LEARN, PAGE_CURVE, PAGE_HELP };
 #define AGAR_WINDOW_FINGERS 10
 typedef struct { uint8_t what; int16_t index; float x, y, w, h; } agar_zone;
 typedef struct {
@@ -38,6 +38,8 @@ typedef struct {
     agar_cell cell[AGAR_KEYS];
     double width, height, time;
     int page, petri, interval, degree;
+    int help_list;                        // it lists 0 this page, 1 rows 5 to 7, 2 row 8
+    int help_key, help_asked;             // the key that is explained, -1: none. The song's count when we last looked
     uint8_t lesson;                       // what was open on the grid when we last looked
     agar_rolled notes[AGAR_ROLLED];
     int count, now, round;                // the step and the round of the track that play now

@@ -21,7 +21,7 @@ static void until(double end) { while (now_ < (uint64_t)(end * SIXTEENTH)) { uin
 #define T(i) (c->song.p.t[i])
 #define S (&c->song)
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_when line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
-enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH, TEMPO, UNDO, EUCLID, PETRI, BIB };
+enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH, TEMPO, UNDO, EUCLID, BIB, PETRI };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); key(k, 0); }
 static void hold(int k) { key(k, 1); for (int i = 0; i < 80; i++) block(256); key(k, 0); }
@@ -120,7 +120,7 @@ static void the_pages(void) {
     hold(PAR + 15); tap(CLEAR); tap(48 + 4); CHECK(!agar_get(&T(0), AP_ROUNDS, 4) && !agar_get(&T(0), AP_FILL, 4) && agar_get(&T(0), AP_ROUNDS, 12) == 2 && S->latch == LATCH_NONE); tap(UNDO); CHECK(agar_get(&T(0), AP_ROUNDS, 4) == 2); tap(CLEAR); tap(PAR + 15); CHECK(!agar_get(&T(0), AP_ROUNDS, 12) && !agar_get(&T(0), AP_FILL, 12));
     // the whole row of values, and every value there is
     for (int v = 0, x, y; v < 36; v++) { char is[16], want[16] = "All"; agar_which_round(v, &x, &y); agar_format(AP_ROUNDS, v, is, sizeof is); if (v) snprintf(want, sizeof want, "%d of %d", x, y); CHECK(!strcmp(is, want) && x >= 1 && x <= y && y <= 8 && (!v || AGAR_ONE_OF(x, y) == v)); }
-    for (int i = 0; i < 16; i++) { tap(VAL + i); CHECK(T(0).v[AP_ROUNDS] == AGAR_PARAMS[AP_ROUNDS].keys[i]); } T(0).v[AP_ROUNDS] = 0;
+    look(); CHECK(!seen[VAL].color); tap(VAL + 3); CHECK(!T(0).v[AP_ROUNDS] && strstr(S->title, "rows above")); tap(PAR + 15); tap(PAR + 15); for (int i = 0; i < 16; i++) { tap(VAL + i); CHECK(T(0).v[AP_ROUNDS] == AGAR_PARAMS[AP_ROUNDS].keys[i]); } T(0).v[AP_ROUNDS] = 0;
     // direction, on the pages of Division and Time
     hold(PAR + 2); tap(33); CHECK(T(0).v[AP_DIRECTION] == REVERSE); look(); CHECK(seen[33].color % 8 == 7 && !strcmp(seen[34].label, "Ping") && !strcmp(seen[34].under, "pong") && !seen[35].color); hold(PAR + 5); tap(34); CHECK(T(0).v[AP_DIRECTION] == PING_PONG); tap(CLEAR); tap(PAR + 2); CHECK(!T(0).v[AP_DIRECTION]);
     // one round backwards, with Cycles

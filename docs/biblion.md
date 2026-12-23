@@ -4,7 +4,7 @@
 ## What it does
 
 ### On the grid
-Key 13 in the bottom row opens it, from every page. Euclid (key 11) goes back to the steps. With a step picked, it opens at that step.
+Key 12 in the bottom row opens it, from every page. Euclid (key 11) goes back to the steps. With a step picked, it opens at that step.
 
 | Keys | What they do |
 | --- | --- |

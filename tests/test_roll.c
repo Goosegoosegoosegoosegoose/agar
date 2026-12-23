@@ -22,7 +22,7 @@ static void run(double sixteenths) { for (uint64_t end = now_ + (uint64_t)(sixte
 #define T(i) (c->song.p.t[i])
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_roll line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
 
-enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, UNDO = CTL + 9, CLEAR = CTL + 5, CTRL = CTL + 6, BIB = CTL + 12, DOWN = CTL + 15, PREV = CTL + 13, NEXT = CTL + 14, FREEZE = TRK + 7, UP = TRK + 15 };
+enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, UNDO = CTL + 9, CLEAR = CTL + 5, CTRL = CTL + 6, BIB = CTL + 11, DOWN = CTL + 15, PREV = CTL + 13, NEXT = CTL + 14, FREEZE = TRK + 7, UP = TRK + 15 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); block(480); key(k, 0); }
 static void hold(int k) { key(k, 1); for (int i = 0; i < 90; i++) block(256); }  // stays down
@@ -139,7 +139,7 @@ static int undos(void) { return c->song.undos; }
 static void gestures(void) {
     // open where the notes are, close again; other pages keep their keys
     reset(); empty(16); T(0).notes[0] = 67; tap(BIB); CHECK(c->song.view == AV_ROLL); int g = row_of(67); CHECK(g >= 0 && agar_view_rows(&c->song) == 6); look(); CHECK(!strcmp(seen[BIB].label, "Biblion") && seen[BIB].color % 8 == 7 && !strcmp(seen[UP].label, "Up") && !strcmp(seen[TRK].label, "1") && !strcmp(seen[TRK + 8].label, "Mute 1"));
-    tap(BIB); CHECK(c->song.view == AV_ROLL); tap(CTL + 10); CHECK(c->song.view == AV_STEPS); look(); CHECK(!seen[UP].color && !seen[FREEZE].color && !strcmp(seen[DOWN].label, "Fill")); tap(CTL + 11); CHECK(c->song.view == AV_KEYS); tap(BIB); CHECK(c->song.view == AV_ROLL);
+    tap(BIB); CHECK(c->song.view == AV_ROLL); tap(CTL + 10); CHECK(c->song.view == AV_STEPS); look(); CHECK(!seen[UP].color && !seen[FREEZE].color && !strcmp(seen[DOWN].label, "Fill")); tap(CTL + 12); CHECK(c->song.view == AV_KEYS); tap(BIB); CHECK(c->song.view == AV_ROLL);
     // tap: heard while stopped, a hit by hand, one Undo. Tap again: gone
     run(8); n_got = 0; int u = undos(); tap(g + 4); CHECK(has(0, 4, 67, 1) && undos() == u + 1); run(8); collect(); CHECK(n_out == 1 && out[0].pitch == 67 && !hanging()); look(); CHECK(hue(g + 4) == 2 && hue(g + 5) != 2);
     tap(g + 4); CHECK(!hits(0) && undos() == u + 2); tap(UNDO); CHECK(has(0, 4, 67, 1)); tap(UNDO); CHECK(!hits(0) && undos() == u);
@@ -410,7 +410,7 @@ static void mashing(void) {
     for (int round = 0; round < 10; round++) {
         reset(); int down[128] = {0}; tap(BIB); wide = 600; high = 400; agar_biblion_init(&big);
         for (int i = 0; i < 9000; i++) {
-            for (int j = rand() % 3; j > 0; j--) { int k = rand() % 3 ? rand() % 96 : rand() % 128; if ((k == CTL + 11 || k == CTL + 10 || k == BIB || k == CLEAR) && rand() % 5) continue; down[k] = !down[k]; agar_key(k % 2 ? &c->from_link : &c->from_screen, k, down[k]); }
+            for (int j = rand() % 3; j > 0; j--) { int k = rand() % 3 ? rand() % 96 : rand() % 128; if ((k == CTL + 12 || k == CTL + 10 || k == BIB || k == CLEAR) && rand() % 5) continue; down[k] = !down[k]; agar_key(k % 2 ? &c->from_link : &c->from_screen, k, down[k]); }
             if (rand() % 3 == 0) agar_roll(&c->from_screen, rand() % 12, rand() % 3 ? c->song.cur : rand() % 7, rand() % 64, rand() % 2 ? 40 + rand() % 48 : rand() % 128, rand() % 512);
             if (rand() % 2) { int f = rand() % 5 ? 0 : 1; if (rand() % 80 == 0) { wide = 300 + rand() % 800; high = 200 + rand() % 600; } agar_biblion_finger(&big, c, rand() % 4 ? rand() % 3 : 1, f, rand() % (int)wide, rand() % (int)high, seconds_); seconds_ += rand() % 30 / 200.; } if (rand() % 3 == 0) frame();
             if (rand() % 60 == 0) agar_knob(&c->from_screen, rand() % 2, rand() % 3, rand() % 700 - 100);
@@ -427,6 +427,8 @@ static void mashing(void) {
         // everything let go and stopped: silence, by itself
         for (int f = 0; f < 2; f++) agar_biblion_finger(&big, c, AGAR_FINGER_CANCEL, f, 0, 0, seconds_);
         for (int k = 0; k < 128; k++) if (down[k] || atomic_load(&c->down[k])) key(k, 0);
+        if (c->song.help) tap(AGAR_HELP_KEY);
+        agar_do(&c->from_screen, AGAR_DO_VIEW, AV_STEPS);  // a game in Learn plays on by itself
         host = true; block(64); host = false; for (int i = 0; i < 400; i++) block(256);
         if (atomic_load(&c->running)) tap(CTL); for (int i = 0; i < 400; i++) block(256); CHECK(!hanging() && !c->voice_count);
         CHECK(!c->roll.one || c->roll.open);

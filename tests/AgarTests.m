@@ -186,7 +186,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     XCTAssertEqualObjects(AgarHand(20).familyName, @"Patrick Hand");
     AgarBoard *board = [controller valueForKey:@"board"];
     // Euclid, a parameter's page, all tracks, Petri with a chord, the full scale in D major, an interval, every interval, every degree
-    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 11, 112 + 15, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS};
+    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 12, 112 + 15, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS};
     for (int i = 0; i < 8; i++) {
         agar_ring *screen = &unit.state->core.from_screen;
         if (KEYS[i]) [self tap:KEYS[i] on:unit for:i == 1 ? .5 : .05];
@@ -224,6 +224,24 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         [self tap:112 + 9 on:unit for:.05];
         free(now);
     }
+    // Help, held on the ? button and tapped
+    [self tap:112 + 10 on:unit for:.05];
+    [self tap:80 + 13 on:unit for:.5];
+    [controller performSelector:NSSelectorFromString(@"helpDown")];
+    [self render:unit seconds:.6];
+    [self wait:.2];
+    XCTAssertEqual(board.window_->page, PAGE_HELP);
+    [self picture:window named:@"help"];
+    [controller performSelector:NSSelectorFromString(@"helpUp")];
+    [self render:unit seconds:.05];
+    [self wait:.2];
+    XCTAssertEqual(board.window_->page, PAGE_GRID);
+    [self tap:113 on:unit for:.05];
+    [self tap:112 + 2 on:unit for:.05];
+    [self wait:.2];
+    XCTAssertEqual(board.window_->page, PAGE_HELP);
+    XCTAssertEqual(board.window_->help_key, 114);
+    [self tap:113 on:unit for:.05];
     window.hidden = YES;
     [unit deallocateRenderResources];
 }
@@ -239,7 +257,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [self picture:window named:@"window8"];
     XCTAssertEqual(board.window_->page, PAGE_GRID);
     int track = unit.state->core.song.cur;
-    [self tap:112 + 12 on:unit for:.05];
+    [self tap:112 + 11 on:unit for:.05];
     agar_do(&unit.state->core.from_screen, AGAR_DO_MPE, 0);
     agar_roll(&unit.state->core.from_screen, AGAR_ROLL_TAP, track, 2, 64, 0);
     [self render:unit seconds:.3];
@@ -266,7 +284,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         UIWindow *window = [self windowOf:sizes[name].CGSizeValue with:controller];
         [self tap:80 + 8 on:unit for:.05];
         [self picture:window named:name];
-        [self tap:112 + 11 on:unit for:.05];
+        [self tap:112 + 12 on:unit for:.05];
         [self picture:window named:[name stringByAppendingString:@"_keys"]];
         window.hidden = YES;
         [unit deallocateRenderResources];
@@ -301,7 +319,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     AgarViewController *controller = [AgarViewController new];
     [controller setValue:unit forKey:@"unit"];
     UIWindow *window = [self windowOf:CGSizeMake(900, 620) with:controller];
-    [self tap:112 + 11 on:unit for:.05];
+    [self tap:112 + 12 on:unit for:.05];
     [self picture:window named:@"window_ownfont"];
     window.hidden = YES;
     [unit deallocateRenderResources];

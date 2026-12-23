@@ -36,6 +36,7 @@ static void Repaint(UIView *view) {
     NSTimer *_timer;
     agar_song _song;
     int _tick;
+    AgarButton *_help;
     BOOL _small;  // the window's shape
     BOOL _alarm;
     NSLayoutConstraint *_top, *_left, *_right, *_bottom, *_header;
@@ -93,9 +94,15 @@ static void Repaint(UIView *view) {
     row.spacing = 4;
     AgarLamp *lamp = [AgarLamp new];
     [lamp addTarget:self action:@selector(light) forControlEvents:UIControlEventTouchUpInside];
-    for (UIView *v in @[ row, lamp ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _help = [AgarButton with:@"?"];
+    _help.size = 22;
+    _help.accessibilityLabel = @"Help. Hold it to look, or tap it to keep it open";
+    [_help addTarget:self action:@selector(helpDown) forControlEvents:UIControlEventTouchDown];
+    [_help addTarget:self action:@selector(helpUp) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [_help.widthAnchor constraintEqualToConstant:44].active = YES;
+    for (UIView *v in @[ row, _help, lamp ]) [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_words setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ _mascot, _words, row, lamp ]];
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ _mascot, _words, row, _help, lamp ]];
     top.spacing = 8;
     _all = [[UIStackView alloc] initWithArrangedSubviews:@[ top, _board, _status ]];
     _all.axis = UILayoutConstraintAxisVertical;
@@ -212,6 +219,9 @@ static void Repaint(UIView *view) {
     [self refresh];
 }
 
+- (void)helpDown { if (_unit) agar_key(&_unit.state->core.from_screen, AGAR_HELP_KEY, true); [self refresh]; }
+- (void)helpUp { if (_unit) agar_key(&_unit.state->core.from_screen, AGAR_HELP_KEY, false); [self refresh]; }
+
 - (void)refresh {
     if (!_unit) { [_words say:@"Starting" hint:@""]; return; }
     AgarState *st = _unit.state;
@@ -233,6 +243,7 @@ static void Repaint(UIView *view) {
         if (![b.words isEqualToString:@(names[b.tag])]) b.words = @(names[b.tag]);
         b.selected = lit >> b.tag & 1;
     }
+    if (_help.selected != _song.help) _help.selected = _song.help;
     if (_tick++ % 10) return;
 
     AgarLink *link = _unit.link;

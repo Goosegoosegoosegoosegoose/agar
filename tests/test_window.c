@@ -33,7 +33,7 @@ static void key(int k) { touch(Z_KEY, k, 1); }
 static const double SIZES[][2] = {{872, 519}, {582, 347}, {740, 900}, {1000, 700}, {400, 640}, {1300, 900}, {620, 300}};
 #define N_SIZES 7
 static const char *STORY[] = {"", "all tracks", "biblion", "petri", "intervals", "degrees", "learn", "a parameter's page", "length", "the note menu"};
-static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(124); break; case 3: key(123); break; case 4: key(123); tab(1); break; case 5: key(123); tab(2); break; case 6: key(123); tab(3); break; case 7: touch(Z_KEY, 80 + 13, 14); break; case 8: key(119); break; default: touch(Z_STEP, 0, 14); } }
+static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(123); break; case 3: key(124); break; case 4: key(124); tab(1); break; case 5: key(124); tab(2); break; case 6: key(124); tab(3); break; case 7: touch(Z_KEY, 80 + 13, 14); break; case 8: key(119); break; default: touch(Z_STEP, 0, 14); } }
 
 // The grid's keys that a page shows are where the grid has them, can all be pressed, and nothing sticks out.
 static void places(void) {
@@ -67,13 +67,13 @@ static void knobs(void) {
 static void euclid(void) {
     fresh(872, 519); int u = c->song.undos; touch(Z_STEP, 1, 1); CHECK(agar_hit(&T(0), 1) && c->song.undos == u + 1); touch(Z_STEP, 1, 1); CHECK(!agar_hit(&T(0), 1));
     // held: the note menu. From there Biblion opens with that step's note picked, and the note itself hasn't changed
-    touch(Z_STEP, 3, 14); CHECK(w.page == PAGE_GRID && s.view == AV_NOTE && s.note.step == 3); key(124); CHECK(w.page == PAGE_ROLL && agar_hit(&T(0), 3) && !agar_own(&T(0), 3) && roll.pick == 3); frame(); CHECK(find(Z_PICK, 0));
+    touch(Z_STEP, 3, 14); CHECK(w.page == PAGE_GRID && s.view == AV_NOTE && s.note.step == 3); key(123); CHECK(w.page == PAGE_ROLL && agar_hit(&T(0), 3) && !agar_own(&T(0), 3) && roll.pick == 3); frame(); CHECK(find(Z_PICK, 0));
     touch(Z_PICK, 0, 1); CHECK(agar_own(&T(0), 3) && T(0).lock_notes[3][0].pitch == 62 && roll.pick_pitch == 62); touch(Z_PICK, 0, 1); CHECK(T(0).lock_notes[3][0].pitch == 64); touch(Z_PICK, 1, 1); CHECK(T(0).lock_notes[3][0].pitch == 62); touch(Z_PICK, 3, 1); touch(Z_PICK, 3, 1); CHECK(T(0).lock_notes[3][0].steps == 3); touch(Z_PICK, 2, 1); CHECK(T(0).lock_notes[3][0].steps == 2);
     // Euclid's knobs work here, and leave it alone
     const agar_zone *z = find(Z_KNOB, AP_PULSES); double x = z->x + 30, y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 60); frame(); finger(AGAR_FINGER_UP, 0, x, y); frame(); CHECK(T(0).v[AP_PULSES] > 9 && T(0).lock_notes[3][0].pitch == 62 && w.page == PAGE_ROLL);
     touch(Z_PICK, 4, 1); CHECK(!agar_hit(&T(0), 3) && roll.pick == -1 && find(Z_PICK, 6)); touch(Z_PICK, 6, 1); CHECK(roll.pick == 0 && agar_own(&T(0), 0)); touch(Z_PICK, 4, 1); touch(Z_PICK, 7, 1); CHECK(!T(0).v[AP_PULSES] && agar_roll_all_drawn(&T(0))); CHECK(!find(Z_PICK, 6) && !find(Z_PICK, 7));
     // on the roll: a hollow note becomes yours, then is picked, then goes
-    fresh(872, 519); key(124); double nx, ny; CHECK(agar_biblion_place(&roll, 3, 60, &nx, &ny)); CHECK(fabs(nx - 3.5 * room[2] / 16) < .5);
+    fresh(872, 519); key(123); double nx, ny; CHECK(agar_biblion_place(&roll, 3, 60, &nx, &ny)); CHECK(fabs(nx - 3.5 * room[2] / 16) < .5);
     #define ROLL(phase) agar_biblion_finger(&roll, c, phase, 0, nx, ny, now)
     ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(agar_own(&T(0), 3) && agar_hit(&T(0), 3) && roll.pick == 3); ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(!agar_hit(&T(0), 3)); ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(agar_own(&T(0), 3) && roll.pick == 3);
     roll.pick = -1; ROLL(AGAR_FINGER_DOWN); ROLL(AGAR_FINGER_UP); frame(); frame(); CHECK(agar_own(&T(0), 3) && roll.pick == 3);  // yours: the first tap only picks it
@@ -87,13 +87,13 @@ static void euclid(void) {
 }
 
 static void petri(void) {
-    fresh(872, 519); key(123); const char *names[4]; unsigned lit; CHECK(agar_window_tabs(&w, names, &lit) == 4 && lit == 1);
+    fresh(872, 519); key(124); const char *names[4]; unsigned lit; CHECK(agar_window_tabs(&w, names, &lit) == 4 && lit == 1);
     // chords: several fingers at once
     int chord[3] = {80 + 5, 80 + 8, 64 + 7}; notes = 0; for (int i = 0; i < 3; i++) { const agar_zone *z = find(Z_KEY, chord[i]); finger(AGAR_FINGER_DOWN, i, z->x + 9, z->y + 9); } frame(); CHECK(notes == 3 && c->voice_count == 3); for (int i = 0; i < 3; i++) finger(AGAR_FINGER_UP, i, 0, 0); frame(); CHECK(!c->voice_count);
     // every interval and degree says something, and can be shown on the keys
-    for (int page = 1; page < 3; page++) for (int scale = 0; scale < AGAR_SCALES; scale++) { fresh(872, 519); T(0).v[AP_SCALE] = (int16_t)scale; if (scale == 7) T(0).user_scale = 0x891; T(0).v[AP_ROOT] = (int16_t)(scale % 12); c->dirty = true; key(123); tab(page); for (int i = 0; i < (page == 1 ? AGAR_INTERVALS : 7); i++) { if (!find(Z_FACT, i)) { CHECK(page == 2); continue; } touch(Z_FACT, i, 1); CHECK((page == 1 ? w.interval : w.degree) == i); int shows = -1; for (int k = 0; k < w.zones; k++) if (w.zone[k].what == Z_SHOW) shows = w.zone[k].index; CHECK(shows >= 0); if (page == 1) CHECK(shows == i); touch(Z_SHOW, shows, 1); CHECK(w.page == PAGE_KEYS && c->song.point == shows + 1); tab(page); CHECK(!c->song.point && w.page == PAGE_FACTS); } }
+    for (int page = 1; page < 3; page++) for (int scale = 0; scale < AGAR_SCALES; scale++) { fresh(872, 519); T(0).v[AP_SCALE] = (int16_t)scale; if (scale == 7) T(0).user_scale = 0x891; T(0).v[AP_ROOT] = (int16_t)(scale % 12); c->dirty = true; key(124); tab(page); for (int i = 0; i < (page == 1 ? AGAR_INTERVALS : 7); i++) { if (!find(Z_FACT, i)) { CHECK(page == 2); continue; } touch(Z_FACT, i, 1); CHECK((page == 1 ? w.interval : w.degree) == i); int shows = -1; for (int k = 0; k < w.zones; k++) if (w.zone[k].what == Z_SHOW) shows = w.zone[k].index; CHECK(shows >= 0); if (page == 1) CHECK(shows == i); touch(Z_SHOW, shows, 1); CHECK(w.page == PAGE_KEYS && c->song.point == shows + 1); tab(page); CHECK(!c->song.point && w.page == PAGE_FACTS); } }
     // Learn: opened on the grid it comes to the front, the keys can still be reached, and closing it gives them back
-    fresh(872, 519); touch(Z_KEY, 123, 14); CHECK(w.page == PAGE_LEARN && c->song.learn.mode == LEARN_LIST); tab(0); CHECK(w.page == PAGE_KEYS && !c->song.learn.mode); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 1)); frame(); frame(); CHECK(w.page == PAGE_LEARN); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.mode == LEARN_FIND); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, 0); frame(); frame(); CHECK(w.page == PAGE_KEYS || w.page == PAGE_COLUMNS);
+    fresh(872, 519); touch(Z_KEY, 124, 14); CHECK(w.page == PAGE_LEARN && c->song.learn.mode == LEARN_LIST); tab(0); CHECK(w.page == PAGE_KEYS && !c->song.learn.mode); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 1)); frame(); frame(); CHECK(w.page == PAGE_LEARN); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.mode == LEARN_FIND); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, 0); frame(); frame(); CHECK(w.page == PAGE_KEYS || w.page == PAGE_COLUMNS);
 }
 
 static void mashing(void) {
@@ -113,13 +113,13 @@ static void mashing(void) {
 
 static void more(void) {
     // Scale and Root without leaving the keys
-    fresh(872, 519); key(123); CHECK(w.page == PAGE_KEYS); const agar_zone *z = find(Z_KNOB, AP_ROOT); CHECK(z && find(Z_KNOB, AP_SCALE)); int was = T(0).v[AP_ROOT]; double x = z->x + 30, y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 40); frame(); finger(AGAR_FINGER_UP, 0, x, y - 40); frame(); CHECK(T(0).v[AP_ROOT] != was && w.page == PAGE_KEYS && c->song.undos == 1);
-    touch(Z_KEY, 127, 14); CHECK(c->song.view == AV_PAGE && c->song.par == 13 && c->song.lights == 0); key(123); CHECK(w.page == PAGE_KEYS); key(127); CHECK(c->song.lights == 1);
+    fresh(872, 519); key(124); CHECK(w.page == PAGE_KEYS); const agar_zone *z = find(Z_KNOB, AP_ROOT); CHECK(z && find(Z_KNOB, AP_SCALE)); int was = T(0).v[AP_ROOT]; double x = z->x + 30, y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 40); frame(); finger(AGAR_FINGER_UP, 0, x, y - 40); frame(); CHECK(T(0).v[AP_ROOT] != was && w.page == PAGE_KEYS && c->song.undos == 1);
+    touch(Z_KEY, 127, 14); CHECK(c->song.view == AV_PAGE && c->song.par == 13 && c->song.lights == 0); key(124); CHECK(w.page == PAGE_KEYS); key(127); CHECK(c->song.lights == 1);
     // a round, on its picture
     fresh(872, 519); key(83); T(0).v[AP_CYCLES] = 4; c->dirty = true; frame(); touch(Z_ROUND, 2, 1); CHECK(c->song.cycle == 2); z = find(Z_KNOB, AP_REPEATS); CHECK(!z); key(80); z = find(Z_KNOB, AP_PULSES); x = z->x + 30; y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 60); frame(); finger(AGAR_FINGER_UP, 0, x, y - 60); frame(); CHECK(T(0).v[AP_PULSES] == 7 && T(0).cycle[2][AP_PULSES] > 7 && s.p.t[0].v[AP_PULSES] == T(0).cycle[2][AP_PULSES]);
     // a curve drawn with a finger, in every size of the window
     for (int i = 0; i < N_SIZES; i++) for (int lane = 0; lane < 3; lane++) {
-        fresh(SIZES[i][0], SIZES[i][1]); T(0).mpe = 1; T(0).v[AP_SUSTAIN] = 100; touch(Z_STEP, 3, 14); key(124); CHECK(roll.pick == 3); touch(Z_PICK, 5, 1); CHECK(w.page == PAGE_CURVE && !c->song.undos); touch(Z_LANE, lane, 1); CHECK(w.lane == lane);
+        fresh(SIZES[i][0], SIZES[i][1]); T(0).mpe = 1; T(0).v[AP_SUSTAIN] = 100; touch(Z_STEP, 3, 14); key(123); CHECK(roll.pick == 3); touch(Z_PICK, 5, 1); CHECK(w.page == PAGE_CURVE && !c->song.undos); touch(Z_LANE, lane, 1); CHECK(w.lane == lane);
         z = find(Z_PLOT, 0); CHECK(z && z->w > 300 && z->h > 90); double l = z->x + 9, r = z->x + z->w - 9, top = z->y + 9, low = z->y + z->h - 9; finger(AGAR_FINGER_DOWN, 0, l, low); for (int k = 1; k <= 30; k++) { finger(AGAR_FINGER_MOVE, 0, l + (r - l) * k / 30, low + (top - low) * k / 30); if (k % 5 == 0) frame(); } finger(AGAR_FINGER_UP, 0, r, top); frame(); frame();
         CHECK(agar_own(&T(0), 3) && T(0).lock_notes[3][0].curve && c->song.undos == 1); const agar_curve *q = &c->curves[T(0).lock_notes[3][0].curve]; double half = w.plot_long / 2; agar_point a = agar_curve_at(q, 0), b = agar_curve_at(q, half), e = agar_curve_at(q, w.plot_long);
         double v[3] = {lane == 0 ? a.bend : lane == 1 ? a.press : a.slide, lane == 0 ? b.bend : lane == 1 ? b.press : b.slide, lane == 0 ? e.bend : lane == 1 ? e.press : e.slide}, all = lane ? 127 : 8192 / 12.; CHECK(fabs(v[2] - v[0] - all) < all * .06 && fabs(v[1] - (v[0] + v[2]) / 2) < all * .08);

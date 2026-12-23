@@ -724,7 +724,14 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     follow_curves(c, &o);
 
     if (c->preview_count) {  // a key on the Pitch page, while nothing plays
-        for (int i = 0; i < c->preview_count; i++) track_note(c, &o, c->song.cur, c->preview[i], 95, c->clock, .4 * tempo / 15, NULL);
+        bool has[128] = {false};
+        for (int i = 0; i < c->preview_count; i++) {
+            int n = c->preview[i];
+            while (n > 127) n -= 12;
+            while (n < 0) n += 12;
+            if (!has[n]) track_note(c, &o, c->song.cur, n, 95, c->clock, .4 * tempo / 15, NULL);  // two of them can end up the same
+            has[n] = true;
+        }
         c->preview_count = 0;
     }
 
@@ -781,6 +788,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
             bool hit = plays(c, which, p);
             if (!p->place || (hit && !c->pass_known[which])) new_pass(c, which, p);
             if (hit) pulse(c, &o, which, p, best);
+            earliest = best;  // steps with a Timing of their own can come so early that they would overtake this one
             float *used = &c->chance[which][mod64(p->count, 16)];
             if (dice(c) % 1000 < CHANCE_DRIFT * 1000) *used = (float)(dice(c) >> 8) / 16777216.f;
             c->last[which] = p->start;

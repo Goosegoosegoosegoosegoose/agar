@@ -109,8 +109,8 @@ static void Quiet(void *context, uint32_t frame, int cable, const uint8_t bytes[
     [self render:.02 playing:YES];
     [self wait:.4];
     [self picture:@"menu"];
-    agar_key(&_unit.state->core.from_screen, 124, true);
-    agar_key(&_unit.state->core.from_screen, 124, false);
+    agar_key(&_unit.state->core.from_screen, 123, true);
+    agar_key(&_unit.state->core.from_screen, 123, false);
     [self render:.02 playing:YES];
     [self wait:.4];
     [self picture:@"roll4"];

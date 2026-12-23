@@ -38,7 +38,7 @@ int main(void) {
     c = malloc(sizeof *c); kept = malloc(sizeof *c); agar_init(c); run(.1);
     page("Euclid");
     for (int i = 0; i < 16; i++) { press(80 + i, 1); page(P[i]); }
-    press(122, 0); press(80 + 8, 0); page("Mix"); press(122, 0); press(122, 0); page("All tracks"); press(124, 0); page("Biblion"); press(123, 0); page("Keys"); press(114, 0); page("Patterns"); press(120, 0); page("Tempo"); press(119, 0); page("Length");
+    press(122, 0); press(80 + 8, 0); page("Mix"); press(122, 0); press(122, 0); page("All tracks"); press(123, 0); page("Biblion"); press(124, 0); page("Keys"); press(114, 0); page("Patterns"); press(120, 0); page("Tempo"); press(119, 0); page("Length");
     press(122, 0); press(118, 0); press(0, 0); press(118, 0); page("Step picked"); press(0, 0); press(0, 1); page("Note menu");
     return 0;
 }

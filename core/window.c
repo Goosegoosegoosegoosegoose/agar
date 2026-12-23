@@ -14,8 +14,9 @@ enum { T_PAGE, T_PLATE, T_INK, T_SOFT, T_TITLE, T_BORDER, T_LEAF, T_CHOSEN, T_ON
 #define GAP 4.
 #define HOLD .35           // seconds, as on the grid
 #define SLOP 9.
-enum { Z_NONE, Z_KEY, Z_STEP, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE };
-enum { KEY_EUCLID = 112 + 10, KEY_PETRI = 112 + 11, KEY_BIBLION = 112 + 12, ROW_PARAMETERS = 80, ROW_TRACKS = 96, ROW_CONTROL = 112 };
+enum { Z_NONE, Z_KEY, Z_STEP, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE, Z_HELP };
+#define HELP_LISTS 200  // Z_HELP: a key of the picture, or which list
+enum { KEY_EUCLID = 112 + 10, KEY_BIBLION = 112 + 11, KEY_PETRI = 112 + 12, ROW_PARAMETERS = 80, ROW_TRACKS = 96, ROW_CONTROL = 112 };
 enum { PICK_UP, PICK_DOWN, PICK_SHORTER, PICK_LONGER, PICK_REMOVE, PICK_CURVE, PICK_FIRST, PICK_FREEZE };
 enum { CURVE_FLAT, CURVE_WIDER, CURVE_DONE };
 
@@ -641,6 +642,141 @@ static void send_curve(agar_window *w, agar_core *c) {
     w->sent_at = w->time;
 }
 
+// ---------------------------------------------------------------- Help
+// A small picture of the grid as it is right now, with a number on every block of keys, and a list that says what they do.
+// Tap a key in the picture to read about that one.
+
+static int lines_of(const char *words, double size, double w) {  // the letters are .35 wide on average. Some more, for words that go to the next line
+    int n = (int)ceil(strlen(words) * size * .385 / fmax(w, 10));
+    return n < 1 ? 1 : n;
+}
+static double entry_high(const agar_help_item *q, double size, double w) { return size * 1.2 + lines_of(q->text, size, w - 26) * size * 1.2 + 5; }
+
+static void entry(pen *d, const agar_help_item *q, const char *number, double x, double y, double w, double size) {
+    double tall = lines_of(q->text, size, w - 26) * size * 1.2;
+    if (number[0]) { dot(d, x + 10, y + size * .62, 10, THEME(T_TITLE)); text(d, x, y + size * .62 - 10, 20, 20, number, FONT_BOLD, 14, 0xFDF7EAFF); }
+    text(d, x + 26, y, w - 26, size * 1.25, q->name, FONT_BOLD, size * 1.08, THEME(T_TITLE))->align = 0;
+    agar_ink *t = text(d, x + 26, y + size * 1.2, w - 26, tall, q->text, FONT_HAND, size, THEME(T_INK));
+    t->align = 0; t->lines = 0;
+}
+
+static void help_page(pen *d) {
+    agar_window *w = d->w;
+    agar_help_item list[AGAR_HELP + 1], one;
+    char title[40], number[4], heading[64];
+    int count = agar_help(&w->song, list, title), chosen = w->help_key;
+    bool wide = w->width >= 620 && w->width > w->height * .95;
+    double left = wide ? w->width * .44 : w->width, each = left / 16, high = wide ? fmin(each, w->height * .062) : fmin(each * .8, w->height * .042), map = high * 8 + 6;
+    static const char *const THERE[] = {[PAGE_COLUMNS] = "In this window: drag a knob up or to the right. The strip on top has the 16 steps.", [PAGE_ROLL] = "In this window: drag a note to move it, and its end for its length."};
+    const char *there = w->song.view == AV_STEPS || w->song.view == AV_MIX ? THERE[PAGE_COLUMNS] : w->song.view == AV_ROLL ? THERE[PAGE_ROLL] : "";
+    for (int k = 0; k < AGAR_KEYS; k++) {  // the picture
+        double x = k % 16 * each, y = k / 16 * high + (k >= 112 ? 6 : 0);
+        agar_ink *q = box(d, x + 1, y + 1, each - 2, high - 2, 3, screen(w->cell[k].color));
+        if (k == chosen) edge(q, 3, THEME(T_ALARM));
+        zone(d, Z_HELP, k, x, y, each, high);
+    }
+    for (int i = 0; i < count; i++) {
+        double x = (list[i].from - 1) * each, y = (list[i].row - 1) * high;
+        edge(box(d, x, y, (list[i].to - list[i].from + 1) * each, list[i].rows * high, 4, 0), 2, THEME(T_TITLE));
+    }
+    edge(box(d, 0, 7 * high + 6, left, high, 4, 0), 2, THEME(T_TITLE));
+    for (int i = 0; i <= count; i++) {  // the numbers last, on top of everything
+        bool last = i == count;
+        double wide_ = last ? left : (list[i].to - list[i].from + 1) * each, x = last ? 0 : (list[i].from - 1) * each, y = last ? 7 * high + 6 : (list[i].row - 1) * high, tall = last ? high : list[i].rows * high, r = fmin(10, high * .42);
+        dot(d, x + wide_ / 2, y + tall / 2, r + 1.5, 0xFDF7EAFF);
+        dot(d, x + wide_ / 2, y + tall / 2, r, THEME(T_TITLE));
+        snprintf(number, sizeof number, "%d", i + 1);
+        text(d, x + wide_ / 2 - r, y + tall / 2 - r, 2 * r, 2 * r, number, FONT_BOLD, r * 1.4, 0xFDF7EAFF);
+    }
+    bool many_keys = w->help_list == 2;  // the list of row 8 needs the room below the picture as well
+    double y = map + 8, room = wide ? w->height - y - 2 : limit(w->height * .17, 74, 120);  // about one key
+    if (!many_keys) edge(ink(d, INK_PAPER, 1, y, left - (wide ? 6 : 2), room, THEME(T_PLATE)), 2, THEME(T_INK));
+    if (chosen >= 0) agar_help_key(&w->song, w->cell, chosen, &one);
+    else {
+        memset(&one, 0, sizeof one);
+        snprintf(one.name, sizeof one.name, "Tap a key in the picture");
+        snprintf(one.text, sizeof one.text, "Or press one on the grid. It says here what that key does. Dark keys do nothing right now. %s", there);
+    }
+    double in = left - 40, size = wide ? 21 : 17;
+    while (size > 12 && size * 1.3 + lines_of(one.text, size, in) * size * 1.2 > room - 18) size -= .5;
+    if (!many_keys) {
+        text(d, 16, y + 8, in, size * 1.3, one.name, FONT_BOLD, size * 1.1, THEME(T_TITLE))->align = 0;
+        agar_ink *t = text(d, 16, y + 10 + size * 1.3, in, lines_of(one.text, size, in) * size * 1.2, one.text, FONT_HAND, size, THEME(T_INK));
+        t->align = 0; t->lines = 0;
+    }
+
+    double x = wide ? left + 10 : 2, across = w->width - x - 2, top = wide ? 0 : many_keys ? y : y + room + 8, button = wide ? 34 : 28;  // the list
+    static const char *const LISTS[3] = {"This page", "Rows 5-7", "Row 8"};
+    bool commons = false;
+    for (int i = 0; i < count; i++) commons |= list[i].common;
+    if (w->help_list == 1 && !commons) w->help_list = 0;
+    snprintf(heading, sizeof heading, "%s", w->help_list ? "On most pages" : title);
+    double tab = wide ? 86 : 78, tabs = 3 * (tab + 4);
+    text(d, x, top, across - tabs - 4, button, heading, FONT_GREEK, wide ? 20 : 16, THEME(T_TITLE))->align = 0;
+    for (int i = 0; i < 3; i++) {
+        double at = x + across - tabs + i * (tab + 4);
+        bool on_ = w->help_list == i;
+        if (i == 1 && !commons) continue;
+        edge(ink(d, INK_PAPER, at, top, tab, button, THEME(on_ ? T_CHOSEN : T_PLATE)), 2, THEME(T_INK));
+        text(d, at + 4, top, tab - 8, button, LISTS[i], FONT_GREEK, 14, THEME(on_ ? T_ON_CHOSEN : T_INK));
+        zone(d, Z_HELP, HELP_LISTS + i, at, top, tab, button);
+    }
+    top += button + 6;
+    double space = w->height - top - 2;
+    if (w->help_list < 2) {
+        int shown[AGAR_HELP + 1], many = 0;
+        for (int i = 0; i < count; i++) if (list[i].common == (w->help_list == 1)) {
+            char where[32], name[40];
+            agar_help_where(&list[i], where);
+            snprintf(name, sizeof name, "%s", list[i].name);
+            snprintf(list[i].name, sizeof list[i].name, "%.30s: %.30s", where, name);
+            shown[many++] = i;
+        }
+        double all = 1e9;
+        for (size = 21; size > 9 && all > space; size -= .5) { all = 0; for (int i = 0; i < many; i++) all += entry_high(&list[shown[i]], size - .5, across); }
+        double more = limit((space - all) / fmax(many, 1), 0, 16);
+        for (int i = 0; i < many; i++) { snprintf(number, sizeof number, "%d", shown[i] + 1); entry(d, &list[shown[i]], number, x, top, across, size); top += entry_high(&list[shown[i]], size, across) + more; }
+        return;
+    }
+    agar_help_item keys_[16];
+    int n = 0;
+    for (int k = 112; k < 128; k++) {
+        const char *label = w->cell[k].label;
+        if (!label[0]) continue;
+        memset(&keys_[n], 0, sizeof keys_[n]);
+        snprintf(keys_[n].name, sizeof keys_[n].name, "%s", label);
+        snprintf(keys_[n].text, sizeof keys_[n].text, "%s", agar_help_control(label, w->song.view));
+        keys_[n++].from = (uint8_t)(k - 111);
+    }
+    int columns = wide ? 3 : 2, upto[4] = {0};
+    double at_x[3], wides[3], tops[3], rooms[3], half = (across - 10) / 2;
+    for (int i = 0; i < columns; i++) {
+        int right_ = i - wide;
+        at_x[i] = right_ < 0 ? 0 : x + right_ * (half + 10);
+        wides[i] = right_ < 0 ? left - 6 : half;
+        tops[i] = right_ < 0 ? y : top;
+        rooms[i] = w->height - tops[i] - 2;
+    }
+    for (size = 20; size > 9; size -= .5) {  // the largest letters with which all of them find a place
+        int i = 0;
+        for (int k = 0; k < columns; k++) {
+            for (double used = 0; i < n && (used += entry_high(&keys_[i], size, wides[k])) <= rooms[k]; i++) {}
+            upto[k + 1] = i;
+        }
+        if (i == n) break;
+    }
+    upto[columns] = n;
+    for (int k = 0; k < columns; k++) {
+        double used = 0, at = tops[k];
+        for (int i = upto[k]; i < upto[k + 1]; i++) used += entry_high(&keys_[i], size, wides[k]);
+        for (int i = upto[k]; i < upto[k + 1]; i++) {
+            snprintf(number, sizeof number, "%d", keys_[i].from);
+            entry(d, &keys_[i], number, at_x[k], at, wides[k], size);
+            at += entry_high(&keys_[i], size, wides[k]) + limit((rooms[k] - used) / fmax(upto[k + 1] - upto[k], 1), 0, 8);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- where the parts are
 
 typedef struct { double main, below, below_high, parameters, tracks, control, key; } parts;
@@ -669,6 +805,7 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
     double k7 = p.control - GAP - p.tracks;
     out->count = out->points = w->zones = 0;
     if (w->width < 100 || w->height < 100) return;
+    if (w->page == PAGE_HELP) { help_page(d); return; }
     if (w->page == PAGE_GRID) { keys(d, 0, 8, 0, w->height, w->song.view == AV_NOTE ? 4 : agar_view_rows(&w->song)); return; }
     if (w->page == PAGE_TRACKS) keys(d, 0, 7, 0, p.main, 0);
     if (w->page == PAGE_COLUMNS) {
@@ -696,6 +833,7 @@ void agar_window_init(agar_window *w, agar_biblion *roll) {
     memset(w, 0, sizeof *w);
     w->roll = roll;
     w->interval = 4;
+    w->help_key = -1;
 }
 
 void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const agar_cell *cells, double width, double height, double time) {
@@ -725,6 +863,12 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
     if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
     else if (song->view == AV_PATTERNS || song->view == AV_TEMPO || song->view == AV_NOTE) w->page = PAGE_GRID;
     else w->page = song->view == AV_ROLL ? w->curve ? PAGE_CURVE : PAGE_ROLL : song->view == AV_TRACKS ? PAGE_TRACKS : song->view == AV_PAGE || song->view == AV_LENGTH ? PAGE_GRID : PAGE_COLUMNS;
+    if (song->help_asked != w->help_asked) {  // Help was opened, or a key of the grid was pressed in it
+        if (song->help_key < 0) w->help_list = 0; else if (w->help_list == 2) w->help_list = 0;
+        w->help_asked = song->help_asked;
+        w->help_key = song->help_key;
+    }
+    if (song->help) { w->page = PAGE_HELP; return; }
     if (w->curve) {
         const agar_rolled *q = picked(w);
         if (song->view != AV_ROLL || song->cur != w->curve_track || !track(w)->mpe || (!q && !w->ours)) { w->curve = false; if (w->page == PAGE_CURVE) w->page = PAGE_ROLL; }
@@ -861,6 +1005,8 @@ void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x
     if (what == Z_FACT && w->petri == PETRI_INTERVALS) w->interval = index;
     if (what == Z_ROUND) agar_do(r, AGAR_DO_ROUND, index);
     if (what == Z_LANE) w->lane = index;
+    if (what == Z_HELP && index >= HELP_LISTS) w->help_list = index - HELP_LISTS;
+    if (what == Z_HELP && index < HELP_LISTS) { w->help_key = w->help_key == index ? -1 : index; if (w->help_list == 2) w->help_list = 0; }
     if (what == Z_CURVE && index == CURVE_DONE) w->curve = false;
     if (what == Z_CURVE && index == CURVE_WIDER) w->zoom = w->zoom == 2 ? 0 : w->zoom + 1;
     if (what == Z_CURVE && index == CURVE_FLAT && w->curve) { change_curve(w, c); agar_curve_flat(&w->drawn, w->lane); w->waits = true; send_curve(w, c); }

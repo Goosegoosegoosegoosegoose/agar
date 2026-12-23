@@ -59,10 +59,21 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | Row | What it does |
 | --- | --- |
 | 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step for the note menu, see below. Hold several at once, or tap them with **Ctrl**, to change them together with rows 5 and 6 |
-| 5 | 16 values for the chosen parameter |
+| 5 | 16 values for the chosen parameter. It is dark on a parameter's own page, because row 1 has them there |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
-| 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Petri, Biblion, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, Fill in Euclid |
+| 8 | Play, Help, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Biblion, Petri, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, Fill in Euclid |
+
+### Help
+
+**Help** is the bright yellow key in the bottom row (row 8, key 2), on every page. The **?** at the top of the window does the same.
+
+- **Hold it** for a look, or **tap it** to keep it open. Tap it again to close it.
+- The window shows the page you are on as a small picture, with a number on every block of keys, and says what each block does.
+- While Help is open, **press any key on the grid**. The window tells you what it does, and nothing happens to your music. You can also tap a key in the picture.
+- **Rows 5-7** and **Row 8** at the top right explain the keys that are the same on most pages.
+
+### Colors
 
 Row 6 has four colors, one for each group of parameters:
 
@@ -77,7 +88,9 @@ A parameter's page and its values have the color of its group. A second function
 - **Green** steps and notes have settings of their own. Clear and the step takes them away.
 - **Prev and Next** are lit if there is a page that way, and white if the music is on it right now. The window shows which page it is, like 2/4.
 
-Keys 11, 12 and 13 of the bottom row are the three modes. They are there on every page, and the lit one is where you are.
+### The three modes
+
+Keys 11, 12 and 13 of the bottom row are the three modes: Euclid, Biblion and Petri. They are there on every page, and the lit one is where you are.
 
 - **Euclid** makes the patterns: the steps, the parameters and everything on this page so far. Tap it from anywhere to get to the steps. Tap it again for all tracks: it shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
 - **Petri** is for playing and for learning scales, on rows 1-6. The notes are laid out in fourths: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
@@ -135,7 +148,7 @@ Notes outside the track's scale go to the nearest note that is in it, and you he
 Tap **Pattern** (row 8, key 3).
 
 - Row 1 has the 16 patterns of a bank. Tap one to change to it. While music plays, it comes in on the next bar, exactly.
-- Row 2 has the 16 banks. **Bank** goes to the next one.
+- Row 2 has the 16 banks.
 - Row 4 says when a new pattern comes in: now, on the beat, or after 1 to 8 bars.
 
 Nothing has to be saved: whatever you do in a pattern stays in it. A pattern that is still empty starts with the same channels and scales. Tap the one that plays to call a change off. Hold Pattern, choose one and let go, and you are back on the page you came from.
@@ -185,7 +198,8 @@ Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold
 | Ctrl | The Values row shows the parameter's second function, such as Probability for Velocity. Steps: tap several to change them together. Pitch page: the Oct keys move the notes |
 | Ctrl and Clear | Copy. Tap a track, a step or a parameter, then tap where it goes |
 | Length | When the track starts over |
-| Bank, Pattern | The patterns |
+| Help | What every key of this page does |
+| Pattern | The patterns, in 16 banks |
 | Tempo | The beat, and the count before recording |
 | Undo | Takes back the last 50 changes, one at a time |
 | Prev, Next | Which 16 steps to show, for longer tracks. An octave down or up in Petri |

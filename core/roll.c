@@ -7,7 +7,7 @@
 //             from Pulses yours. Hold a note and tap in its row:
 //             it ends there. Keep holding: the note menu opens, see note.c
 //   row 7     key 8 freezes, key 16 goes up    (free on the other pages)
-//   row 8     key 13 opens and closes, key 16 goes down, right under Up
+//   row 8     key 12 opens and closes, key 16 goes down, right under Up
 //
 // The screen's big roll (biblion.c) changes the same notes with messages of its own, see agar_roll_do.
 #include "agar.h"
