@@ -54,6 +54,7 @@ Small white ticks are repeats. A small hollow orange note shows where Voicing, S
 | Random | Moves what is drawn, and its velocity and length, a different amount for each step |
 | Cycles | What is drawn belongs to every round. A round can have its own Pulses, Rotate, Range and so on |
 | Sustain | A part of the drawn length. 100% = as drawn |
+| Ties (row 4 of the Sustain page) | Hold a drawn note longer, step by step. Setting a shorter length by hand takes the ties behind it away. A note drawn on a tied step plays, so its tie is gone |
 | Timing, Delay | Move the start. The length stays |
 | Probability | Leaves out the whole step, chord and all |
 | Transpose | Moves everything, on the roll too |

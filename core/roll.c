@@ -71,18 +71,21 @@ int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rol
         const agar_note *own = agar_own(t, step) ? t->lock_notes[agar_slot(t, step)] : NULL;
         if (own) m = agar_pool(t, step, pitch);
         bool rests = false;
+        int place = step;
         for (int h = 0; h < heard; h++) {
             if (now[h].step != step) continue;
+            place = now[h].place;
             rests = now[h].rests && c && atomic_load(&c->running);
             if (!own && m < AGAR_POOL) pitch[m++] = now[h].pitch;
         }
+        double len = AGAR_DIVISIONS[t->v[AP_DIVISION]], tied = agar_held(t, start + place * len, filling(c)) / len;
         for (int i = 0; i < m; i++) {
-            int at = first[step], steps = own ? own[i].steps : 1, p = in_midi(pitch[i]);
+            int at = first[step], drawn_ = own ? own[i].steps : 1, steps = tied > 0 && drawn_ < 1 + tied ? (int)ceil(1 + tied - 1e-6) : drawn_, p = in_midi(pitch[i]);
             while (at < count && out[at].pitch != p) at++;
             if (at < count && out[at].steps >= steps) continue;  // two notes the scale bent into one
             if (at == count) count++;
             int velocity = clamp(agar_get(t, AP_VELOCITY, step) + (own ? own[i].louder : 0), 1, 127);
-            out[at] = (agar_rolled){(uint8_t)step, (uint8_t)p, (uint8_t)clamp(steps, 1, n), (uint8_t)velocity, !own, rests, own && t->mpe ? own[i].curve : 0, (float)(steps * agar_get(t, AP_SUSTAIN, step) / 100.)};
+            out[at] = (agar_rolled){(uint8_t)step, (uint8_t)p, (uint8_t)clamp(steps, 1, n), (uint8_t)velocity, !own, rests, own && t->mpe ? own[i].curve : 0, (float)fmax(drawn_ * agar_get(t, AP_SUSTAIN, step) / 100., tied > 0 ? tied + fmin(drawn_ * agar_get(t, AP_SUSTAIN, step) / 100., 1) : 0)};
         }
     }
     first[n] = count;
@@ -127,6 +130,7 @@ bool agar_roll_all_drawn(const agar_track *t) {
 static void stay(agar_track *t, int j) {  // a hit by hand, whatever Pulses does
     if (t->hand[j] < 0) t->v[AP_PULSES]++;  // Pulses counts this place again, so the other hits don't move
     t->hand[j] = 1;
+    t->locked[j] &= (uint16_t)~(1u << AL_TIE);  // it plays now, so it holds nothing
 }
 
 static void silence(agar_track *t, int step) {
@@ -138,6 +142,13 @@ static void silence(agar_track *t, int step) {
     if (!agar_hit(t, step)) return;
     t->hand[j] = -1;
     t->v[AP_PULSES] = (int16_t)(clamp(t->v[AP_PULSES], 1, t->v[AP_STEPS]) - 1);
+}
+
+// A length was set by hand: ties don't make the note longer than that.
+static void untie(agar_track *t, int step, int steps) {
+    int n = t->v[AP_STEPS], way = t->v[AP_DIRECTION] == REVERSE ? n - 1 : 1;
+    for (int i = 1, at = (step + way) % n; i < n && agar_tied(t, at); i++, at = (at + way) % n)
+        if (i >= steps) t->locked[agar_slot(t, at)] &= (uint16_t)~(1u << AL_TIE);
 }
 
 static bool mono(const agar_track *t, int step) { return agar_get(t, AP_STYLE, step) >= 5; }
@@ -487,6 +498,7 @@ static bool end_held(agar_core *c, int step, int pitch) {
         int steps = mod(step - from, n) + 1;  // a key to the left: over the end of the track and on
         if (q->steps == steps && steps > 1) steps--;  // the end it has already: one less
         q->steps = (uint8_t)steps;
+        untie(t, from, steps);
         agar_pool(t, from, notes);
         c->roll.key[k].pitch = (uint8_t)in_midi(notes[i]);
         c->roll.key[k].state = TURNED;
@@ -761,6 +773,7 @@ void agar_roll_do(agar_core *c, uint32_t v) {
             SAY(s, "For this note only", "%s velocity %d", name, value);
         } else {
             t->lock_notes[agar_slot(t, c->roll.step)][i].steps = (uint8_t)value;
+            untie(t, c->roll.step, value);
             say_length(c, t, c->roll.step, c->roll.pitch, value);
         }
     } else if (command == AGAR_ROLL_END || command == AGAR_ROLL_CANCEL) {

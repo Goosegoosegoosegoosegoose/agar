@@ -21,6 +21,7 @@ static const char *const TAIL_NAMES[] = {"Choke", "Tail"};
 static const char *const DRIFT_NAMES[] = {"Same", "16 rounds", "12 rounds", "8 rounds", "6 rounds", "4 rounds", "3 rounds", "2 rounds", "Always new"};  // how long a step keeps its random amounts
 static const char *const ORDER_NAMES[] = {"Up", "Down"};
 static const char *const DIRECTION_NAMES[] = {"Forward", "Reverse", "Ping-pong"};
+static const char *const TIE_NAMES[] = {"Off", "On"};
 static const char *const FILL_NAMES[] = {"Always", "In Fill", "No Fill"};
 static const char *const ROUND_NAMES[] = {"All", "1 of 2", "2 of 2", "1 of 3", "2 of 3", "3 of 3", "1 of 4", "2 of 4", "3 of 4", "4 of 4", "1 of 5", "2 of 5", "3 of 5", "4 of 5", "5 of 5", "1 of 6", "2 of 6", "3 of 6", "4 of 6", "5 of 6", "6 of 6", "1 of 7", "2 of 7", "3 of 7", "4 of 7", "5 of 7", "6 of 7", "7 of 7", "1 of 8", "2 of 8", "3 of 8", "4 of 8", "5 of 8", "6 of 8", "7 of 8", "8 of 8"};  // in the order of AGAR_ONE_OF
 // Half steps above the root, one bit each. core/theory.c names the same notes; the tests compare the two.
@@ -71,6 +72,7 @@ const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_DIRECTION] = CHOICE("direction", "Direction", DIRECTION_NAMES, 0, -1),
     [AP_ROUNDS] = {"rounds", "Rounds", AGAR_CHOICE, 0, 35, 0, AL_ROUNDS, 16, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 20, 28, 31, 33, 35}, ROUND_NAMES, ""},
     [AP_FILL] = CHOICE("fill", "Fill", FILL_NAMES, 0, AL_FILL),
+    [AP_TIE] = CHOICE("tie", "Tie", TIE_NAMES, 0, AL_TIE),  // only ever for single steps
 };
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -159,7 +161,15 @@ static int taken_out(const agar_track *t) {
     return n;
 }
 
-bool agar_hit(const agar_track *t, int step) {
+bool agar_tied(const agar_track *t, int step) {
+    if (step < 0 || step >= t->v[AP_STEPS]) return false;
+    int j = agar_slot(t, step);
+    return t->locked[j] >> AL_TIE & 1 && t->lock[j][AL_TIE];
+}
+
+bool agar_hit(const agar_track *t, int step) { return agar_struck(t, step) && !agar_tied(t, step); }
+
+bool agar_struck(const agar_track *t, int step) {
     int n = t->v[AP_STEPS];
     if (step < 0 || step >= n) return false;
     int j = agar_slot(t, step);
@@ -200,6 +210,20 @@ bool agar_due(const agar_track *t, int step, int64_t round, bool fill) {
     if (!rounds) return true;
     agar_which_round(rounds, &which, &count);
     return ((round % count) + count) % count == which - 1;
+}
+
+double agar_held(const agar_track *t, double start, bool fill) {
+    double len = AGAR_DIVISIONS[t->v[AP_DIVISION]], loop = AGAR_LENGTHS[t->v[AP_LENGTH]], at = start;
+    for (int i = 0; i < 2 * t->v[AP_STEPS]; i++) {  // there and back with Ping-pong
+        double next = at + len, turn = isinf(loop) ? 0 : floor(at / loop + 1e-6) * loop;
+        if (!isinf(loop) && next > turn + loop - 1e-6) next = turn = turn + loop;  // Length starts the track over
+        int place = (int)((int64_t)floor((next - turn) / len + 1e-6) % t->v[AP_STEPS]);
+        if (isinf(loop)) place = (int)((((int64_t)floor(next / len + 1e-6)) % t->v[AP_STEPS] + t->v[AP_STEPS]) % t->v[AP_STEPS]);
+        int step = agar_step_at(t, place, agar_pass_number(t, next));
+        if (!agar_tied(t, step) || !agar_due(t, step, agar_round(t, next), fill)) break;
+        at = next;
+    }
+    return at - start;
 }
 
 void agar_unheard(const agar_track *t, int *from, int *to) {

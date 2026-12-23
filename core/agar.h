@@ -73,7 +73,7 @@ enum {
     AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
     AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_TIMING, AP_DELAY, AP_PITCH,
     AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_TIMING_SPREAD, AP_TAIL, AP_ORDER,
-    AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, AP_DRIFT, AP_DIRECTION, AP_ROUNDS, AP_FILL,
+    AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, AP_DRIFT, AP_DIRECTION, AP_ROUNDS, AP_FILL, AP_TIE,
     AP_COUNT
 };
 enum { AGAR_PLAIN, AGAR_TWO_SIDED, AGAR_CHOICE };
@@ -90,7 +90,7 @@ typedef struct {
 extern const agar_param AGAR_PARAMS[AP_COUNT];
 
 // What one step can have for itself.
-enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_TIMING, AL_ROUNDS, AL_FILL, AL_VALUES, AL_NOTES = AL_VALUES };
+enum { AL_VELOCITY, AL_PROBABILITY, AL_SUSTAIN, AL_REPEATS, AL_RAMP, AL_TIME, AL_PACE, AL_PITCH, AL_VOICING, AL_STYLE, AL_RANGE, AL_TIMING, AL_ROUNDS, AL_FILL, AL_TIE, AL_VALUES, AL_NOTES = AL_VALUES };
 #define AGAR_ENDLESS 49  // repeats without end
 enum { FORWARD, REVERSE, PING_PONG };
 enum { FILL_ALWAYS, FILL_ONLY, FILL_NOT };  // plays always, only while Fill is on, only while it is off
@@ -180,6 +180,9 @@ void agar_which_round(int value, int *which, int *count);  // the other way roun
 bool agar_backwards(const agar_track *t, int64_t pass);  // does this pass through its steps run from the last to the first?
 int agar_step_at(const agar_track *t, int place, int64_t pass);  // the step that comes at this place of a pass
 int64_t agar_pass_number(const agar_track *t, double start);  // which pass this place in the song is in
+bool agar_tied(const agar_track *t, int step);  // it doesn't strike, it holds the note before it. agar_hit is false there
+bool agar_struck(const agar_track *t, int step);  // a hit, or it would be one without its tie
+double agar_held(const agar_track *t, double start, bool fill);  // how much longer ties hold what the step at this place in the song plays, in 16ths
 bool agar_due(const agar_track *t, int step, int64_t round, bool fill);  // do Rounds and Fill let it play?
 void agar_unheard(const agar_track *t, int *from, int *to);  // the steps that Length never gets to
 double agar_phrase(int shape, double x);  // x 0-1 over the whole length, result -1 to 1
@@ -231,6 +234,7 @@ typedef struct {
     int64_t round;          // of its track, when its pulse began
     int8_t slot;            // a long note of this step's own, drawn as this pitch. -1: anything else
     double on, off, began;  // began: its pulse
+    float tied;             // how much longer ties hold it
     bool taught;             // from a theory page or a game
     // On an MPE track only:
     uint8_t mpe, holder;     // holder: live key + 1 that holds it, 0 for none
@@ -244,6 +248,7 @@ typedef struct {  // a pulse and the repeats it still has to play
     int64_t round;
     int64_t at;             // where in the track's chance sequence it started
     double start;           // its place in the song, in 16ths: Phrase goes by it
+    double tied;            // how much longer ties hold it
     double began, next, gap;
 } agar_echo;
 

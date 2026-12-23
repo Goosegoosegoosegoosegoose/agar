@@ -19,10 +19,10 @@ Judge a new feature by whether it serves this idea.
 ## Where it stands
 
 - It runs in AUM on a real iPad with a real grid, installed through AltStore with a free Apple ID.
-- 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), steps that play only in some rounds or only in a Fill (When), Direction, Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
+- 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), steps that play only in some rounds or only in a Fill (When), ties, Direction, Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
 - Recording into Biblion, with a count-in and with MPE (`core/record.c`). Curves can be drawn in the window.
 - The window follows the grid in all three modes (`core/window.c`).
-- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, Direction, Random and drawing curves.
+- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, Direction, Random and drawing curves.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
 ## Decisions
@@ -48,6 +48,7 @@ Judge a new feature by whether it serves this idea.
 - **Prev and Next are keys 14 and 15 of row 8 in every mode, and key 16 belongs to the mode.** So Down lies right under Up, and Layout under Move. In Euclid it is Fill.
 - **A place is not a step.** A track goes through its places in time, and `agar_step_at` says which step is there: another one if the track runs backwards. Swing, Phrase and the end of a pass go by the place, everything a step has for itself by the step.
 - **Rounds and Fill are asked last,** in `agar_due`. The step stays a hit, so Pulses, Freeze and Biblion don't change, and Style doesn't count a pulse that is silent. `tests/test_when.c` works all of it out a second time and compares.
+- **A tie is a setting of a step** (`AP_TIE`), and `agar_hit` is false there. So Pulses, Freeze, Biblion and the end of repeats need no rule of their own; `agar_struck` says what would be there without it. How long a note is held is worked out when it starts (`held` in `core/engine.c`), and for the screen by `agar_held`.
 - **Fill isn't part of the song:** it isn't saved, and Undo leaves it alone.
 - A step's own settings turn with the hits when Rotate moves them.
 - **Names:** what people see says Petri. What identifies the plugin stays Agar: bundle ids, component `aumi agar Scnc`, the word `agar` in saved songs, this repository's address, the release's file names, `agar.lua`. Changing those breaks updates and saved sessions.

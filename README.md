@@ -122,6 +122,12 @@ Hold **When** (row 6, key 16) for its page.
 
 A step that is silent this time is dark, on the grid and in the window. Every step counts for itself: one can play every 3rd round and another every 4th.
 
+### Ties
+
+Hold **Sustain** for its page. Row 4 has a key for each step: tap one to tie it. A tied step doesn't play. It holds the note before it, so two ties make a note three steps long. In the last step the note lasts as long as Sustain says. Ties work on hits from Pulses and on notes you drew, over the end of the track and in every direction. They turn along with Rotate.
+
+Tied steps are pink, like the long notes in Biblion. Tap one on the steps and it plays again. With **When**, a tie can hold in some rounds only: in the others the step is silent.
+
 ### Direction
 
 Row 3 of the **Division** page: **Forward**, **Reverse** from the last step to the first, or **Ping-pong**, there and back. Each track has its own. With Cycles, a single round can run backwards. Notes are not turned round: each one still starts and then lasts, and swing stays where it was.

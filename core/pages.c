@@ -26,7 +26,7 @@ enum { P_STEPS, P_PULSES, P_DIVISION, P_CYCLES, P_REPEATS, P_TIME, P_VOICING, P_
 static const par_info PARS[16] = {
     {"Steps", AP_STEPS, -1, -1, 9}, {"Pulses", AP_PULSES, AP_ROTATE, -1, 8}, {"Division", AP_DIVISION, AP_DIRECTION, -1, 7}, {"Cycles", AP_CYCLES, -1, -1, 15},
     {"Repeats", AP_REPEATS, AP_RAMP, AP_TAIL, 2}, {"Time", AP_TIME, AP_PACE, -1, 3}, {"Voicing", AP_VOICING, AP_STYLE, AP_ORDER, 12}, {"Range", AP_RANGE, AP_PHRASE, AP_PHRASE_LENGTH, 13},
-    {"Velocity", AP_VELOCITY, AP_PROBABILITY, -1, 1}, {"Sustain", AP_SUSTAIN, -1, -1, 6}, {"Random", AP_RANDOM, AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, 14}, {"Timing", AP_TIMING, AP_DELAY, AP_TIMING_SPREAD, 5},
+    {"Velocity", AP_VELOCITY, AP_PROBABILITY, -1, 1}, {"Sustain", AP_SUSTAIN, -1, AP_TIE, 6}, {"Random", AP_RANDOM, AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, 14}, {"Timing", AP_TIMING, AP_DELAY, AP_TIMING_SPREAD, 5},
     {"Pitch", AP_PITCH, -1, -1, 10}, {"Scale", AP_SCALE, AP_ROOT, -1, 11}, {"Channel", AP_CHANNEL, -1, -1, 0}, {"When", AP_ROUNDS, AP_FILL, -1, 4}};
 
 enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_EUCLID, K_PETRI, K_BIBLION, K_PREV, K_NEXT, K_OURS };
@@ -350,7 +350,24 @@ static cell per_step(ctx *x, int param, int hue) {
 }
 
 static cell page_velocity(ctx *x) { return x->r < 3 ? per_step(x, AP_VELOCITY, 1) : bar(x, AP_PROBABILITY, 15); }
-static cell page_sustain(ctx *x) { return x->r < 3 ? per_step(x, AP_SUSTAIN, 6) : bar(x, AP_SUSTAIN, 5); }
+static void tie(agar_track *t, int step, bool on) {
+    if (on) agar_set(t, AP_TIE, step, 1); else t->locked[agar_slot(t, step)] &= (uint16_t)~(1u << AL_TIE);
+}
+static bool resting(const ctx *x, int step) { return agar_resting(x->c, x->t, step); }
+static cell page_sustain(ctx *x) {  // a column per step, and the ties below
+    if (x->r < 3) return per_step(x, AP_SUSTAIN, 6);
+    int s = window(x->s, x->t) + x->x;
+    if (s >= x->t->v[AP_STEPS]) return dark();
+    bool tied = agar_tied(x->t, s);
+    if (x->tap) {
+        x->did = true;
+        tie(x->t, s, !tied && !x->clear);
+        SAY(x->s, tied || x->clear ? "" : "It holds the note before it and doesn't play one itself", "Step %d %s", s + 1, tied || x->clear ? "not tied" : "tied");
+        return dark();
+    }
+    cell k = tied ? lit("Tie", resting(x, s) ? .3 : .85, 14) : num(s + 1, hit_at(x, s) ? .4 : .13, 9);
+    return playhead(x, k, s);
+}
 
 static cell page_timing(ctx *x) {
     static const char *const WHICH[3] = {"Timing moves every second step", "Timing moves steps 3 and 4 of every four", "Timing moves steps 5 to 8 of every eight"};
@@ -688,7 +705,6 @@ static cell page_random(ctx *x) {
 
 // When a step plays: in which rounds, and whether Fill has a say. For the whole track, or for the steps that are picked below.
 static void pick_more(agar_song *s, int step);
-static bool resting(const ctx *x, int step) { return agar_resting(x->c, x->t, step); }
 static void say_rounds(agar_song *s) {
     int which, count;
     agar_which_round(agar_get(&s->p.t[s->cur], AP_ROUNDS, s->step), &which, &count);
@@ -898,6 +914,12 @@ static void flip(ctx *x, int s) {  // adds or takes out a hit
     agar_track *t = x->t;
     bool hit = hit_at(x, s);
     int j = agar_slot(t, s), was = t->hand[j];
+    if (agar_tied(t, s)) {  // it plays again
+        tie(t, s, false);
+        if (!agar_hit(t, s)) { if (was < 0) t->v[AP_PULSES]++; t->hand[j] = 0; if (!agar_hit(t, s)) t->hand[j] = 1; }
+        SAY(x->s, "", "Track %d, step %d on, not tied", x->track + 1, s + 1);
+        return;
+    }
     t->hand[j] = 0;  // back to what Pulses made, or by hand if that isn't it
     if (was < 0) t->v[AP_PULSES]++;
     else if (agar_hit(t, s) == hit) {
@@ -917,6 +939,7 @@ static cell step_key(ctx *x, int s) {
     if (s >= x->t->v[AP_STEPS]) return dark();
     bool hit = hit_at(x, s);
     cell k = lit(x->t->locked[agar_slot(x->t, s)] ? "*" : "", hit ? .35 + .65 * agar_get(x->t, AP_VELOCITY, s) / 127 : .13, x->t->hand[agar_slot(x->t, s)] > 0 ? 2 : 9);
+    if (agar_tied(x->t, s)) k = lit("Tie", resting(x, s) ? .2 : .4, 14);
     if (hit && resting(x, s)) k.on = .27;
     if (!heard(x->t, s)) k.on = hit ? .27 : .06;
     return k;
@@ -1157,13 +1180,13 @@ static bool clear_key(agar_song *s, int r, int x) {  // on the parameter row and
 }
 
 static void copy_step(agar_track *to, int b, const agar_track *from, int a) {
-    bool hit = agar_hit(from, a);
+    bool hit = agar_struck(from, a);
     int j = agar_slot(to, b), i = agar_slot(from, a);
     if (to->hand[j] < 0) { to->hand[j] = 0; to->v[AP_PULSES]++; }
-    if (agar_hit(to, b) != hit) {
+    if (agar_struck(to, b) != hit) {
         if (hit) to->hand[j] = 1;
         else if (to->hand[j] > 0) to->hand[j] = 0;
-        if (agar_hit(to, b) != hit) { to->hand[j] = -1; to->v[AP_PULSES]--; }
+        if (agar_struck(to, b) != hit) { to->hand[j] = -1; to->v[AP_PULSES]--; }
     }
     to->locked[j] = from->locked[i];
     memcpy(to->lock[j], from->lock[i], sizeof to->lock[j]);
@@ -1546,7 +1569,7 @@ static void open_page(agar_song *s, int par) {
     static const char *const HINTS[16] = {
         "Tap how many steps the track has", "Pulses on top, then Rotate, then the rhythm: tap it to add or remove hits", "Division on the left with Direction, Time on the right, Pace below", "How many rounds on top, then the rounds: pick one and give it settings of its own",
         "Repeats, Ramp, Time with Choke and Tail, Pace", "Division on the left, Time on the right, Pace below", "Voicing on top, then Style as chords or single notes, up or down",
-        "Range on top, then the shape and its length in bars", "A column per step, with Probability below", "A column per step, with the whole track below",
+        "Range on top, then the shape and its length in bars", "A column per step, with Probability below", "A column per step. Below: tap a step to tie it to the one before",
         "How much changes from step to step: notes, velocity, length. Below: Drift, and New", "Timing, then Delay, then which steps move", "Notes on the left, circle of fifths on the right",
         "Scale, then Root, then more scales, then your own", "Main channel, then extra channels. Below: the channel it records from, and MPE", "Every how many rounds, then which one. Below: Fill, then the steps it is for"};
     s->par = par;

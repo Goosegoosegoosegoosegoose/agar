@@ -86,7 +86,7 @@ PICTURES = {
     "voicing": lambda: page(VOICING, "Voicing", "Chords", "Single notes"),
     "range": lambda: page(RANGE, "Range", "Phrase, length", "Above", "Below"),
     "velocity": lambda: page(VELOCITY, "Loud", "Medium", "Soft", "Probability"),
-    "sustain": lambda: page(SUSTAIN, "Long", "Medium", "Short", "Whole track"),
+    "sustain": lambda: Agar().hold(PAR + SUSTAIN).tap(49, 50, 56).picture(["Long", "Medium", "Short", "Ties", *BELOW]),
     "random": lambda: page(RANDOM, "Notes", "Velocity", "Length", "Drift, New"),
     "cycles": lambda: Agar().hold(PAR + CYCLES).tap(3, 17, PAR + PULSES, VAL + 3).hold(PAR + CYCLES).tap(17).picture(["How many", "The rounds", "", "All", *BELOW]),
     "patterns": lambda: Agar().tap(CTL + 2, 1, 48).tap(TRK, PAR + PULSES, VAL + 5).tap(CTL + 2, 0, 50, 6).picture(["Patterns", "Banks", "", "It comes in", *BELOW]),

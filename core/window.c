@@ -334,10 +334,10 @@ static void strip(pen *d, double y, double h) {  // the 16 steps with their note
     for (int i = 0; i < 16; i++) {
         int step = from + i;
         bool there = step < n, mine = there && agar_hit(t, step) && agar_own(t, step), hit = there && agar_hit(t, step);
-        agar_ink *q = box(d, i * wide, y, wide - GAP, h, 9, step == w->now ? shade(0, 7) : hit ? shade(mine ? 2 : 9, agar_due(t, step, w->turn, w->fill) || w->now < 0 ? 3 : 1) : there ? shade(9, 0) : 0x1E1A17FF);
+        agar_ink *q = box(d, i * wide, y, wide - GAP, h, 9, step == w->now ? shade(0, 7) : there && agar_tied(t, step) ? shade(14, agar_due(t, step, w->turn, w->fill) || w->now < 0 ? 2 : 1) : hit ? shade(mine ? 2 : 9, agar_due(t, step, w->turn, w->fill) || w->now < 0 ? 3 : 1) : there ? shade(9, 0) : 0x1E1A17FF);
         if (there && (step == w->song.step || w->song.more_steps >> step & 1)) edge(q, 3, WHITE);
         if (there) zone(d, Z_STEP, step, i * wide - GAP / 2, y, wide, h);
-        if (there && !hit) { char number[4]; snprintf(number, sizeof number, "%d", step + 1); text(d, i * wide, y + h - 21, wide - GAP, 18, number, FONT_HAND, 15, step == w->now ? BLACK : 0x8FB4BCFF); }
+        if (there && !hit) { char number[4]; snprintf(number, sizeof number, agar_tied(t, step) ? "Tie" : "%d", step + 1); text(d, i * wide, y + h - 21, wide - GAP, 18, number, FONT_HAND, 15, step == w->now ? BLACK : 0x8FB4BCFF); }
     }
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < w->count; i++) {

@@ -402,9 +402,12 @@ static int voiced(const agar_track *t, int step, uint32_t k, int out[AGAR_POOL])
 // Random length: from a quarter to four times as long, at the most.
 double agar_random_length(const agar_track *t, int step, int64_t round) { return t->v[AP_RANDOM_SUSTAIN] ? pow(2, agar_wild(t, 2, step, round) * t->v[AP_RANDOM_SUSTAIN] / 7.5) : 1; }
 
+// Ties hold a note over the steps after it. In the last one it lasts as long as it does in its own.
+static double lasting(const agar_track *t, double one, int steps, double tied) { return fmax(one * steps, tied > 0 ? tied + fmin(one * steps, AGAR_DIVISIONS[t->v[AP_DIVISION]]) : 0); }
+
 // What a pulse plays (done = 0) or one of its repeats. k: how often the track has played, for Style. x: the place in the
 // song, for Phrase. since: the time since the pulse.
-static int sounds(const agar_track *t, int step, int64_t round, int done, uint32_t k, double x, double since, sound out[AGAR_POOL]) {
+static int sounds(const agar_track *t, int step, int64_t round, int done, uint32_t k, double x, double since, double tied, sound out[AGAR_POOL]) {
     int n[AGAR_POOL], count = voiced(t, step, k, n);
     x += 1e-6;  // a note on the edge between two parts of a shape belongs to the new one, however x was rounded
     double phrase = x / (16 * (1 << t->v[AP_PHRASE_LENGTH]));
@@ -422,7 +425,7 @@ static int sounds(const agar_track *t, int step, int64_t round, int done, uint32
         out[i].pitch = pitch;
         out[i].from = from;
         out[i].velocity = clamp(agar_get(t, AP_VELOCITY, step) + as.louder + louder, 1, 127) + agar_get(t, AP_RAMP, step) * RAMP_PER_STEP * done;
-        out[i].length = fmax(one * as.steps - since, one);  // the repeats of a long note end where it ends
+        out[i].length = fmax(lasting(t, one, as.steps, tied) - since, one);  // the repeats of a long note end where it ends
     }
     return count;
 }
@@ -436,11 +439,11 @@ static void echo_play(agar_core *c, sink *o, agar_echo *e) {
     if (!e->done || chance <= 0 || c->chance[e->track][mod64(e->at + e->done * 3, 16)] >= chance / 8.f) {
         // With Choke, pulses and repeats go through Style together. With Tail, every pulse starts it over.
         sound n[AGAR_POOL];
-        int slot = agar_slot(t, step), count = sounds(t, step, e->round, e->done, t->v[AP_TAIL] ? (uint32_t)e->done : c->walk[e->track]++, e->start + e->next - e->began, e->next - e->began, n);
+        int slot = agar_slot(t, step), count = sounds(t, step, e->round, e->done, t->v[AP_TAIL] ? (uint32_t)e->done : c->walk[e->track]++, e->start + e->next - e->began, e->next - e->began, e->tied, n);
         for (int i = 0; i < count; i++) {
             const agar_note *q = &t->lock_notes[slot][n[i].from];
-            bool own = agar_own(t, step), lasts = own && q->steps > 1;
-            track_note(c, o, e->track, n[i].pitch, n[i].velocity, e->next, n[i].length, own ? &(agar_voice){.slot = (int8_t)(lasts ? slot : -1), .drawn = q->pitch, .began = e->began, .round = e->round, .curve = t->mpe ? q->curve : 0} : NULL);
+            bool own = agar_own(t, step), lasts = own && (q->steps > 1 || e->tied > 0);
+            track_note(c, o, e->track, n[i].pitch, n[i].velocity, e->next, n[i].length, own || e->tied > 0 ? &(agar_voice){.slot = (int8_t)(lasts ? slot : -1), .drawn = q->pitch, .began = e->began, .tied = (float)e->tied, .round = e->round, .curve = own && t->mpe ? q->curve : 0} : NULL);
         }
     }
     if (++e->done > repeats && repeats != AGAR_ENDLESS) { e->active = false; return; }
@@ -452,13 +455,15 @@ static void echo_play(agar_core *c, sink *o, agar_echo *e) {
 static void follow(agar_core *c) {
     for (int i = 0; i < c->voice_count; i++) {
         agar_voice *v = &c->voices[i];
-        if (v->slot < 0 || isinf(v->off)) continue;
+        if (isinf(v->off)) continue;
+        if (v->slot < 0 && v->tied > 0 && c->song.p.t[v->track].mute) v->off = fmin(v->off, c->clock);
+        if (v->slot < 0) continue;
         const agar_track *t = in_round(c, v->track, v->round);
         int n = t->v[AP_STEPS], step = v->slot < n ? (v->slot + t->v[AP_ROTATE]) % n : v->slot, steps = 0;
         if (!t->mute && agar_hit(t, step) && agar_own(t, step))
             for (int k = 0; k < t->lock_note_count[v->slot]; k++) if (t->lock_notes[v->slot][k].pitch == v->drawn) steps = t->lock_notes[v->slot][k].steps;
         double one = agar_get(t, AP_SUSTAIN, step) / 100. * AGAR_DIVISIONS[t->v[AP_DIVISION]] * agar_random_length(t, step, v->round);
-        v->off = steps ? fmax(v->began + one * steps, v->on + one) - JUST_BEFORE : fmin(v->off, c->clock);
+        v->off = steps ? fmax(v->began + lasting(t, one, steps, v->tied), v->on + one) - JUST_BEFORE : fmin(v->off, c->clock);
     }
 }
 
@@ -473,6 +478,7 @@ int agar_pass(const agar_track *t, double start, int walk, bool fill, bool repea
         if (!agar_hit(t, step)) continue;
         double at = shoved(t, step, place, place * len), next = INFINITY, gap = AGAR_DIVISIONS[agar_get(t, AP_TIME, step)], since = 0;
         bool rests = !agar_due(t, step, round, fill);
+        double tied = agar_held(t, start + place * len, fill);
         for (int i = 1; i <= n && isinf(next); i++) {
             int then = agar_step_at(t, (place + i) % n, pass + (place + i) / n);
             if (agar_hit(t, then) && agar_due(t, then, round + (place + i) / n, fill)) next = shoved(t, then, (place + i) % n, (place + i) * len);
@@ -483,7 +489,7 @@ int agar_pass(const agar_track *t, double start, int walk, bool fill, bool repea
             if (done && (tail ? since >= n * len : at + since > next - TOGETHER)) break;  // cut off by the next pulse
             sound now[AGAR_POOL];
             int k = tail ? done : rests ? walk : walk++, m = 0;
-            if ((!done || repeats) && count < max) m = sounds(t, step, round, done, k < 0 ? 0 : (uint32_t)k, start + place * len + since, since, now);
+            if ((!done || repeats) && count < max) m = sounds(t, step, round, done, k < 0 ? 0 : (uint32_t)k, start + place * len + since, since, tied, now);
             for (int i = 0; i < m && count < max; i++)
                 out[count++] = (agar_heard){(uint8_t)step, (uint8_t)(done < 255 ? done : 255), (uint8_t)now[i].from, (uint8_t)now[i].pitch, (uint8_t)clamp(now[i].velocity, 1, 127), k, (float)(at + since), (float)now[i].length, (uint8_t)place, rests};
             since += gap;
@@ -505,6 +511,19 @@ static void new_pass(agar_core *c, int track, const spot *p) {
     c->pass_known[track] = p->place != 0;
 }
 
+// agar_held, for what is really coming: the next round can have settings of its own.
+static double held(agar_core *c, int track, const spot *p) {
+    spot q = *p;
+    double until = p->start;
+    for (int i = 0; i < 2 * c->song.p.t[track].v[AP_STEPS]; i++) {  // there and back with Ping-pong
+        q = spot_after(c, track, q.start);
+        const agar_track *t = in_round(c, track, q.round);
+        if (!agar_tied(t, q.step) || !agar_due(t, q.step, q.round, atomic_load(&c->fill))) break;
+        until = q.start;
+    }
+    return until - p->start;
+}
+
 static void pulse(agar_core *c, sink *o, int track, const spot *p, double at) {
     const agar_track *t = in_round(c, track, p->round);
     agar_echo *e = NULL, *oldest = NULL;
@@ -519,7 +538,7 @@ static void pulse(agar_core *c, sink *o, int track, const spot *p, double at) {
         else if (!e || (e->active && q->next < e->next)) e = q;
     }
     if (endless >= ENDLESS_AT_ONCE) e = oldest;
-    *e = (agar_echo){.active = true, .track = (uint8_t)track, .step = (uint8_t)p->step, .round = p->round, .at = p->count, .start = p->start, .began = at, .next = at,
+    *e = (agar_echo){.active = true, .track = (uint8_t)track, .step = (uint8_t)p->step, .round = p->round, .at = p->count, .start = p->start, .tied = held(c, track, p), .began = at, .next = at,
                      .gap = AGAR_DIVISIONS[agar_get(t, AP_TIME, p->step)]};
     echo_play(c, o, e);
     atomic_store(&c->hit_ms[track], atomic_load(&c->now_ms) | 1);
@@ -660,7 +679,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         for (int i = 0; i < AGAR_TRACKS; i++) { c->last[i] = (playing ? pos : fmax(pos, 0)) - JUST_BEFORE; c->walk[i] = 0; }
         for (int i = 0; i < c->voice_count; i++) {  // a long note belongs to the place we left
             agar_voice *v = &c->voices[i];
-            if (v->slot < 0 || isinf(v->off)) continue;
+            if ((v->slot < 0 && !(v->tied > 0)) || isinf(v->off)) continue;
             v->off = c->clock;
             v->slot = -1;
         }
@@ -743,7 +762,7 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
             for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
             for (int i = 0; i < c->voice_count; i++) {  // a long drawn note belongs to the old pattern
                 agar_voice *v = &c->voices[i];
-                if (v->slot < 0 || isinf(v->off)) continue;
+                if ((v->slot < 0 && !(v->tied > 0)) || isinf(v->off)) continue;
                 v->off = best;
                 v->slot = -1;
             }
