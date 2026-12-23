@@ -129,7 +129,8 @@ typedef struct { uint8_t count; agar_point p[AGAR_POINTS]; } agar_curve;
 #define AGAR_NEUTRAL ((agar_point){0, 8192, 0, 64})
 
 enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL, AV_PATTERNS, AV_TEMPO, AV_NOTE };
-enum { REACH_NOTE, REACH_BAR, REACH_NEXT, REACH_TRACK, REACH_COUNT };  // how far a change in the note menu goes
+enum { REACH_NOTE, REACH_BEAT, REACH_BAR, REACH_NEXT, REACH_THREE, REACH_EVERY, REACH_TRACK, REACH_COUNT, KEY_SAME = REACH_COUNT };  // how far a change in the note menu goes
+enum { HUE_RHYTHM = 8, HUE_RHYTHM_2 = 6, HUE_NOTES = 12, HUE_NOTES_2 = 10, HUE_FEEL = 2, HUE_FEEL_2 = 3, HUE_OUTPUT = 0, HUE_PICKED = 14, HUE_CHANGED = 6 };  // the four groups of parameters, with a color for what else is on their pages. A picked step, and one with settings of its own
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
 enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM, COPY_SHEET };
 enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_CHORD, LIGHTS_ROOTS, LIGHTS_COUNT };  // in the order you practice them
@@ -142,6 +143,8 @@ typedef struct {  // the note menu, see note.c
     int value;                // or what all of them get,
     bool has;                 // if one was chosen
     bool armed;               // the next tap on Next bar doubles the track
+    bool same;                // only the held pitch, on
+    uint64_t has_it;          // these steps
 } agar_note_menu;
 
 typedef struct agar_song {
@@ -173,6 +176,7 @@ typedef struct agar_song {
 void agar_track_reset(agar_track *t, int index);
 void agar_song_reset(agar_song *s);
 int agar_slot(const agar_track *t, int step);  // where this step's own things are kept
+bool agar_changed(const agar_track *t, int step);  // does it have settings of its own? Notes and ties don't count
 bool agar_own(const agar_track *t, int step);  // does it have notes of its own?
 int agar_get(const agar_track *t, int param, int step);  // step -1 = the track's own value
 void agar_set(agar_track *t, int param, int step, int value);
@@ -304,6 +308,7 @@ typedef struct {
 typedef struct {
     agar_track was, taken, made;  // the track before the change, that with the held note as one of the step's own, and what the last change made of it
     int heard;                    // the held note before the change
+    uint8_t which[AGAR_STEPS];    // on every step the notes with the held pitch, one bit each
     int key;                      // the key that opened it and is still held. -1: a finger on the screen, -2: none
     bool touched;                 // something was changed since then
     bool marked;                  // this visit has an Undo already,
@@ -446,6 +451,7 @@ typedef struct {
     bool rests;    // Rounds or Fill keep it silent this time
     uint16_t curve;  // 0: none
     float length;  // how long it sounds, in steps
+    bool changed;  // its step has settings of its own
 } agar_rolled;
 #define AGAR_ROLLED (AGAR_STEPS * AGAR_POOL)
 bool agar_resting(const agar_core *c, const agar_track *t, int step);  // while it runs: silent in this round, because of Rounds or Fill
@@ -503,6 +509,8 @@ void agar_roll_do(agar_core *c, uint32_t v);
 void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 
 int agar_roll_grab(const agar_core *c, agar_track *t, int track, int step, int pitch);  // makes the note that is heard there one of the step's own. Which one, or -1
+void agar_roll_same(const agar_core *c, const agar_track *t, int track, int step, int pitch, uint8_t which[AGAR_STEPS]);  // which notes of every step have the pitch of this one, or -1: any of this step's
+uint8_t agar_roll_take(agar_track *t, int step, uint8_t which);  // makes them the step's own. Returns which they are now
 void agar_roll_own(agar_track *t, int step);  // the track's notes become the step's own
 void agar_roll_untie(agar_track *t, int step, int steps);
 

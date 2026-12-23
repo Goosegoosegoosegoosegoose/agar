@@ -3,7 +3,8 @@
 //   rows 1-4  the whole track. The held note is white, the others a change goes to are pink. Tap another note to go to it
 //   row 5     values. For one note its own value, for more of them how much to add
 //   row 6     what to change, on the keys these parameters always have. Ctrl shows the second function
-//   row 7     how far the change goes: this note, its bar, on to the end of the next bar, the whole track. The mutes stay
+//   row 7     how far the change goes: this note, its beat, its bar, on to the end of the next bar or the next three, the
+//             same place in every bar, the whole track. Key 8: only notes of the same pitch. The mutes stay
 //   row 8     Play, Temp, Clear, Ctrl, Undo, Fill and the modes. The one that is lit closes it
 //
 // A change is always worked out again from how the track was, so it can spread and be pulled back.
@@ -32,12 +33,18 @@ static int bar_steps(const agar_track *t) {  // 16 where a bar has no whole numb
     return n < 1 ? 1 : fabs(n - round(n)) > .01 ? 16 : (int)round(n);
 }
 
+static int beat_steps(const agar_track *t) { int bar = bar_steps(t); return bar >= 4 ? bar / 4 : 1; }
+
 static bool next_bar(const agar_track *t, int step) { int bar = bar_steps(t); return (step / bar + 1) * bar < t->v[AP_STEPS]; }
 
 static bool reached(const agar_track *t, const agar_note_menu *m, int step) {
     int bar = bar_steps(t);
     if (step >= t->v[AP_STEPS]) return false;
     if (m->reach == REACH_NOTE) return step == m->step;
+    if (m->same && !(m->has_it >> step & 1)) return false;
+    if (m->reach == REACH_BEAT) return step / beat_steps(t) == m->step / beat_steps(t);
+    if (m->reach == REACH_EVERY) return step % bar == m->step % bar;
+    if (m->reach == REACH_THREE) return step >= m->step && step < (m->step / bar + 4) * bar;
     if (m->reach == REACH_BAR) return step / bar == m->step / bar;
     if (m->reach == REACH_NEXT) return step >= m->step && step < (m->step / bar + 2) * bar;
     return true;
@@ -70,6 +77,9 @@ static void begin(agar_core *c) {  // from here on changes start from what the t
     m->amount = m->octaves = m->value = 0;
     m->has = m->armed = false;
     m->index = -1;
+    agar_roll_same(c, t, c->song.cur, m->step, m->pitch, c->note.which);
+    m->has_it = 0;
+    for (int i = 0; i < t->v[AP_STEPS]; i++) if (c->note.which[i]) m->has_it |= 1ull << i;
     c->note.heard = m->pitch;
     if (m->pitch < 0) return;
     m->index = agar_roll_grab(c, &c->note.taken, c->song.cur, m->step, m->pitch);
@@ -108,9 +118,27 @@ static bool move_step(agar_track *t, int step, const agar_note_menu *m) {
     return true;
 }
 
+// Only the notes of the held pitch. What belongs to the step, like Timing, goes to every step that has it.
+static bool change_same(agar_track *t, const agar_note_menu *m, const uint8_t which[AGAR_STEPS]) {
+    for (int step = 0; step < t->v[AP_STEPS]; step++) {
+        if (!agar_hit(t, step) || !reached(t, m, step)) continue;
+        uint8_t these = agar_roll_take(t, step, which[step]);
+        int j = agar_slot(t, step), up = agar_get(t, AP_PITCH, step), loud = agar_get(t, AP_VELOCITY, step);
+        for (int i = 0; i < t->lock_note_count[j]; i++) {
+            agar_note *q = &t->lock_notes[j][i];
+            if (!(these >> i & 1)) continue;
+            if (kind_of(m) == PITCH && !move_note(t, &q->pitch, up, m)) return false;
+            if (kind_of(m) == ADD) q->louder = (int8_t)clamp(clamp(loud + q->louder + m->amount, 1, 127) - loud, -126, 126);
+            if (kind_of(m) == LENGTH) q->steps = (uint8_t)clamp(m->value, 1, t->v[AP_STEPS]);
+        }
+        if (kind_of(m) == LENGTH) agar_roll_untie(t, step, m->value);
+    }
+    return true;
+}
+
 static void change_steps(agar_track *t, const agar_note_menu *m) {
     int lock = AGAR_PARAMS[m->param].lock, kind = kind_of(m);
-    if (m->reach == REACH_TRACK && kind != LENGTH) {  // the track's own value, so hits that come later have it too
+    if (m->reach == REACH_TRACK && !m->same && kind != LENGTH) {  // the track's own value, so hits that come later have it too
         t->v[m->param] = (int16_t)clamp(kind == ADD ? t->v[m->param] + m->amount : m->value, AGAR_PARAMS[m->param].lo, AGAR_PARAMS[m->param].hi);
         for (int j = 0; j < AGAR_STEPS; j++) {
             if (!(t->locked[j] >> lock & 1)) continue;
@@ -153,7 +181,9 @@ static bool apply(agar_core *c) {
         else if (kind_of(m) == PITCH) fine = move_note(t, &q->pitch, up, m);
         else { q->steps = (uint8_t)clamp(m->value, 1, t->v[AP_STEPS]); agar_roll_untie(t, m->step, q->steps); }
     } else if (changes(m)) {
-        if (kind_of(m) == PITCH) fine = move_all(t, m); else change_steps(t, m);
+        bool notes = m->param == AP_VELOCITY || kind_of(m) >= PITCH;
+        if (m->same && m->reach != REACH_NOTE && notes) fine = change_same(t, m, c->note.which);
+        else if (kind_of(m) == PITCH) fine = move_all(t, m); else change_steps(t, m);
     }
     if (m->pitch >= 0) m->pitch = kind_of(m) == PITCH ? in_midi((m->amount ? agar_shift(c->note.heard, m->amount, agar_scale(t)) : c->note.heard) + 12 * m->octaves) : c->note.heard;
     memcpy(&c->note.made, t, sizeof *t);
@@ -190,7 +220,8 @@ static void say_now(agar_core *c) {
     agar_song *s = &c->song;
     const agar_track *t = &s->p.t[s->cur];
     agar_note_menu *m = &s->note;
-    char value[32] = "", who[48], note[8];
+    static const char *const FAR[REACH_COUNT] = {"", "This beat", "This bar", "To the end of the next bar", "The next three bars too", "Here in every bar", "The whole track"};
+    char value[32] = "", who[64], note[8];
     const char *name = AGAR_PARAMS[m->param].name;
     int kind = kind_of(m), count = 0;
     for (int step = 0; step < t->v[AP_STEPS]; step++) count += agar_hit(t, step) && reached(t, m, step);
@@ -210,8 +241,8 @@ static void say_now(agar_core *c) {
     }
     if (m->reach == REACH_NOTE && single(m)) { name_of(c, m->pitch, note); snprintf(who, sizeof who, "%s on step %d only", note, m->step + 1); }
     else if (m->reach == REACH_NOTE) snprintf(who, sizeof who, "Step %d only", m->step + 1);
-    else if (m->reach == REACH_TRACK) snprintf(who, sizeof who, "All of track %d", s->cur + 1);
-    else snprintf(who, sizeof who, "%s, %d step%s with notes", m->reach == REACH_BAR ? "This bar" : "To the end of the next bar", count, count > 1 ? "s" : "");
+    else if (m->reach == REACH_TRACK && !m->same) snprintf(who, sizeof who, "All of track %d", s->cur + 1);
+    else snprintf(who, sizeof who, "%s, %d %s%s", FAR[m->reach], count, m->same ? "with this pitch" : count > 1 ? "steps with notes" : "step with notes", "");
     SAY(s, "", "%s %s", name, value);
     DETAIL(s, "%s%s", who, m->reach == REACH_NOTE ? "" : changes(m) ? ". Tap Note to pull it back" : ". Now tap a value");
 }
@@ -242,10 +273,11 @@ void agar_note_open(agar_core *c, int step, int pitch, int key) {  // pitch -1: 
     s->note.step = step;
     s->note.pitch = pitch;
     s->note.reach = REACH_NOTE;
+    s->note.same = false;
     begin(c);
     char note[8] = "";
     if (s->note.pitch >= 0) name_of(c, s->note.pitch, note);
-    SAY(s, "Pick what to change, then a value. Bar, Next bar and Track take it further", s->note.pitch >= 0 ? "%s on step %d" : "%sStep %d", note, step + 1);
+    SAY(s, "Pick what to change, then a value. Row 7 says how far it goes", s->note.pitch >= 0 ? "%s on step %d" : "%sStep %d", note, step + 1);
     if (mine) agar_cycle_out(s);
     c->dirty = true;
 }
@@ -325,21 +357,36 @@ static void unset(agar_core *c, int param) {  // back to what the track has, or 
     int lock = AGAR_PARAMS[param].lock;
     choose(c, param);
     c->note.touched = true;
-    if (m->reach == REACH_TRACK) t->v[param] = AGAR_PARAMS[param].normal;
+    if (m->reach == REACH_TRACK && !m->same) t->v[param] = AGAR_PARAMS[param].normal;
     for (int step = 0; step < t->v[AP_STEPS]; step++) {
         if (!reached(t, m, step)) continue;
         int j = agar_slot(t, step);
         bool one = single(m) && param != AP_PITCH;
         if (!one) t->locked[j] &= (uint16_t)~(1u << lock);
         for (int i = 0; i < t->lock_note_count[j] && agar_own(t, step); i++) {
-            if (one && i != m->index) continue;
+            if (one ? i != m->index : m->same && m->reach != REACH_NOTE && !(c->note.which[step] >> i & 1)) continue;
             if (param == AP_VELOCITY) t->lock_notes[j][i].louder = 0;
             if (kind_of(m) == LENGTH) t->lock_notes[j][i].steps = 1;
         }
     }
     begin(c);
     say_now(c);
-    DETAIL(s, m->reach == REACH_TRACK ? "Back to normal, on all of track %d" : "Like the rest of track %d again", s->cur + 1);
+    DETAIL(s, m->reach == REACH_TRACK && !m->same ? "Back to normal, on all of track %d" : "Like the rest of track %d again", s->cur + 1);
+}
+
+static void only_same(agar_core *c) {
+    agar_song *s = &c->song;
+    agar_note_menu *m = &s->note, old = *m;
+    m->same = !m->same;
+    if (changes(m)) c->note.touched = true;
+    if (!apply(c)) {
+        *m = old;
+        apply(c);
+        SAY(s, "One of the notes would leave the keyboard", "It can't go that far");
+        return;
+    }
+    say_now(c);
+    if (m->reach == REACH_NOTE) SAY(s, m->same ? "Now tap how far it goes" : "", m->same ? "Only notes of the same pitch" : "Every pitch");
 }
 
 static void stretch(agar_core *c, int reach) {
@@ -347,12 +394,14 @@ static void stretch(agar_core *c, int reach) {
     agar_track *t = &s->p.t[s->cur];
     agar_note_menu *m = &s->note, old = *m;
     int n = t->v[AP_STEPS];
-    if (reach == REACH_NEXT && !next_bar(t, m->step)) {
+    if ((reach == REACH_EVERY || reach == REACH_THREE) && n <= bar_steps(t)) { SAY(s, "Tap Next bar twice to make another one", "Track %d has one bar", s->cur + 1); return; }
+    if ((reach == REACH_NEXT || reach == REACH_THREE) && !next_bar(t, m->step)) {
         if (n > bar_steps(t)) { SAY(s, "This is the last bar of the track", "No next bar"); return; }
         if (!m->armed) { m->armed = true; SAY(s, "Tap again to play its steps twice, so there is one", "Track %d has one bar", s->cur + 1); return; }
         twice(s, t, true);
         twice(s, &c->note.was, false);
         twice(s, &c->note.taken, false);
+        for (int i = 0; i < n; i++) if ((c->note.which[n + i] = c->note.which[i])) m->has_it |= 1ull << (n + i);
     }
     m->reach = reach;
     if (changes(m)) c->note.touched = true;
@@ -386,7 +435,8 @@ void agar_note_press(agar_core *c, int key) {  // rows 1-6 and the left half of 
         return;
     }
     if (row == 6) {
-        if (x < REACH_COUNT && !clear) stretch(c, x);
+        if (clear) return;
+        if (x == KEY_SAME) only_same(c); else if (x < REACH_COUNT) stretch(c, x);
         return;
     }
     if (row == 5) {
@@ -436,7 +486,7 @@ static void brief(const agar_track *t, const agar_note_menu *m, int step, char o
 }
 
 void agar_note_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) {
-    static const char *const REACH[REACH_COUNT] = {"Note", "Bar", "Next bar", "Track"};
+    static const char *const REACH[8] = {"Note", "Beat", "Bar", "Next bar", "Next 3", "Every bar", "Track", "Same pitch"};
     const agar_track *t = &s->p.t[s->cur];
     const agar_note_menu *m = &s->note;
     int playing = atomic_load(&c->at_step[s->cur]), first, second, hue = 0, param = m->param;
@@ -451,7 +501,7 @@ void agar_note_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
         if (held) paint(&out[step], 0, 1, number, value);
         else if (step == playing) paint(&out[step], 0, .45, number, value);
         else if (hit && reached(t, m, step)) paint(&out[step], 14, .85, number, value);
-        else paint(&out[step], 9, hit ? .42 : .13, number, value);
+        else paint(&out[step], hit && agar_changed(t, step) ? HUE_CHANGED : 9, hit ? .42 : .13, number, value);
     }
     for (int x = 0; x < 16; x++) {
         const char *label = agar_key_params(x, &first, &second);
@@ -462,8 +512,8 @@ void agar_note_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
         paint(&out[80 + x], color, !can ? 0 : is ? 1 : .4, can ? shown == second ? AGAR_PARAMS[shown].name : label : "", "");
         if (can && shown == AP_SUSTAIN && m->pitch >= 0) snprintf(out[80 + x].label, sizeof out[80 + x].label, "Length");
         if (x < 8) {
-            bool there = x < REACH_COUNT && (x != REACH_NEXT || next_bar(t, m->step));
-            paint(&out[96 + x], 14, x >= REACH_COUNT ? 0 : x == m->reach ? 1 : there ? .35 : m->armed && on_off ? .5 : .13, x < REACH_COUNT ? REACH[x] : "", "");
+            bool there = x == REACH_NEXT || x == REACH_THREE ? next_bar(t, m->step) : x != REACH_EVERY || t->v[AP_STEPS] > bar_steps(t), can_be = x == REACH_NEXT && t->v[AP_STEPS] <= bar_steps(t);
+            paint(&out[96 + x], x == KEY_SAME ? HUE_NOTES : 14, (x == KEY_SAME ? m->same : x == m->reach) ? 1 : there ? .35 : m->armed && on_off && can_be ? .5 : can_be ? .13 : 0, there || can_be || x == m->reach ? REACH[x] : "", "");
         }
     }
     for (int x = 0; x < 16; x++) {
@@ -476,7 +526,7 @@ void agar_note_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
         if (kind == PITCH) {
             on = v == (x < 5 ? m->octaves : m->amount) ? 1 : .27;
             snprintf(label, sizeof label, v ? "%+d" : "0", v);
-            paint(&out[64 + x], x < 5 ? 12 : hue, on, label, x < 5 ? "oct" : "step");
+            paint(&out[64 + x], x < 5 ? HUE_NOTES_2 : hue, on, label, x < 5 ? "oct" : "step");
             continue;
         }
         if (kind == ADD && m->reach != REACH_NOTE) {

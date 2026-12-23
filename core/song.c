@@ -134,6 +134,7 @@ int agar_slot(const agar_track *t, int step) {
     return step < n ? mod(step - t->v[AP_ROTATE], n) : step;
 }
 
+bool agar_changed(const agar_track *t, int step) { return step >= 0 && step < t->v[AP_STEPS] && t->locked[agar_slot(t, step)] & ~(1u << AL_NOTES | 1u << AL_TIE); }
 bool agar_own(const agar_track *t, int step) { return step >= 0 && t->locked[agar_slot(t, step)] >> AL_NOTES & 1; }
 
 int agar_get(const agar_track *t, int param, int step) {

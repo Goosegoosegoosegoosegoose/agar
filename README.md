@@ -64,6 +64,19 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
 | 8 | Play, Bank, Pattern, Temp, Mute, Clear, Ctrl, Length, Tempo, Undo, Euclid, Petri, Biblion, Prev, Next, and one that changes with the mode: Layout in Petri, Down in Biblion, Fill in Euclid |
 
+Row 6 has four colors, one for each group of parameters:
+
+- **Rhythm** is teal: Steps, Pulses, Division, Cycles, Repeats, Time and When.
+- **Notes** are violet: Voicing, Range, Pitch and Scale.
+- **Feel** is orange: Velocity, Sustain, Random and Timing.
+- **Output** is gray: Channel.
+
+A parameter's page and its values have the color of its group. A second function has a color next to it: green, blue or yellow.
+
+- **Dark** means it does nothing right now. With a step picked, the parameters it can't have for itself are dark. The one exception are the notes in Petri: dark ones still play.
+- **Green** steps and notes have settings of their own. Clear and the step takes them away.
+- **Prev and Next** are lit if there is a page that way, and white if the music is on it right now. The window shows which page it is, like 2/4.
+
 Keys 11, 12 and 13 of the bottom row are the three modes. They are there on every page, and the lit one is where you are.
 
 - **Euclid** makes the patterns: the steps, the parameters and everything on this page so far. Tap it from anywhere to get to the steps. Tap it again for all tracks: it shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
@@ -82,10 +95,12 @@ Hold a note for a third of a second, in Euclid or Biblion, on the grid or in the
 | 1-4 | All steps of the track, up to four bars. The note you held is white, the others that change with it are pink. Tap another one to go to it |
 | 5 | Values. For one note its own value, for more notes how much to add: 0 is key 8 |
 | 6 | What to change: Velocity, Timing, Voicing, Pitch and the others a step can have for itself, on their usual keys. **Ctrl** shows the second ones, like Probability |
-| 7 | How far it goes: **Note**, **Bar**, **Next bar** (from this note to the end of the next bar) or **Track**. The mutes stay on the right |
+| 7 | How far it goes, see below. The mutes stay on the right |
 | 8 | Play, Temp, Clear, Ctrl, Undo, Fill and the three modes |
 
 - **Pitch** has octaves on keys 1-5 and scale steps on keys 8-16. They add up.
+- **How far**, from near to far: **Note**, **Beat**, **Bar**, **Next bar** (from this note to the end of the next bar), **Next 3** (to the end of the next three), **Every bar** (the same place in every bar) and **Track**. What the track is too short for is dark.
+- **Same pitch** (key 8) narrows any of them to the pitch of the note you hold. Tap it again for every pitch.
 - **How far** can be chosen before or after the value. A change spreads, and tapping Note pulls it back. Velocity, Timing and Pitch are added to what each note has, so the differences stay. The others become the same for all.
 - **Next bar** is nearly dark if there is none. On a track of one bar, tap it twice: the track plays its steps twice from then on, and the second half can be different.
 - **Length:** in Biblion, Sustain is the note's length in steps.
@@ -137,7 +152,7 @@ Hold **When** (row 6, key 16) for its page.
 
 - **Rounds:** row 1 is how many rounds to count, row 2 which of them it plays in. "of 4" and then 4: only every fourth round. The white key is the round that plays now.
 - **Fill:** row 3. **In Fill** plays only while Fill is on, **No Fill** only while it is off. **Fill** is the last key of row 8 in Euclid. Hold it for as long as you want the fill, or tap it on and off.
-- **Row 4** has the steps. Tap the ones you mean, then choose above. With none picked, it counts for the whole track. Steps with a setting of their own are orange. Clear and a step takes it away.
+- **Row 4** has the steps. Tap the ones you mean, then choose above. With none picked, it counts for the whole track. Steps with a setting of their own are green. Clear and a step takes it away.
 
 A step that is silent this time is dark, on the grid and in the window. Every step counts for itself: one can play every 3rd round and another every 4th.
 

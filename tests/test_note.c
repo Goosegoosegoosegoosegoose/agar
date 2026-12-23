@@ -16,7 +16,7 @@ static void block(uint32_t n) { agar_render(c, n, 48000, 120, beat, host, emit, 
 #define T (c->song.p.t[c->song.cur])
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_note line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112, PLAY = CTL, BANK, PATTERN, TEMP, MUTE, CLEAR, CTRL, LENGTH_, TEMPO, UNDO, EUCLID, PETRI, BIB, PREV, NEXT, FILL };
-enum { NOTE = TRK, BAR, NEXTBAR, TRACK, VEL = PAR + 8, SUS = PAR + 9, TIMING = PAR + 11, PIT = PAR + 12, VOICE = PAR + 6 };
+enum { NOTE = TRK, BEAT, BAR, NEXTBAR, THREE, EVERY, TRACK, SAME, VEL = PAR + 8, SUS = PAR + 9, TIMING = PAR + 11, PIT = PAR + 12, VOICE = PAR + 6 };
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); key(k, 0); }
 static void rest(void) { for (int i = 0; i < 80; i++) block(256); }
@@ -85,6 +85,33 @@ static void bars(void) {
     reset(16, 4); T.v[AP_CYCLES] = 2; S->cycle = 1; hold(4); tap(VEL); tap(TRACK); tap(VAL + 9); tap(VAL + 9); CHECK(T.v[AP_VELOCITY] == 95 && T.cycle_has[1] >> AP_VELOCITY & 1 && T.cycle[1][AP_VELOCITY] == 111); tap(VAL + 10); CHECK(T.cycle[1][AP_VELOCITY] == 119); tap(VAL + 7); CHECK(T.cycle[1][AP_VELOCITY] == 95 && T.v[AP_VELOCITY] == 95);
 }
 
+static void further(void) {
+    // a beat, three more bars, the same place in every bar, and what is dark
+    reset(64, 64); T.v[AP_VELOCITY] = 60; hold(21); tap(VEL); tap(BEAT); tap(VAL + 9); for (int s = 0; s < 64; s++) CHECK(vel(s) == (s / 4 == 5 ? 76 : 60)); CHECK(strstr(S->detail, "This beat, 4 steps"));
+    tap(EVERY); for (int s = 0; s < 64; s++) CHECK(vel(s) == (s % 16 == 5 ? 76 : 60)); tap(THREE); for (int s = 0; s < 64; s++) CHECK(vel(s) == (s >= 21 ? 76 : 60)); tap(NOTE); for (int s = 0; s < 64; s++) CHECK(vel(s) == (s == 21 ? 76 : 60)); CHECK(S->undos == 1);
+    tap(3); tap(THREE); tap(VAL + 8); for (int s = 0; s < 64; s++) CHECK(vel(s) == (s == 21 ? 84 : s >= 3 ? 68 : 60)); tap(60); look(); CHECK(!seen[NEXTBAR].color && !seen[THREE].color && lev(EVERY) == 2); tap(THREE); CHECK(M.reach == REACH_NOTE && strstr(S->title, "No next bar"));
+    reset(16, 4); hold(4); look(); CHECK(lev(NEXTBAR) == 1 && !seen[THREE].color && !seen[EVERY].color); tap(EVERY); tap(THREE); CHECK(M.reach == REACH_NOTE && T.v[AP_STEPS] == 16); tap(NEXTBAR); tap(NEXTBAR); CHECK(T.v[AP_STEPS] == 32); tap(EVERY); CHECK(M.reach == REACH_EVERY);
+    // a beat of eighths has two steps
+    for (int d = 0; d < 12; d++) if (AGAR_DIVISIONS[d] == 2) T.v[AP_DIVISION] = (int16_t)d; T.v[AP_PULSES] = 32; tap(4); tap(VEL); tap(BEAT); tap(VAL + 9); CHECK(vel(4) == 111 && vel(5) == 111 && vel(6) == 95 && vel(3) == 95); tap(EUCLID);
+    // only the same pitch: drawn chords, one note of each. Timing goes to the steps that have it
+    reset(32, 0); static const int C[4][3] = {{60, 64, 67}, {62, 65, 69}, {60, 65, 69}, {55, 60, 64}}; for (int i = 0; i < 4; i++) { int s = i * 8; T.hand[s] = 1; T.locked[s] = 1u << AL_NOTES; T.lock_note_count[s] = 3; for (int k = 0; k < 3; k++) T.lock_notes[s][k] = (agar_note){.pitch = (uint8_t)C[i][k], .steps = 1}; }
+    tap(BIB); S->roll_low = 60; int g = row_of(60); CHECK(g >= 0); hold(g); CHECK(M.pitch == 60); tap(SAME); CHECK(M.same && S->undos == 0); tap(TRACK); look(); CHECK(hue(16) == 14 && hue(24) == 14 && hue(8) == 9); tap(PIT); tap(VAL + 1); CHECK(T.lock_notes[0][0].pitch == 48 && T.lock_notes[16][0].pitch == 48 && T.lock_notes[24][1].pitch == 48 && T.lock_notes[8][0].pitch == 62 && T.lock_notes[24][0].pitch == 55 && T.lock_notes[0][1].pitch == 64);
+    look(); CHECK(hue(16) == 14 && hue(8) == 9); tap(BAR); CHECK(T.lock_notes[0][0].pitch == 48 && T.lock_notes[16][0].pitch == 60); tap(SAME); CHECK(T.lock_notes[0][1].pitch == 52 && T.lock_notes[8][0].pitch == 50); tap(SAME); CHECK(T.lock_notes[0][1].pitch == 64 && T.lock_notes[8][0].pitch == 62); tap(TRACK);
+    tap(VEL); tap(VAL + 11); CHECK(T.lock_notes[0][0].louder == 32 && T.lock_notes[16][0].louder == 32 && T.lock_notes[24][1].louder == 32 && !T.lock_notes[24][0].louder && T.v[AP_VELOCITY] == 95); tap(SUS); tap(VAL + 2); CHECK(T.lock_notes[24][1].steps == 3 && T.lock_notes[24][0].steps == 1); tap(TIMING); tap(VAL + 9); CHECK(agar_get(&T, AP_TIMING, 0) == 2 && agar_get(&T, AP_TIMING, 24) == 2 && agar_get(&T, AP_TIMING, 8) == 0 && !T.v[AP_TIMING]); CHECK(S->undos == 1); tap(UNDO); CHECK(T.lock_notes[0][0].pitch == 60 && !T.lock_notes[0][0].louder); tap(BIB);
+    // notes that Pulses makes, one at a time: those that play it now become drawn
+    reset(16, 16); T.v[AP_STYLE] = 5; T.v[AP_STYLE] = 6; T.note_count = 3; T.notes[1] = 64; T.notes[2] = 67; hold(0); tap(SAME); tap(TRACK); tap(PIT); tap(VAL + 3); int own = 0; for (int s = 0; s < 16; s++) if (agar_own(&T, s)) { own++; CHECK(T.lock_note_count[s] == 1 && T.lock_notes[s][0].pitch == 72 && s % 3 == 0); } CHECK(own == 6); tap(NOTE); own = 0; for (int s = 0; s < 16; s++) own += agar_own(&T, s); CHECK(own <= 1);
+}
+
+static void marks(void) {
+    // a step with settings of its own is green, in Euclid, in the menu and in Biblion. Clear takes it away
+    reset(16, 4); agar_set(&T, AP_SUSTAIN, 4, 50); agar_set(&T, AP_SUSTAIN, 5, 50); look(); CHECK(hue(4) == HUE_CHANGED && hue(0) == 9 && hue(5) == 9); tap(4); look(); CHECK(hue(4) == 9); tap(4); look(); CHECK(hue(4) == HUE_CHANGED); hold(0); look(); CHECK(hue(4) == HUE_CHANGED && hue(8) == 9); tap(EUCLID); tap(BIB); S->roll_low = 60; look(); CHECK(hue(row_of(60) + 4) == HUE_CHANGED && hue(row_of(60)) == 9); tap(CLEAR); tap(row_of(60) + 4); look(); CHECK(hue(row_of(60) + 4) == 9); tap(EUCLID); look(); CHECK(hue(4) == 9);
+    // a picked step: what can't be its own is dark, and says so
+    tap(CTRL); tap(4); tap(CTRL); look(); for (int p = 0; p < 16; p++) { int a, b; agar_key_params(p, &a, &b); CHECK(!!seen[PAR + p].color == (AGAR_PARAMS[a].lock >= 0)); } int was = S->par; tap(PAR + 1); CHECK(S->par == was && strstr(S->title, "whole track")); hold(PAR + 13); CHECK(S->view == AV_STEPS); tap(VEL); tap(VAL + 15); CHECK(vel(4) == 127 && vel(0) == 95); tap(4); tap(PAR + 1); CHECK(S->par == 1); tap(PAR + 1); tap(CTRL); tap(4); tap(CTRL); look(); CHECK(!seen[VAL].color); int p = T.v[AP_PULSES]; tap(VAL + 9); CHECK(T.v[AP_PULSES] == p);
+    // Prev and Next: dark at the ends, and white if the music is on a page that way
+    reset(64, 64); look(); CHECK(!seen[PREV].color && seen[NEXT].color && !seen[UNDO].color && !strcmp(seen[NEXT].under, "1/4")); tap(NEXT); look(); CHECK(seen[PREV].color && seen[NEXT].color && !strcmp(seen[NEXT].under, "2/4")); tap(NEXT); tap(NEXT); look(); CHECK(seen[PREV].color && !seen[NEXT].color);
+    host = true; tap(PREV); tap(PREV); int left = 0, right = 0, none = 0; for (int i = 0; i < 1400; i++) { block(256); if (i % 20) continue; look(); int at = atomic_load(&c->at_step[0]) / 16; CHECK((hue(PREV) == 0 && seen[PREV].color) == (at < 1) && (hue(NEXT) == 0 && seen[NEXT].color) == (at > 1)); left += at < 1; right += at > 1; none += at == 1; } CHECK(left && right && none);
+}
+
 static void doors(void) {
     // held and changed: letting go closes it. Held only: it stays, and its mode's key closes it
     reset(16, 4); tap(VEL); tap(EUCLID); if (S->view != AV_STEPS) tap(EUCLID); key(4, 1); rest(); CHECK(S->view == AV_NOTE); tap(VEL); key(4, 0); CHECK(S->view == AV_NOTE); tap(EUCLID); key(4, 1); rest(); tap(VEL); tap(VAL + 15); CHECK(S->view == AV_NOTE); key(4, 0); CHECK(S->view == AV_STEPS && vel(4) == 127 && S->undos);
@@ -121,7 +148,7 @@ static void anything(void) {
         reset(1 + rand() % 64, rand() % 20); T.v[AP_DIVISION] = (int16_t)(rand() % 12); T.v[AP_SCALE] = (int16_t)(rand() % 19); T.v[AP_CYCLES] = (int16_t)(1 + rand() % 3); T.v[AP_STYLE] = (int16_t)(rand() % 10); T.v[AP_VOICING] = (int16_t)(rand() % 5); T.note_count = 3; T.notes[1] = 64; T.notes[2] = 67; T.v[AP_ROTATE] = (int16_t)(rand() % T.v[AP_STEPS]); host = rand() % 2; if (rand() % 3 == 0) S->cycle = 0;
         for (int i = 0; i < 150; i++) {
             if (S->view != AV_NOTE) { if (rand() % 3 == 0) tap(BIB); else { tap(EUCLID); if (S->view != AV_STEPS) tap(EUCLID); } if (S->step >= 0) { tap(S->step); } int k = rand() % (S->view == AV_ROLL ? 96 : T.v[AP_STEPS]); hold(k); }
-            int k = rand() % 5 < 3 ? VAL + rand() % 16 : rand() % 3 ? TRK + rand() % 5 : rand() % 128; if (k == PLAY || k == BIB || k == PETRI) continue; if (rand() % 4) tap(k); else hold(k); if (i % 5 == 0) look(); if (rand() % 30 == 0) tap(UNDO);
+            int k = rand() % 5 < 3 ? VAL + rand() % 16 : rand() % 3 ? TRK + rand() % 9 : rand() % 128; if (k == PLAY || k == BIB || k == PETRI) continue; if (rand() % 4) tap(k); else hold(k); if (i % 5 == 0) look(); if (rand() % 30 == 0) tap(UNDO);
             for (int j = 0; j < AGAR_STEPS; j++) for (int q = 0; q < T.lock_note_count[j]; q++) CHECK(T.lock_notes[j][q].pitch < 128 && T.lock_notes[j][q].steps >= 1 && T.lock_note_count[j] <= 8);
             if (S->view == AV_NOTE) CHECK(agar_hit(&T, M.step) && M.step < T.v[AP_STEPS]);
         }
@@ -131,6 +158,6 @@ static void anything(void) {
 
 int main(void) {
     c = calloc(1, sizeof *c); agar_init(c);
-    spreading(); pitches(); bars(); doors(); anything();
+    spreading(); pitches(); bars(); further(); marks(); doors(); anything();
     printf("note menu: all checks pass\n"); agar_free(c); free(c); return 0;
 }

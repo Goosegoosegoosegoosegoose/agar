@@ -115,7 +115,7 @@ static void the_pages(void) {
     tap(3); CHECK(T(0).v[AP_ROUNDS] == AGAR_ONE_OF(4, 4) && strstr(S->title, "4 of 4")); tap(7); CHECK(T(0).v[AP_ROUNDS] == 35); tap(16 + 1); CHECK(T(0).v[AP_ROUNDS] == AGAR_ONE_OF(2, 8)); tap(2); CHECK(T(0).v[AP_ROUNDS] == AGAR_ONE_OF(2, 3)); look(); CHECK(seen[17].color % 8 == 7 && seen[18].color && !seen[19].color); tap(0); CHECK(!T(0).v[AP_ROUNDS]);
     // steps alone
     tap(48 + 4); tap(48 + 12); CHECK(S->step == 4 && S->more_steps == 1ull << 12); tap(1); tap(32 + 1); for (int i = 0; i < 16; i++) CHECK(agar_get(&T(0), AP_ROUNDS, i) == (i == 4 || i == 12 ? 2 : 0) && agar_get(&T(0), AP_FILL, i) == (i == 4 || i == 12)); CHECK(!T(0).v[AP_ROUNDS] && !T(0).v[AP_FILL]);
-    tap(48 + 4); tap(48 + 12); CHECK(S->step < 0); look(); CHECK(seen[48 + 4].color / 8 == 2 && seen[48 + 5].color / 8 == 9);
+    tap(48 + 4); tap(48 + 12); CHECK(S->step < 0); look(); CHECK(seen[48 + 4].color / 8 == HUE_CHANGED && seen[48 + 5].color / 8 == 9);
     static char text[200000], again[200000]; int n = agar_store(c, text, sizeof text); CHECK(n > 0 && strstr(text, " rounds 2") && strstr(text, " fill 1")); CHECK(agar_restore(c, text, n)); block(64); CHECK(agar_get(&T(0), AP_ROUNDS, 12) == 2 && agar_store(c, again, sizeof again) == n && !memcmp(text, again, (size_t)n));
     hold(PAR + 15); tap(CLEAR); tap(48 + 4); CHECK(!agar_get(&T(0), AP_ROUNDS, 4) && !agar_get(&T(0), AP_FILL, 4) && agar_get(&T(0), AP_ROUNDS, 12) == 2 && S->latch == LATCH_NONE); tap(UNDO); CHECK(agar_get(&T(0), AP_ROUNDS, 4) == 2); tap(CLEAR); tap(PAR + 15); CHECK(!agar_get(&T(0), AP_ROUNDS, 12) && !agar_get(&T(0), AP_FILL, 12));
     // the whole row of values, and every value there is

@@ -408,7 +408,7 @@ static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, con
     int n = track(b)->v[AP_STEPS];
     double y = pitch_y(b, q->pitch) + 1, h = pitch_h(b, q->pitch) - 2, wide = q->steps * b->step, heard = q->length * b->step;
     bool sounds = now >= 0 && ((atomic_load(&c->backwards[b->song.cur]) ? q->step - now : now - q->step) + n) % n < q->steps && atomic_load(&c->sounding[q->pitch]) >> b->song.cur & 1;
-    uint32_t color = grid_color(q->made ? 9 : 2, q->rests ? 3 : 7);  // dark: silent this time, because of Rounds or Fill
+    uint32_t color = grid_color(q->changed ? HUE_CHANGED : q->made ? 9 : 2, q->rests ? 3 : 7);  // dark: silent this time, because of Rounds or Fill
     char text[8];
     if (y + h < rows_from(b) || y > b->height) return;
     if (b->loud) snprintf(text, sizeof text, "%d", q->velocity); else agar_spelled(lesson, q->pitch, text);
@@ -424,7 +424,7 @@ static void draw_note(const agar_biblion *b, const agar_core *c, picture *p, con
         agar_mark *s = box(p, x, y, end - x, h, b->loud || q->made ? 0x101616FF : grid_color(14, q->rests ? 1 : 5));
         s->round = 5; s->line = 2.5f; s->edge = color;
         if (b->loud) {
-            if (!round) box(p, x + 3, y + 3, (first - 6) * q->velocity / 127, h - 6, grid_color(1, 6))->round = 3;
+            if (!round) box(p, x + 3, y + 3, (first - 6) * q->velocity / 127, h - 6, grid_color(HUE_FEEL, 6))->round = 3;
         } else if (!q->made && !round) {
             box(p, x, y, first, h, color)->round = 5;
         }

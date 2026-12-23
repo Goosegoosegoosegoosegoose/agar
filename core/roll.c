@@ -85,7 +85,7 @@ int agar_roll_notes(const agar_core *c, const agar_track *t, int track, agar_rol
             if (at < count && out[at].steps >= steps) continue;  // two notes the scale bent into one
             if (at == count) count++;
             int velocity = clamp(agar_get(t, AP_VELOCITY, step) + (own ? own[i].louder : 0), 1, 127);
-            out[at] = (agar_rolled){(uint8_t)step, (uint8_t)p, (uint8_t)clamp(steps, 1, n), (uint8_t)velocity, !own, rests, own && t->mpe ? own[i].curve : 0, (float)fmax(drawn_ * agar_get(t, AP_SUSTAIN, step) / 100., tied > 0 ? tied + fmin(drawn_ * agar_get(t, AP_SUSTAIN, step) / 100., 1) : 0)};
+            out[at] = (agar_rolled){(uint8_t)step, (uint8_t)p, (uint8_t)clamp(steps, 1, n), (uint8_t)velocity, !own, rests, own && t->mpe ? own[i].curve : 0, (float)fmax(drawn_ * agar_get(t, AP_SUSTAIN, step) / 100., tied > 0 ? tied + fmin(drawn_ * agar_get(t, AP_SUSTAIN, step) / 100., 1) : 0), agar_changed(t, step)};
         }
     }
     first[n] = count;
@@ -200,6 +200,30 @@ static int grab(const agar_core *c, agar_track *t, int track, int step, int pitc
 int agar_roll_grab(const agar_core *c, agar_track *t, int track, int step, int pitch) { return grab(c, t, track, step, pitch); }
 void agar_roll_own(agar_track *t, int step) { take_over(t, step, -1); }
 void agar_roll_untie(agar_track *t, int step, int steps) { untie(t, step, steps); }
+
+void agar_roll_same(const agar_core *c, const agar_track *t, int track, int step, int pitch, uint8_t which[AGAR_STEPS]) {
+    agar_heard now[AGAR_ROLLED];
+    double start;
+    int walk, n = t->v[AP_STEPS];
+    bool want[128] = {false};
+    this_pass(c, track, &start, &walk);
+    int count = agar_pass(t, start, walk, filling(c), false, now, AGAR_ROLLED);
+    if (pitch >= 0) want[pitch] = true;
+    for (int go = pitch >= 0; go < 2; go++)  // first what is wanted, then who has it
+        for (int i = 0; i < n; i++) {
+            int own[AGAR_POOL], many = agar_own(t, i) && agar_hit(t, i) ? agar_pool(t, i, own) : 0;
+            if (go) which[i] = 0; else if (i != step) continue;
+            for (int k = 0; k < many; k++) if (go) which[i] |= (uint8_t)(want[in_midi(own[k])] << k); else want[in_midi(own[k])] = true;
+            for (int k = 0; !many && k < count; k++) if (now[k].step == i) { if (go) which[i] |= (uint8_t)(want[in_midi(now[k].pitch)] << now[k].from); else want[in_midi(now[k].pitch)] = true; }
+        }
+}
+
+uint8_t agar_roll_take(agar_track *t, int step, uint8_t which) {
+    if (!which || agar_own(t, step)) return which;
+    bool alone = mono(t, step);
+    take_over(t, step, alone ? __builtin_ctz(which) : -1);
+    return alone ? 1 : which;
+}
 
 static void drop(agar_track *t, int step, int i) {
     int j = agar_slot(t, step), n = --t->lock_note_count[j];
@@ -627,7 +651,7 @@ void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
                     char name[8] = "";
                     if (step < from || step >= from + 16) continue;
                     if (start) agar_spelled(&lesson, q->pitch, name);
-                    paint(&out[row * 16 + step - from], start ? (q->made ? 9 : 2) : 14, step >= cut && step < cut_to ? 3 : q->rests ? (start ? 3 : 1) : start ? 7 : 5, name);
+                    paint(&out[row * 16 + step - from], start ? (q->changed ? HUE_CHANGED : q->made ? 9 : 2) : 14, step >= cut && step < cut_to ? 3 : q->rests ? (start ? 3 : 1) : start ? 7 : 5, name);
                 }
             }
         }

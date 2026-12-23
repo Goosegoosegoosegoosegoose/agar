@@ -417,7 +417,7 @@ static void together(void) {
     key(1, 1); key(5, 1); key(9, 1); tap(PAR + 9); tap(VAL + 3); for (int i = 0; i < 16; i++) CHECK(agar_get(&T(0), AP_SUSTAIN, i) == (i == 1 || i == 5 || i == 9 ? 40 : 100)); key(5, 0); CHECK(c->song.step == 1 && c->song.more_steps == 1 << 9); key(1, 0); CHECK(c->song.step == 9 && !c->song.more_steps); key(9, 0); CHECK(c->song.step == -1 && !agar_hit(&T(0), 1) && !agar_hit(&T(0), 9));
     key(2, 1); key(3, 1); seconds(.5); CHECK(c->song.step == 2 && c->song.more_steps == 8); key(2, 0); key(3, 0); CHECK(c->song.step == 2 && c->song.more_steps == 8); tap(3); CHECK(c->song.step == -1);
     // a track that gets shorter lets go of steps it no longer has
-    T(0).v[AP_STEPS] = 32; pick(20); tap(PAR); tap(VAL + 3); CHECK(T(0).v[AP_STEPS] == 16 && c->song.step == -1);
+    T(0).v[AP_STEPS] = 32; pick(20); agar_turn(&c->from_screen, AP_STEPS, AGAR_KNOB_TURN, 16); block(64); CHECK(T(0).v[AP_STEPS] == 16 && c->song.step == -1);
     // things a step can't have for itself stay as they are
     pick(4); tap(CTL + 5); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 4 && !strcmp(c->song.title, "Pulses belongs to the whole track")); tap(4);
 
