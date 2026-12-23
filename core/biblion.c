@@ -2,7 +2,8 @@
 //
 //   tap                      draw a note, or take one away
 //   drag a note's end        its length. A short note: drag it to the right
-//   hold a note, then drag   move it. Up, down or left works without holding
+//   drag a note              move it. A short one: up, down or left first, then anywhere
+//   hold a note              the note menu, see note.c
 //   Velocity is on           drag a note up or down
 //   drag anywhere else       scroll. Two fingers: zoom
 #include "biblion.h"
@@ -12,10 +13,10 @@
 #include <string.h>
 
 #define SLOP 8          // points a finger may move and still be a tap
-#define LIFT .35        // seconds until a note can be moved anywhere
+#define LIFT .35        // seconds until the note menu opens
 #define THIN .3         // a row that isn't in the scale, next to one that is
 #define SMALLEST 13     // no text below this
-enum { IDLE, ON_EMPTY, ON_NOTE, ON_KEYS, ON_NUMBERS, ON_BUTTON, SCROLLING, STRETCHING, MOVING, LOUDER, PINCHING, OVER };
+enum { IDLE, ON_EMPTY, ON_NOTE, ON_KEYS, ON_NUMBERS, ON_BUTTON, SCROLLING, STRETCHING, MOVING, LOUDER, PINCHING, OVER, IN_MENU };
 enum { B_TRACK, B_VELOCITY = AGAR_TRACKS, B_RECORD, B_FREEZE, B_CLEAR, B_UNDO, B_MPE, B_SMALLER, B_BIGGER, BUTTONS };
 
 static double limit(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -288,6 +289,7 @@ void agar_biblion_finger(agar_biblion *b, agar_core *c, int phase, int finger, d
     }
     b->fingers &= ~(1 << finger);
     if (b->mode == PINCHING) b->mode = OVER;
+    if (b->mode == IN_MENU) { agar_do(&c->from_screen, AGAR_DO_LET_GO, 0); b->mode = IDLE; b->lifted = false; return; }
     if (b->mode == OVER) { if (!b->fingers) b->mode = IDLE; return; }
     bool tapped = phase == AGAR_FINGER_UP;
     if (b->lifted) send(b, c, tapped ? AGAR_ROLL_END : AGAR_ROLL_CANCEL, 0, 0, 0);
@@ -311,7 +313,7 @@ void agar_biblion_finger(agar_biblion *b, agar_core *c, int phase, int finger, d
 }
 
 void agar_biblion_wait(agar_biblion *b, agar_core *c, double time) {
-    if (b->mode == ON_NOTE && !b->lifted && !b->loud && time - b->from_time >= LIFT) begin(b, c, ON_NOTE);
+    if (b->mode == ON_NOTE && !b->lifted && b->fingers == 1 && time - b->from_time >= LIFT) { send(b, c, AGAR_ROLL_MENU, b->note.step, b->note.pitch, 0); b->mode = IN_MENU; }
     if (b->mode != MOVING && b->mode != STRETCHING) return;
     double near = 12, x = b->at_x[0], y = b->at_y[0], old_x = b->x, old_y = b->y;  // at the edge the roll comes along
     if (x > b->width - near) b->x += 9;

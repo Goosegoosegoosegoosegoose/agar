@@ -40,6 +40,7 @@ static int ons(int channel, uint64_t *at, int *note, int *vel) {
 #define T(i) (c->song.p.t[i])
 static void key(int k, int down) { agar_key(&c->from_link, k, down); block(64); }
 static void tap(int k) { key(k, 1); block(480); key(k, 0); }
+static void pick(int k) { key(112 + 6, 1); tap(k); key(112 + 6, 0); }  // Ctrl and a step
 static void hold(int k) { key(k, 1); seconds(.4); key(k, 0); }
 enum { VAL = 64, PAR = 80, TRK = 96, CTL = 112 };
 static int sent; static void count_send(void *x, const uint8_t b[3]) { (void)x; assert(b[1] < 128 && b[2] < 128); sent++; }
@@ -224,11 +225,11 @@ static void keys(void) {
     reset(); agar_pattern *start = malloc(sizeof *start); memcpy(start, &c->song.p, sizeof *start); tap(3); tap(PAR + 8); tap(VAL); tap(0); tap(PAR + 9); tap(VAL + 3); CHECK(c->song.undos == 4);
     while (c->song.undos) tap(CTL + 9);
     CHECK(!memcmp(start, &c->song.p, sizeof *start)); tap(CTL + 9); CHECK(!strcmp(c->song.title, "Nothing to undo")); free(start);
-    // a held step: only that one changes. Kept when just held, let go when used
-    reset(); solo(16, 4); hold(4); CHECK(c->song.step == 4); tap(PAR + 8); CHECK(c->song.view == AV_STEPS); tap(VAL + 15); CHECK(agar_get(&T(0), AP_VELOCITY, 4) == 127 && T(0).v[AP_VELOCITY] == 95); tap(4); CHECK(c->song.step == -1 && agar_hit(&T(0), 4));
+    // a picked step: only that one changes
+    reset(); solo(16, 4); pick(4); CHECK(c->song.step == 4); tap(PAR + 8); CHECK(c->song.view == AV_STEPS); tap(VAL + 15); CHECK(agar_get(&T(0), AP_VELOCITY, 4) == 127 && T(0).v[AP_VELOCITY] == 95); tap(4); CHECK(c->song.step == -1 && agar_hit(&T(0), 4));
     key(8, 1); tap(PAR + 9); tap(VAL + 0); key(8, 0); CHECK(c->song.step == -1 && agar_get(&T(0), AP_SUSTAIN, 8) == 10 && agar_get(&T(0), AP_SUSTAIN, 0) == 100 && agar_hit(&T(0), 8));
     // its own chord
-    hold(4); hold(PAR + 12); CHECK(c->song.step == 4 && c->song.view == AV_PAGE); tap(9 + 2); int own[8]; CHECK(agar_pool(&T(0), 4, own) == 3 && T(0).note_count == 1); tap(PAR + 12); tap(4); CHECK(c->song.step == -1);
+    pick(4); hold(PAR + 12); CHECK(c->song.step == 4 && c->song.view == AV_PAGE); tap(9 + 2); int own[8]; CHECK(agar_pool(&T(0), 4, own) == 3 && T(0).note_count == 1); tap(PAR + 12); tap(4); CHECK(c->song.step == -1);
     // values
     tap(VAL + 0); reset(); solo(16, 4); tap(PAR + 0); tap(PAR + 0); tap(VAL + 15); CHECK(T(0).v[AP_STEPS] == 64); tap(VAL + 1); CHECK(T(0).v[AP_STEPS] == 8);
     tap(PAR + 1); tap(PAR + 1); for (int i = 0; i < 16; i++) { tap(VAL + i); CHECK(T(0).v[AP_PULSES] == (i < 8 ? i + 1 : 8)); } tap(VAL); tap(VAL); CHECK(T(0).v[AP_PULSES] == 0);
@@ -415,13 +416,10 @@ static void together(void) {
     tap(CTL + 5); tap(PAR + 8); CHECK(agar_get(&T(0), AP_VELOCITY, 0) == 95 && agar_get(&T(0), AP_VELOCITY, 8) == 95 && T(0).locked[8]); tap(8); CHECK(c->song.step == -1 && !c->song.more_steps); tap(8); CHECK(!agar_hit(&T(0), 8)); tap(8);
     key(1, 1); key(5, 1); key(9, 1); tap(PAR + 9); tap(VAL + 3); for (int i = 0; i < 16; i++) CHECK(agar_get(&T(0), AP_SUSTAIN, i) == (i == 1 || i == 5 || i == 9 ? 40 : 100)); key(5, 0); CHECK(c->song.step == 1 && c->song.more_steps == 1 << 9); key(1, 0); CHECK(c->song.step == 9 && !c->song.more_steps); key(9, 0); CHECK(c->song.step == -1 && !agar_hit(&T(0), 1) && !agar_hit(&T(0), 9));
     key(2, 1); key(3, 1); seconds(.5); CHECK(c->song.step == 2 && c->song.more_steps == 8); key(2, 0); key(3, 0); CHECK(c->song.step == 2 && c->song.more_steps == 8); tap(3); CHECK(c->song.step == -1);
-    // or hold one and tap others, like tracks. A change while it is held: letting go ends it for all of them
-    key(2, 1); seconds(.5); tap(6); tap(10); tap(6); tap(14); key(2, 0); CHECK(c->song.step == 2 && c->song.more_steps == (1 << 10 | 1 << 14) && !agar_hit(&T(0), 6) && !agar_hit(&T(0), 10)); tap(10); CHECK(c->song.step == -1);
-    key(2, 1); seconds(.5); tap(6); tap(PAR + 8); tap(VAL + 15); CHECK(agar_get(&T(0), AP_VELOCITY, 2) == 127 && agar_get(&T(0), AP_VELOCITY, 6) == 127 && agar_get(&T(0), AP_VELOCITY, 10) == 95); key(2, 0); CHECK(c->song.step == -1 && !agar_hit(&T(0), 2)); tap(6); CHECK(agar_hit(&T(0), 6)); tap(6);
     // a track that gets shorter lets go of steps it no longer has
-    T(0).v[AP_STEPS] = 32; hold(20); tap(PAR); tap(VAL + 3); CHECK(T(0).v[AP_STEPS] == 16 && c->song.step == -1);
+    T(0).v[AP_STEPS] = 32; pick(20); tap(PAR); tap(VAL + 3); CHECK(T(0).v[AP_STEPS] == 16 && c->song.step == -1);
     // things a step can't have for itself stay as they are
-    hold(4); tap(CTL + 5); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 4 && !strcmp(c->song.title, "Pulses belongs to the whole track")); tap(4);
+    pick(4); tap(CTL + 5); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 4 && !strcmp(c->song.title, "Pulses belongs to the whole track")); tap(4);
 
     // Copy: a track, onto as many as you like. It stays on its own channel, and muted if it was
     reset(); solo(12, 5); T(0).v[AP_RANGE] = 6; agar_set(&T(0), AP_SUSTAIN, 3, 40); T(3).mute = 1; tap(CTL + 6); tap(CTL + 5); CHECK(c->song.latch == LATCH_COPY); look(); CHECK(!strcmp(seen[CTL + 5].label, "Copy") && seen[CTL + 5].color % 8 == 7 && seen[CTL + 6].color % 8 == 7);
@@ -469,6 +467,7 @@ static void silence(void) {
         if (k == CTL || k == CTL + 11 || k == CTL + 12) continue;  // Play, Keys, Biblion
         if (c->song.view == AV_PAGE && c->song.par == 12 && !down[k] && k < 64) continue;  // the Pitch page's notes
         if (c->song.latch == LATCH_CTRL && c->song.par == 12 && k >= VAL && k < PAR) continue;  // Harmony
+        if ((c->song.view == AV_NOTE ? c->song.note.param == AP_PITCH : c->song.view == AV_STEPS && c->song.par == 12) && !down[k] && k >= VAL && k < PAR) continue;  // the note menu lets you hear a new pitch
         down[k] = !down[k]; agar_key(&c->from_link, k, down[k]); block(64u << rand() % 6);
     }
     CHECK(n_got == 0);
@@ -481,9 +480,9 @@ static void from_the_window(void) {
     // a knob: one gesture is one Undo, and its parameter is the one that is chosen
     for (int p = 0; p < AP_COUNT; p++) { reset(); if (p == AP_CYCLES || p == AP_RANDOM) continue; int was = T(0).v[p], to = was == AGAR_PARAMS[p].hi ? was - 1 : was + 1; u = c->song.undos; agar_turn(&c->from_screen, p, AGAR_KNOB_START, 0); block(64); for (int i = 0; i < 3; i++) { agar_turn(&c->from_screen, p, AGAR_KNOB_TURN, i == 1 ? was : to); block(64); } agar_turn(&c->from_screen, p, AGAR_KNOB_END, 0); block(64); CHECK(T(0).v[p] == to && c->song.undos == u + 1 && !c->knob_open); tap(CTL + 9); CHECK(T(0).v[p] == was); }
     // it turns a step's own value if a step is picked
-    reset(); solo(16, 4); hold(4); agar_turn(&c->from_screen, AP_VELOCITY, AGAR_KNOB_TURN, 33); block(64); CHECK(agar_get(&T(0), AP_VELOCITY, 4) == 33 && T(0).v[AP_VELOCITY] == 95);
+    reset(); solo(16, 4); pick(4); agar_turn(&c->from_screen, AP_VELOCITY, AGAR_KNOB_TURN, 33); block(64); CHECK(agar_get(&T(0), AP_VELOCITY, 4) == 33 && T(0).v[AP_VELOCITY] == 95);
     // pages
-    reset(); T(0).v[AP_STEPS] = 40; DO(AGAR_DO_EDIT, 35); CHECK(c->song.view == AV_ROLL && c->song.window == 2); DO(AGAR_DO_VIEW, AV_TRACKS); CHECK(c->song.view == AV_TRACKS); DO(AGAR_DO_VIEW, AV_KEYS); CHECK(c->song.view == AV_KEYS); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PAGE, 2)); block(64); CHECK(c->song.learn.mode == LEARN_PAGE); DO(AGAR_DO_VIEW, AV_STEPS); CHECK(c->song.view == AV_STEPS && !c->song.learn.mode);
+    reset(); T(0).v[AP_STEPS] = 40; DO(AGAR_DO_NOTE, 35); CHECK(c->song.view == AV_NOTE && c->song.note.step == 35 && agar_hit(&T(0), 35)); tap(CTL + 12); CHECK(c->song.view == AV_ROLL && c->song.window == 2); DO(AGAR_DO_VIEW, AV_TRACKS); CHECK(c->song.view == AV_TRACKS); DO(AGAR_DO_VIEW, AV_KEYS); CHECK(c->song.view == AV_KEYS); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PAGE, 2)); block(64); CHECK(c->song.learn.mode == LEARN_PAGE); DO(AGAR_DO_VIEW, AV_STEPS); CHECK(c->song.view == AV_STEPS && !c->song.learn.mode);
     // an interval on the keys: exactly two keys, the right distance apart, named, heard, and gone with the next key
     for (int root = 0; root < 12; root++) for (int f = 0; f < AGAR_INTERVALS; f++) {
         reset(); T(0).v[AP_ROOT] = (int16_t)root; T(0).v[AP_SCALE] = 1; n_got = 0; DO(AGAR_DO_POINT, f); look(); int lit = 0, low = -1, high = -1; for (int k = 0; k < 96; k++) if (seen[k].color) { lit++; int n = 30 + 5 * (7 - k / 16) + k % 16; if (low < 0 || n < low) low = n; if (n > high) high = n; }

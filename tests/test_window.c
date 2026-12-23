@@ -32,17 +32,17 @@ static void tab(int i) { agar_window_tab(&w, c, i); frame(); frame(); }
 static void key(int k) { touch(Z_KEY, k, 1); }
 static const double SIZES[][2] = {{872, 519}, {582, 347}, {740, 900}, {1000, 700}, {400, 640}, {1300, 900}, {620, 300}};
 #define N_SIZES 7
-static const char *STORY[] = {"", "all tracks", "biblion", "petri", "intervals", "degrees", "learn", "a parameter's page", "length"};
-static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(124); break; case 3: key(123); break; case 4: key(123); tab(1); break; case 5: key(123); tab(2); break; case 6: key(123); tab(3); break; case 7: touch(Z_KEY, 80 + 13, 14); break; default: key(119); } }
+static const char *STORY[] = {"", "all tracks", "biblion", "petri", "intervals", "degrees", "learn", "a parameter's page", "length", "the note menu"};
+static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(124); break; case 3: key(123); break; case 4: key(123); tab(1); break; case 5: key(123); tab(2); break; case 6: key(123); tab(3); break; case 7: touch(Z_KEY, 80 + 13, 14); break; case 8: key(119); break; default: touch(Z_STEP, 0, 14); } }
 
 // The grid's keys that a page shows are where the grid has them, can all be pressed, and nothing sticks out.
 static void places(void) {
-    static const int WANT[9] = {PAGE_COLUMNS, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS, PAGE_LEARN, PAGE_GRID, PAGE_GRID};
-    for (int z = 0; z < N_SIZES; z++) for (int i = 0; i < 9; i++) {
+    static const int WANT[10] = {PAGE_COLUMNS, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS, PAGE_LEARN, PAGE_GRID, PAGE_GRID, PAGE_GRID};
+    for (int z = 0; z < N_SIZES; z++) for (int i = 0; i < 10; i++) {
         fresh(SIZES[z][0], SIZES[z][1]); go(i); if (w.page != WANT[i]) { printf("page %s\n", STORY[i]); CHECK(false); }
         double each = (wide + 4) / 16; int shown = 0;
         for (int k = 0; k < 128; k++) { const agar_zone *q = find(Z_KEY, k); if (!q) continue; shown++; CHECK(fabs(q->x + 2 - k % 16 * each) < .6 && fabs(q->w - each) < .6 && q->y >= -2.1 && q->y + q->h <= high + 2.1); if (k > 15) { const agar_zone *above = find(Z_KEY, k - 16); if (above) CHECK(q->y >= above->y + above->h - .1); } }
-        CHECK(shown == (int[]){48, 128, 32, 128, 32, 32, 32, 128, 128}[i]); for (int k = 112; k < 128; k++) CHECK(find(Z_KEY, k));
+        CHECK(shown == (int[]){48, 128, 32, 128, 32, 32, 32, 128, 128, 128}[i]); for (int k = 112; k < 128; k++) CHECK(find(Z_KEY, k));
         for (int q = 0; q < p.count; q++) { const agar_ink *k = &p.ink[q]; if (k->kind == INK_LINE) { CHECK(fmin(k->x, k->w) > -4 && fmax(k->x, k->w) < wide + 4 && fmin(k->y, k->h) > -4 && fmax(k->y, k->h) < high + 4); continue; } double r = k->kind == INK_ARC ? k->w : 0; if (k->kind == INK_SHAPE) continue; CHECK(k->x - r > -4 && k->y - r > -4 && k->x + k->w < wide + 4 && k->y + (r ? r : k->h) < high + 4 && !isnan(k->x + k->y + k->w + k->h)); if (k->text[0]) CHECK(k->w > 5 && k->h > 5 && k->size > 9); }
         CHECK(room[2] > 0 && room[3] > high * .4 && room[1] + room[3] < high);
     }
@@ -66,8 +66,8 @@ static void knobs(void) {
 
 static void euclid(void) {
     fresh(872, 519); int u = c->song.undos; touch(Z_STEP, 1, 1); CHECK(agar_hit(&T(0), 1) && c->song.undos == u + 1); touch(Z_STEP, 1, 1); CHECK(!agar_hit(&T(0), 1));
-    // held: Biblion opens with that step's note picked, and the note itself hasn't changed
-    touch(Z_STEP, 3, 14); CHECK(w.page == PAGE_ROLL && agar_hit(&T(0), 3) && !agar_own(&T(0), 3) && roll.pick == 3); frame(); CHECK(find(Z_PICK, 0));
+    // held: the note menu. From there Biblion opens with that step's note picked, and the note itself hasn't changed
+    touch(Z_STEP, 3, 14); CHECK(w.page == PAGE_GRID && s.view == AV_NOTE && s.note.step == 3); key(124); CHECK(w.page == PAGE_ROLL && agar_hit(&T(0), 3) && !agar_own(&T(0), 3) && roll.pick == 3); frame(); CHECK(find(Z_PICK, 0));
     touch(Z_PICK, 0, 1); CHECK(agar_own(&T(0), 3) && T(0).lock_notes[3][0].pitch == 62 && roll.pick_pitch == 62); touch(Z_PICK, 0, 1); CHECK(T(0).lock_notes[3][0].pitch == 64); touch(Z_PICK, 1, 1); CHECK(T(0).lock_notes[3][0].pitch == 62); touch(Z_PICK, 3, 1); touch(Z_PICK, 3, 1); CHECK(T(0).lock_notes[3][0].steps == 3); touch(Z_PICK, 2, 1); CHECK(T(0).lock_notes[3][0].steps == 2);
     // Euclid's knobs work here, and leave it alone
     const agar_zone *z = find(Z_KNOB, AP_PULSES); double x = z->x + 30, y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 60); frame(); finger(AGAR_FINGER_UP, 0, x, y); frame(); CHECK(T(0).v[AP_PULSES] > 9 && T(0).lock_notes[3][0].pitch == 62 && w.page == PAGE_ROLL);
@@ -119,7 +119,7 @@ static void more(void) {
     fresh(872, 519); key(83); T(0).v[AP_CYCLES] = 4; c->dirty = true; frame(); touch(Z_ROUND, 2, 1); CHECK(c->song.cycle == 2); z = find(Z_KNOB, AP_REPEATS); CHECK(!z); key(80); z = find(Z_KNOB, AP_PULSES); x = z->x + 30; y = z->y + 40; finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 60); frame(); finger(AGAR_FINGER_UP, 0, x, y - 60); frame(); CHECK(T(0).v[AP_PULSES] == 7 && T(0).cycle[2][AP_PULSES] > 7 && s.p.t[0].v[AP_PULSES] == T(0).cycle[2][AP_PULSES]);
     // a curve drawn with a finger, in every size of the window
     for (int i = 0; i < N_SIZES; i++) for (int lane = 0; lane < 3; lane++) {
-        fresh(SIZES[i][0], SIZES[i][1]); T(0).mpe = 1; T(0).v[AP_SUSTAIN] = 100; touch(Z_STEP, 3, 14); frame(); CHECK(roll.pick == 3); touch(Z_PICK, 5, 1); CHECK(w.page == PAGE_CURVE && !c->song.undos); touch(Z_LANE, lane, 1); CHECK(w.lane == lane);
+        fresh(SIZES[i][0], SIZES[i][1]); T(0).mpe = 1; T(0).v[AP_SUSTAIN] = 100; touch(Z_STEP, 3, 14); key(124); CHECK(roll.pick == 3); touch(Z_PICK, 5, 1); CHECK(w.page == PAGE_CURVE && !c->song.undos); touch(Z_LANE, lane, 1); CHECK(w.lane == lane);
         z = find(Z_PLOT, 0); CHECK(z && z->w > 300 && z->h > 90); double l = z->x + 9, r = z->x + z->w - 9, top = z->y + 9, low = z->y + z->h - 9; finger(AGAR_FINGER_DOWN, 0, l, low); for (int k = 1; k <= 30; k++) { finger(AGAR_FINGER_MOVE, 0, l + (r - l) * k / 30, low + (top - low) * k / 30); if (k % 5 == 0) frame(); } finger(AGAR_FINGER_UP, 0, r, top); frame(); frame();
         CHECK(agar_own(&T(0), 3) && T(0).lock_notes[3][0].curve && c->song.undos == 1); const agar_curve *q = &c->curves[T(0).lock_notes[3][0].curve]; double half = w.plot_long / 2; agar_point a = agar_curve_at(q, 0), b = agar_curve_at(q, half), e = agar_curve_at(q, w.plot_long);
         double v[3] = {lane == 0 ? a.bend : lane == 1 ? a.press : a.slide, lane == 0 ? b.bend : lane == 1 ? b.press : b.slide, lane == 0 ? e.bend : lane == 1 ? e.press : e.slide}, all = lane ? 127 : 8192 / 12.; CHECK(fabs(v[2] - v[0] - all) < all * .06 && fabs(v[1] - (v[0] + v[2]) / 2) < all * .08);

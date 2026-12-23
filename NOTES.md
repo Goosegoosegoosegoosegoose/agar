@@ -22,7 +22,7 @@ Judge a new feature by whether it serves this idea.
 - 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), steps that play only in some rounds or only in a Fill (When), ties, Direction, Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
 - Recording into Biblion, with a count-in and with MPE (`core/record.c`). Curves can be drawn in the window.
 - The window follows the grid in all three modes (`core/window.c`).
-- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, Direction, Random and drawing curves.
+- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, the note menu, Direction, Random and drawing curves.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
 ## Decisions
@@ -31,6 +31,7 @@ Judge a new feature by whether it serves this idea.
 - **7 tracks,** so all of them fit on the grid with the control row still there.
 - **The three modes never move,** and the lit one is where you are. Every page is at most 2 presses from every other one; `tools/navigation.c` measures it.
 - **The window follows the grid:** the same rows, the same 16 columns, the same order, and the grid's own color for each key.
+- **Holding a note means one thing,** the note menu, in Euclid and Biblion, on the grid and in the window (`core/note.c`). It had four meanings before. A change is worked out from how the track was, so it can spread and be pulled back. For the whole track it goes into the track's own value, so hits that come later have it too. Pitch uses the step's Transpose as long as that reaches, so the step goes on following the track's notes.
 - **The Keys page is laid out in fourths,** F#1 at the bottom left if all eight rows were notes. Rows 1-6 are notes; the track row stays, because losing it was confusing.
 - **A note's color says how far it is above the root,** in every scale, every chord, every lesson and every game (`agar_interval_color` in `core/theory.c`): root yellow, 3rds pink, 5ths light blue, 7ths green. 2nds, 4ths and 6ths share a dark blue. Sounding notes are white. The colors differ by hue, not only by brightness, because the user needs that. No note is special for its name: a C looks like any other note in its place.
 - **The interval stands under each note name,** nearly as big as the name.

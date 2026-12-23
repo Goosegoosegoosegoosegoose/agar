@@ -669,7 +669,7 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
     double k7 = p.control - GAP - p.tracks;
     out->count = out->points = w->zones = 0;
     if (w->width < 100 || w->height < 100) return;
-    if (w->page == PAGE_GRID) { keys(d, 0, 8, 0, w->height, agar_view_rows(&w->song)); return; }
+    if (w->page == PAGE_GRID) { keys(d, 0, 8, 0, w->height, w->song.view == AV_NOTE ? 4 : agar_view_rows(&w->song)); return; }
     if (w->page == PAGE_TRACKS) keys(d, 0, 7, 0, p.main, 0);
     if (w->page == PAGE_COLUMNS) {
         double top = p.parameters * .215, high = p.parameters - top - 12;
@@ -699,7 +699,7 @@ void agar_window_init(agar_window *w, agar_biblion *roll) {
 }
 
 void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const agar_cell *cells, double width, double height, double time) {
-    bool points = song->point && song->point != w->song.point;
+    bool points = song->point && song->point != w->song.point, from_menu = w->song.view == AV_NOTE && song->view == AV_ROLL;
     memcpy(&w->song, song, sizeof w->song);
     memcpy(w->cell, cells, sizeof w->cell);
     w->width = width;
@@ -707,6 +707,11 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
     w->time = time;
     w->now = atomic_load(&c->at_step[song->cur]);
     w->count = agar_roll_notes(c, track(w), song->cur, w->notes);
+    if (from_menu && w->roll) {  // from the note menu to Biblion: its note is picked there
+        int step = song->note.step;
+        w->roll->pick = -1;
+        for (int k = w->count - 1; k >= 0; k--) if (w->notes[k].step == step && (song->note.pitch < 0 || w->notes[k].pitch == song->note.pitch)) { w->roll->pick = step; w->roll->pick_pitch = w->notes[k].pitch; w->roll->track = song->cur; }
+    }
     bool runs = atomic_load(&c->running);
     double pass = runs ? atomic_load(&c->pass_start[song->cur]) : 0;
     w->round = atomic_load(&c->at_round[song->cur]);
@@ -718,7 +723,7 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
     if (points) w->petri = PETRI_KEYS;
     w->lesson = song->learn.mode;
     if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
-    else if (song->view == AV_PATTERNS || song->view == AV_TEMPO) w->page = PAGE_GRID;
+    else if (song->view == AV_PATTERNS || song->view == AV_TEMPO || song->view == AV_NOTE) w->page = PAGE_GRID;
     else w->page = song->view == AV_ROLL ? w->curve ? PAGE_CURVE : PAGE_ROLL : song->view == AV_TRACKS ? PAGE_TRACKS : song->view == AV_PAGE || song->view == AV_LENGTH ? PAGE_GRID : PAGE_COLUMNS;
     if (w->curve) {
         const agar_rolled *q = picked(w);
@@ -728,21 +733,16 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
         for (int i = 0; i < AGAR_WINDOW_FINGERS; i++) busy |= w->finger[i].what == Z_PLOT;
         if (w->ours && !w->waits && !busy && ((q && q->curve != w->was) || time - w->sent_at > .6)) w->ours = false;  // it has arrived
     }
-    for (int i = 0; i < AGAR_WINDOW_FINGERS; i++) {  // a step that is held opens in Biblion
+    for (int i = 0; i < AGAR_WINDOW_FINGERS; i++) {  // a step that is held opens the note menu
         if (w->finger[i].what != Z_STEP || w->finger[i].long_ || time - w->finger[i].time < HOLD) continue;
         w->finger[i].long_ = true;
-        int step = w->finger[i].index;
-        agar_do(&c->from_screen, AGAR_DO_EDIT, step);
-        if (w->roll) {
-            w->roll->pick = -1;
-            for (int k = w->count - 1; k >= 0; k--) if (w->notes[k].step == step) { w->roll->pick = step; w->roll->pick_pitch = w->notes[k].pitch; w->roll->track = song->cur; }
-        }
+        agar_do(&c->from_screen, AGAR_DO_NOTE, w->finger[i].index);
     }
 }
 
 int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) {
     static const char *const EUCLID[3] = {"One track", "All tracks", "Patterns"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Learn"};
-    int view = w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 3;
+    int view = w->song.view == AV_NOTE ? w->song.note.from : w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 3;
     for (int i = 0; i < count; i++) names[i] = view == AV_ROLL ? BIBLION[i] : view == AV_KEYS ? PETRI[i] : EUCLID[i];
     *lit = view == AV_KEYS ? 1u << w->petri : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : view == AV_PATTERNS ? 4 : view == AV_TEMPO ? 0 : 1;
     if (view == AV_ROLL) *lit = (w->roll && w->roll->loud ? 2u : 1u) | (w->song.recording ? 4u : 0) | (track(w)->mpe ? 8u : 0);
@@ -751,7 +751,9 @@ int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) 
 
 void agar_window_tab(agar_window *w, agar_core *c, int tab) {
     agar_ring *r = &c->from_screen;
-    if (w->song.view == AV_ROLL) {
+    bool menu = w->song.view == AV_NOTE && w->song.note.from == AV_ROLL;
+    if (menu && tab != 2) agar_do(r, AGAR_DO_VIEW, AV_ROLL);
+    if (w->song.view == AV_ROLL || menu) {
         if (tab < 2 && w->roll) { w->roll->loud = tab == 1; w->curve = false; }
         if (tab == 2) agar_do(r, AGAR_DO_RECORD, 0);
         if (tab == 3) agar_do(r, AGAR_DO_MPE, 0);
@@ -842,10 +844,11 @@ void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x
     w->finger[i].x = x; w->finger[i].y = y;
     if (phase == AGAR_FINGER_MOVE) {
         if (what == Z_KNOB) turn(w, c, i);
-        else if (what != Z_KEY && what != Z_PLOT && hypot(x - w->finger[i].from_x, y - w->finger[i].from_y) > SLOP * 2) w->finger[i].what = Z_NONE;
+        else if (what != Z_KEY && what != Z_PLOT && !w->finger[i].long_ && hypot(x - w->finger[i].from_x, y - w->finger[i].from_y) > SLOP * 2) w->finger[i].what = Z_NONE;
         return;
     }
     w->finger[i].what = Z_NONE;
+    if (what == Z_STEP && w->finger[i].long_) agar_do(r, AGAR_DO_LET_GO, 0);
     if (what == Z_KEY) agar_key(r, index, false);
     if (what == Z_KNOB) agar_turn(r, index, AGAR_KNOB_END, 0);
     if (what == Z_PLOT && w->ours) { if (phase == AGAR_FINGER_CANCEL) w->ours = false; else { w->waits = true; send_curve(w, c); } }

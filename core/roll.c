@@ -5,7 +5,7 @@
 //
 //   rows 1-6  a column per step, a row per note of the scale. Tap: draw, take away, or make a note
 //             from Pulses yours. Hold a note and tap in its row:
-//             it ends there. Keep holding: a row shows its velocity, tap it to change that
+//             it ends there. Keep holding: the note menu opens, see note.c
 //   row 7     key 8 freezes, key 16 goes up    (free on the other pages)
 //   row 8     key 13 opens and closes, key 16 goes down, right under Up
 //
@@ -196,6 +196,10 @@ static int grab(const agar_core *c, agar_track *t, int track, int step, int pitc
     }
     return -1;
 }
+
+int agar_roll_grab(const agar_core *c, agar_track *t, int track, int step, int pitch) { return grab(c, t, track, step, pitch); }
+void agar_roll_own(agar_track *t, int step) { take_over(t, step, -1); }
+void agar_roll_untie(agar_track *t, int step, int steps) { untie(t, step, steps); }
 
 static void drop(agar_track *t, int step, int i) {
     int j = agar_slot(t, step), n = --t->lock_note_count[j];
@@ -464,7 +468,7 @@ void agar_roll_find(agar_song *s, bool all) {
 void agar_roll_open(agar_core *c) {
     agar_song *s = &c->song;
     agar_roll_find(s, true);
-    SAY(s, "Tap to draw a note or take it away. Hold a note and tap further right for its length", "Biblion, track %d", s->cur + 1);
+    SAY(s, "Tap to draw a note or take it away. Hold a note to change it", "Biblion, track %d", s->cur + 1);
 }
 
 void agar_roll_rows(agar_core *c, int by) {
@@ -475,13 +479,12 @@ void agar_roll_rows(agar_core *c, int by) {
     c->roll.scrolled_at = c->now;
     if (low < 1 || high > 127) { SAY(s, "", "That is as far as it goes"); return; }
     s->roll_low = low;
-    s->meter = 0;
     spell(c, low, a);
     spell(c, high, b);
     SAY(s, "Hold the key to go on", "Rows %s to %s", a, b);
 }
 
-// Several notes can be held at once: then all of them get the same end, or the same velocity.
+// Several notes can be held at once: then all of them get the same end.
 static bool held(const agar_core *c, int k) { return c->roll.key[k].state && c->roll.key[k].track == c->song.cur; }
 
 static bool end_held(agar_core *c, int step, int pitch) {
@@ -507,30 +510,12 @@ static bool end_held(agar_core *c, int step, int pitch) {
     return true;
 }
 
-static void louden_held(agar_core *c, int velocity) {
-    agar_track *t = &c->song.p.t[c->song.cur];
-    char name[8];
-    for (int k = 0; k < AGAR_KEYS; k++) {
-        if (!held(c, k)) continue;
-        int i = grab(c, t, c->song.cur, c->roll.key[k].step, c->roll.key[k].pitch), notes[AGAR_POOL];
-        if (i < 0) continue;
-        set_loud(t, c->roll.key[k].step, i, velocity);
-        agar_pool(t, c->roll.key[k].step, notes);
-        c->roll.key[k].pitch = (uint8_t)in_midi(notes[i]);
-        c->roll.key[k].state = TURNED;
-        c->song.meter_value = velocity;
-        spell(c, c->roll.key[k].pitch, name);
-        SAY(&c->song, "For this note only", "%s velocity %d", name, velocity);
-    }
-}
-
 void agar_roll_press(agar_core *c, int row, int x) {
     agar_song *s = &c->song;
     agar_track *t = &s->p.t[s->cur];
     int step = window(s) + x, pitch = row_pitch(s, row);
     agar_rolled there;
     char name[8];
-    if (s->meter == row + 1) { louden_held(c, AGAR_PARAMS[AP_VELOCITY].keys[x]); return; }
     if (pitch < 0) return;
     if (step >= t->v[AP_STEPS]) { SAY(s, "Steps makes it longer", "Track %d has %d steps", s->cur + 1, t->v[AP_STEPS]); return; }
     if (end_held(c, step, pitch)) return;
@@ -560,7 +545,6 @@ void agar_roll_release(agar_core *c, int key) {
     int state = c->roll.key[key].state, step = c->roll.key[key].step, pitch = c->roll.key[key].pitch, track = c->roll.key[key].track;
     if (!state) return;
     c->roll.key[key].state = FREE;
-    s->meter = 0;
     agar_rolled there;
     if (state == WAS_THERE && s->view == AV_ROLL && s->cur == track && c->now - c->down_at[key] < HOLD && look(c, &s->p.t[track], track, step, pitch, &there)) {
         tapped(c, &s->p.t[track], track, &there);
@@ -573,7 +557,6 @@ bool agar_roll_other(agar_core *c, int key) {
     if (page && key < ROWS * 16 && !c->roll.open) return false;
     for (int k = 0; k < AGAR_KEYS; k++) if (c->roll.key[k].state) c->roll.key[k].state = TURNED;
     if (moves && !c->roll.open) return false;  // a note can end on another page
-    if (!moves) c->song.meter = 0;
     c->roll.open = false;
     if (!c->roll.one) return false;
     c->roll.one = c->knob_open = false;
@@ -582,33 +565,23 @@ bool agar_roll_other(agar_core *c, int key) {
 
 void agar_roll_tick(agar_core *c) {
     agar_song *s = &c->song;
-    if (s->view != AV_ROLL) {
-        if (s->meter) { s->meter = 0; c->dirty = true; }
-        return;
-    }
+    if (s->view != AV_ROLL) return;
     for (int k = KEY_UP; k <= KEY_DOWN; k += KEY_DOWN - KEY_UP)
         if (atomic_load(&c->down[k]) && c->now - c->down_at[k] >= HOLD && c->now - c->roll.scrolled_at >= REPEAT) { agar_roll_rows(c, k == KEY_UP ? 1 : -1); c->dirty = true; }
-    if (s->meter) return;
-    for (int k = 0; k < ROWS * 16; k++) {
-        if (!held(c, k) || c->now - c->down_at[k] < HOLD) continue;
-        agar_rolled there;
-        const agar_track *t = &s->p.t[s->cur];
-        int row = 0;
-        char name[8];
-        for (int again = 1; again && row < ROWS; ) {  // a row without a note that is held
-            again = 0;
-            for (int q = 0; q < AGAR_KEYS; q++) again |= held(c, q) && c->roll.key[q].pitch == row_pitch(s, row);
-            if (again) row++;
-        }
-        if (row == ROWS || !look(c, t, s->cur, c->roll.key[k].step, c->roll.key[k].pitch, &there)) return;
-        s->meter = row + 1;
-        s->meter_value = there.velocity;
-        c->dirty = true;
-        spell(c, there.pitch, name);
-        SAY(s, "", "%s, step %d, velocity %d", name, there.step + 1, there.velocity);
-        DETAIL(s, "Tap the red row for its velocity, or further right for its length");
-        return;
+    int first = -1;
+    for (int k = 0; k < ROWS * 16; k++) if (held(c, k) && c->roll.key[k].state != TURNED && c->now - c->down_at[k] >= HOLD && first < 0) first = k;
+    if (first < 0) return;
+    int step = c->roll.key[first].step, pitch = c->roll.key[first].pitch;
+    agar_rolled there;
+    for (int k = 0; k < ROWS * 16; k++) {  // several notes of one step: all of it. Of several steps: a length is being set
+        if (!held(c, k) || k == first) continue;
+        if (c->roll.key[k].step != step || c->roll.key[k].state == TURNED) { c->roll.key[first].state = TURNED; return; }
+        pitch = -1;
     }
+    if (!look(c, &s->p.t[s->cur], s->cur, step, c->roll.key[first].pitch, &there)) return;
+    for (int k = 0; k < AGAR_KEYS; k++) c->roll.key[k].state = FREE;
+    if (c->roll.one) { c->roll.one = c->knob_open = false; agar_remember(c); }  // it was drawn by the same press
+    agar_note_open(c, step, pitch, first);
 }
 
 // The colors: the root's rows are yellow, the others dark blue. What you
@@ -658,12 +631,6 @@ void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
                 }
             }
         }
-    for (int x = 0; s->meter && x < 16; x++) {
-        int value = AGAR_PARAMS[AP_VELOCITY].keys[x];
-        char text[8];
-        snprintf(text, sizeof text, "%d", value);
-        paint(&out[(s->meter - 1) * 16 + x], 1, s->meter_value >= value || !x ? 6 : -1, text);
-    }
     paint(&out[KEY_FREEZE], 13, made && count ? 3 : -1, made && count ? "Freeze" : "");
     paint(&out[KEY_UP], above ? 2 : 5, above ? 6 : 3, "Up");  // orange: there are notes that way
     paint(&out[KEY_DOWN], below ? 2 : 5, below ? 6 : 3, "Down");
@@ -739,6 +706,10 @@ void agar_roll_do(agar_core *c, uint32_t v) {
             }
         }
         if (alone) agar_remember(c);
+        return;
+    }
+    if (command == AGAR_ROLL_MENU) {
+        if (s->view == AV_ROLL && track == s->cur && !c->knob_open && step < t->v[AP_STEPS] && look(c, t, track, step, pitch, &there)) agar_note_open(c, there.step, there.pitch, -1);
         return;
     }
     if (command == AGAR_ROLL_START) {

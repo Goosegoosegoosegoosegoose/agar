@@ -152,10 +152,10 @@ static void gestures(void) {
     tap(g + 9); CHECK(!hits(0));
     // a chord with three fingers, and one end for all of it
     int top = row_of(c->song.roll_low) - 80, a = top + 80, b = top + 48; key(a, 1); key(b, 1); key(g + 0, 1); if (g != b && g != a) CHECK(hits(0) == 1 && T(0).lock_note_count[0] == 3); tap(a + 3); for (int i = 0; i < T(0).lock_note_count[0]; i++) CHECK(T(0).lock_notes[0][i].steps == 4); key(a, 0); key(b, 0); key(g, 0); CHECK(undos() >= 1); tap(a); tap(b); tap(g); CHECK(!hits(0));
-    // a quick tap takes away, holding looks: the velocity on a row of its own
-    tap(g + 5); hold(g + 5); CHECK(c->song.meter && strstr(c->song.title, "velocity 95")); int m = (c->song.meter - 1) * 16; CHECK(m != g); look(); for (int i = 0; i < 16; i++) CHECK((hue(m + i) == 1) == (i < 12)); u = undos(); tap(m + 3); CHECK(T(0).lock_notes[5][0].louder == 31 - 95 && c->song.meter_value == 31); tap(m + 15); key(g + 5, 0); CHECK(!c->song.meter && has(0, 5, 67, 1) && undos() == u + 1); run(4); start(); run(16); collect(); CHECK(n_out == 1 && out[0].vel == 127); quiet(); tap(UNDO); CHECK(T(0).lock_notes[5][0].louder == 0); hold(g + 5); key(g + 5, 0); CHECK(has(0, 5, 67, 1));
+    // a quick tap takes away, holding opens the note menu. A change while it is held: letting go closes it
+    tap(g + 5); u = undos(); hold(g + 5); CHECK(c->song.view == AV_NOTE && !strncmp(c->song.title, "G4 on step 6", 12) && undos() == u); tap(PAR + 8); tap(64 + 3); CHECK(T(0).lock_notes[5][0].louder == 31 - 95); tap(64 + 15); key(g + 5, 0); CHECK(c->song.view == AV_ROLL && has(0, 5, 67, 1) && undos() == u + 1); run(4); start(); run(16); collect(); CHECK(n_out == 1 && out[0].vel == 127); quiet(); tap(UNDO); CHECK(T(0).lock_notes[5][0].louder == 0); hold(g + 5); key(g + 5, 0); CHECK(c->song.view == AV_NOTE && has(0, 5, 67, 1)); tap(BIB); CHECK(c->song.view == AV_ROLL);
     // the step's velocity moves all of it, and the difference stays
-    hold(g + 5); m = (c->song.meter - 1) * 16; tap(m + 9); key(g + 5, 0); T(0).v[AP_VELOCITY] = 60; run(4); start(); run(16); collect(); CHECK(n_out == 1 && out[0].vel == 60 + 79 - 95); quiet();
+    hold(g + 5); tap(PAR + 8); tap(64 + 9); key(g + 5, 0); T(0).v[AP_VELOCITY] = 60; run(4); start(); run(16); collect(); CHECK(n_out == 1 && out[0].vel == 60 + 79 - 95); quiet();
 
     // up and down: a tap is a row, holding goes on, and it stops at both ends
     reset(); empty(16); tap(BIB); int low = c->song.roll_low; tap(UP); CHECK(c->song.roll_low == agar_shift(low, 1, agar_scale(&T(0)))); tap(DOWN); CHECK(c->song.roll_low == low); key(UP, 1); run(8); key(UP, 0); CHECK(c->song.roll_low > low + 4); for (int i = 0; i < 80; i++) tap(UP); look(); for (int r = 0; r < 6; r++) CHECK(seen[r * 16].label[0]); for (int i = 0; i < 90; i++) tap(DOWN); look(); for (int r = 0; r < 6; r++) CHECK(seen[r * 16].label[0]); CHECK(!undos());
@@ -251,7 +251,7 @@ static void meanings(void) {
     tap(CTRL); tap(7); CHECK(has(0, 0, 72, 4) && has(0, 12, 84, 8)); tap(23); tap(CTRL); CHECK(has(0, 0, 60, 4)); tap(PAR + 12);
 
     // one step alone: its chord changes on the Pitch page and keeps its length
-    melody(); hold(0); CHECK(c->song.step == 0); key(0, 0); hold(PAR + 12); key(PAR + 12, 0); tap(9 + 1); { int p[8]; CHECK(agar_pool(&T(0), 0, p) == 3 && T(0).lock_notes[0][0].steps == 4 && T(0).lock_notes[0][2].steps == 1); } tap(PAR + 12); tap(0);
+    melody(); key(112 + 6, 1); tap(0); key(112 + 6, 0); CHECK(c->song.step == 0); hold(PAR + 12); key(PAR + 12, 0); tap(9 + 1); { int p[8]; CHECK(agar_pool(&T(0), 0, p) == 3 && T(0).lock_notes[0][0].steps == 4 && T(0).lock_notes[0][2].steps == 1); } tap(PAR + 12); tap(0);
 
     // Temp, mutes, Clear, Copy
     melody(); agar_track mine = T(0); tap(BIB); tap(CTL + 3); int r = row_of(60); tap(r + 5); key(r, 1); tap(r + 9); key(r, 0); CHECK(memcmp(&mine, &T(0), sizeof mine)); tap(CTL + 3); CHECK(!memcmp(&mine, &T(0), sizeof mine)); key(CTL + 3, 1); tap(r + 6); CHECK(agar_hit(&T(0), 6)); key(CTL + 3, 0); CHECK(!memcmp(&mine, &T(0), sizeof mine));
@@ -309,6 +309,7 @@ static void frame(void) { static agar_song s; c->dirty = true; block(64); block(
 static void finger(int phase, int i, double x, double y) { agar_biblion_finger(&big, c, phase, i, x, y, seconds_); frame(); }
 static void touch(double x, double y) { finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_UP, 0, x, y); frame(); }
 static void pull(double x, double y, double dx, double dy, int wait) { finger(AGAR_FINGER_DOWN, 0, x, y); for (int i = 0; i < wait; i++) frame(); for (int i = 1; i <= 10; i++) finger(AGAR_FINGER_MOVE, 0, x + dx * i / 10, y + dy * i / 10); finger(AGAR_FINGER_UP, 0, x + dx, y + dy); frame(); }
+static void carry(double x, double y, double dx, double dy) { finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 12); for (int i = 1; i <= 10; i++) finger(AGAR_FINGER_MOVE, 0, x + dx * i / 10, y + dy * i / 10); finger(AGAR_FINGER_UP, 0, x + dx, y + dy); frame(); }  // up a little first, then anywhere
 static void push(const char *name) { for (int i = 0; i < n_shapes; i++) if (!strcmp(shapes[i].text, name) && shapes[i].y < 10) { CHECK(shapes[i].x >= 0 && shapes[i].x + shapes[i].w <= wide + .5); touch(shapes[i].x + shapes[i].w / 2, shapes[i].y + shapes[i].h / 2); return; } printf("no button %s\n", name); exit(1); }
 static void open_big(double w, double h) { reset(); empty(16); wide = w; high = h; agar_biblion_init(&big); frame(); frame(); }
 #define AT(step, pitch) double x, y; CHECK(agar_biblion_place(&big, step, pitch, &x, &y))
@@ -325,8 +326,8 @@ static void screen(void) {
         CHECK(big.step >= 26 && big.row >= 24);
         // drag the end of a note, both ways; a short one to the right. One Undo each
         open_big(w, h); int p = 60, q = h < 300 ? 62 : 64; { AT(2, p); touch(x, y); CHECK(has(0, 2, p, 1)); int u = undos(); pull(x, y, 3 * big.step, 0, 0); CHECK(has(0, 2, p, 4) && undos() == u + 1); double end = x + 3.4 * big.step; pull(end, y, -2 * big.step, 0, 0); CHECK(has(0, 2, p, 2) && undos() == u + 2); pull(x + 1.6 * big.step, y, 1 * big.step, 3, 0); CHECK(has(0, 2, p, 3)); tap(UNDO); tap(UNDO); tap(UNDO); frame(); CHECK(has(0, 2, p, 1)); }
-        // up and down: another note. Held first: anywhere. Letting go without moving: nothing happens
-        { AT(2, p); double X, Y; CHECK(agar_biblion_place(&big, 5, q, &X, &Y)); int u = undos(); pull(x, y, 0, Y - y, 0); CHECK(has(0, 2, q, 1) && undos() == u + 1); pull(x, Y, X - x, y - Y, 14); CHECK(has(0, 5, p, 1) && hits(0) == 1 && undos() == u + 2); pull(X, y, 0, 0, 14); CHECK(has(0, 5, p, 1) && undos() == u + 2); pull(X, y, -big.step * 5, 0, 0); CHECK(has(0, 0, p, 1)); }
+        // up and down: another note. Once it moves: anywhere. Held: the note menu
+        { AT(2, p); double X, Y; CHECK(agar_biblion_place(&big, 5, q, &X, &Y)); int u = undos(); pull(x, y, 0, Y - y, 0); CHECK(has(0, 2, q, 1) && undos() == u + 1); carry(x, Y, X - x, y - Y); CHECK(has(0, 5, p, 1) && hits(0) == 1 && undos() == u + 2); agar_do(&c->from_screen, AGAR_DO_VIEW, AV_ROLL); frame(); pull(X, y, 0, 0, 14); CHECK(c->song.view == AV_NOTE && c->song.note.step == 5 && c->song.note.pitch == p && has(0, 5, p, 1) && undos() == u + 2); agar_do(&c->from_screen, AGAR_DO_VIEW, AV_STEPS); frame(); pull(X, y, -big.step * 5, 0, 0); CHECK(has(0, 0, p, 1)); }
         // the piano: heard, and not drawn
         { AT(0, q); (void)x; run(8); n_got = 0; touch(20, y); run(8); collect(); CHECK(n_out == 1 && out[0].pitch == q && hits(0) == 1); }
         // scrolling and zooming change nothing in the song
@@ -342,7 +343,7 @@ static void screen(void) {
         // the buttons, and what they do to the grid's song
         push("3"); CHECK(c->song.cur == 2); push("1"); CHECK(c->song.cur == 0); push("Undo"); CHECK(T(0).lock_notes[3][0].louder == 0); T(0).v[AP_PULSES] = 4; frame(); push("Freeze"); CHECK(!T(0).v[AP_PULSES] && hits(0) == 5); push("Clear"); CHECK(!hits(0)); push("Undo"); push("Undo"); CHECK(T(0).v[AP_PULSES] == 4 && hits(0) == 5);
         // notes that Pulses made: tapped away, dragged into drawn ones
-        reset(); agar_biblion_init(&big); frame(); frame(); { AT(3, 60); pull(x, y, big.step, 0, 14); CHECK(has(0, 4, 60, 1) && !agar_hit(&T(0), 3)); CHECK(agar_biblion_place(&big, 0, 57, &x, &y)); touch(x, y); CHECK(has(0, 0, 57, 1)); touch(x, y); CHECK(!agar_hit(&T(0), 0)); }
+        reset(); agar_biblion_init(&big); frame(); frame(); { AT(3, 60); carry(x, y, big.step, 0); CHECK(has(0, 4, 60, 1) && !agar_hit(&T(0), 3)); CHECK(agar_biblion_place(&big, 0, 57, &x, &y)); touch(x, y); CHECK(has(0, 0, 57, 1)); touch(x, y); CHECK(!agar_hit(&T(0), 0)); }
     }
     // the picture: every note at its place, as long as it is drawn, orange if it is drawn and hollow if Pulses made it
     uint8_t rgb[3]; uint32_t color[2] = {0, 0}; for (int k = 0; k < 2; k++) { agar_color_rgb(AGAR_COLOR(k ? 9 : 2, 7), rgb); for (int i = 0; i < 3; i++) color[k] = color[k] << 8 | (uint32_t)lround((.12 + pow(rgb[i] / 210., .6) * .88) * 255); color[k] = color[k] << 8 | 255; }
@@ -353,7 +354,7 @@ static void screen(void) {
         if (round % 2) quiet();
     }
     // a long track: it scrolls sideways, a dragged note takes the roll along, and one drawn over the end of the track shows at both ends
-    open_big(572, 300); T(0).v[AP_STEPS] = 64; frame(); { AT(1, 60); touch(x, y); finger(AGAR_FINGER_DOWN, 0, x, y); for (int i = 0; i < 14; i++) frame(); finger(AGAR_FINGER_MOVE, 0, 568, y); for (int i = 0; i < 90; i++) frame(); CHECK(big.x > 300); finger(AGAR_FINGER_UP, 0, 568, y); CHECK(!has(0, 1, 60, 1) && hits(0) == 1); }
+    open_big(572, 300); T(0).v[AP_STEPS] = 64; frame(); { AT(1, 60); touch(x, y); finger(AGAR_FINGER_DOWN, 0, x, y); finger(AGAR_FINGER_MOVE, 0, x, y - 12); finger(AGAR_FINGER_MOVE, 0, 568, y); for (int i = 0; i < 90; i++) frame(); CHECK(big.x > 300); finger(AGAR_FINGER_UP, 0, 568, y); CHECK(!has(0, 1, 60, 1) && hits(0) == 1); }
     open_big(872, 470); draw(0, 14, 60, 5, 0); frame(); { AT(1, 60); touch(x, y); CHECK(!hits(0)); }  // its end, at the start of the track
     // turned round, or another track: it finds its size and the notes again
     open_big(872, 470); say(AGAR_ROLL_TAP, 0, 2, 96, 0); agar_biblion_init(&big); frame(); { AT(2, 96); (void)x; (void)y; } wide = 420; high = 700; frame(); CHECK(big.step == 26 && big.row >= 24); push("2"); frame(); { AT(0, 57); (void)x; (void)y; }

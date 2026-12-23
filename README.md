@@ -58,7 +58,7 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 
 | Row | What it does |
 | --- | --- |
-| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step to change that step alone. Tap others while you hold it, to change them together |
+| 1-4 | The steps of the chosen track. **Tap** to add or remove a hit. **Hold** a step for the note menu, see below. Hold several at once, or tap them with **Ctrl**, to change them together with rows 5 and 6 |
 | 5 | 16 values for the chosen parameter |
 | 6 | The parameters. **Tap** to see one on all tracks, with its second function on the right. **Hold** for its own page, tap again to go back |
 | 7 | The 7 tracks on the left, a mute key for each on the right. **Hold** a track and tap others to change them together |
@@ -71,14 +71,33 @@ Keys 11, 12 and 13 of the bottom row are the three modes. They are there on ever
   - A note's color says how far it is above the root: root yellow, 3rd pink, 5th light blue, 7th green. The 2nd, 4th and 6th are dark blue. Notes outside the scale are dark, sounding ones white. Chords use the same colors, counted from the chord's root.
   - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root. **Hold Layout** for the scales and the root; tap Petri to go back.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
-- **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. A tap on a light blue note makes it yours; the next tap takes it away.
+- **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. **Hold** one for the note menu, see below. For its length, press it and tap further right in its row right away. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. A tap on a light blue note makes it yours; the next tap takes it away.
+
+### The note menu
+
+Hold a note for a third of a second, in Euclid or Biblion, on the grid or in the window. In Euclid the menu is about everything on that step, in Biblion about that one note.
+
+| Row | What it does |
+| --- | --- |
+| 1-4 | All steps of the track, up to four bars. The note you held is white, the others that change with it are pink. Tap another one to go to it |
+| 5 | Values. For one note its own value, for more notes how much to add: 0 is key 8 |
+| 6 | What to change: Velocity, Timing, Voicing, Pitch and the others a step can have for itself, on their usual keys. **Ctrl** shows the second ones, like Probability |
+| 7 | How far it goes: **Note**, **Bar**, **Next bar** (from this note to the end of the next bar) or **Track**. The mutes stay on the right |
+| 8 | Play, Temp, Clear, Ctrl, Undo, Fill and the three modes |
+
+- **Pitch** has octaves on keys 1-5 and scale steps on keys 8-16. They add up.
+- **How far** can be chosen before or after the value. A change spreads, and tapping Note pulls it back. Velocity, Timing and Pitch are added to what each note has, so the differences stay. The others become the same for all.
+- **Next bar** is nearly dark if there is none. On a track of one bar, tap it twice: the track plays its steps twice from then on, and the second half can be different.
+- **Length:** in Biblion, Sustain is the note's length in steps.
+- **Clear** and a setting: these notes are like the rest of the track again.
+- **To leave:** change something while you hold the note, and letting go closes the menu. Otherwise it stays; tap the lit mode key. One Undo takes back everything you did in there.
 
 ### The window
 
 It has the grid's rows, columns and colors, so your hands learn one thing. The keys at the bottom are the grid's own.
 
-- **Euclid:** the 16 steps on top, with their notes. Tap a step to switch it on or off. **Hold** it to edit its note in Biblion. Below are four parameters with a picture and knobs; the row of parameters changes which four. Drag a knob up or to the right. Hold a parameter for its whole page, exactly as on the grid. **Patterns** at the top opens the patterns.
-- **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length, or hold it and drag to move it. Euclid's knobs stay below: turn Pulses and your own notes stay. Velocity, Rec and MPE are at the top.
+- **Euclid:** the 16 steps on top, with their notes. Tap a step to switch it on or off. **Hold** it for the note menu. From there, Biblion opens at that step. Below are four parameters with a picture and knobs; the row of parameters changes which four. Drag a knob up or to the right. Hold a parameter for its whole page, exactly as on the grid. **Patterns** at the top opens the patterns.
+- **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length. Drag the note itself to move it; start up or down if it is one step long. **Hold** it for the note menu. Euclid's knobs stay below: turn Pulses and your own notes stay. Velocity, Rec and MPE are at the top.
 - **Petri:** knobs for Scale and Root below the keys. Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and Learn. **Show me on the keys** lights one up on the grid too.
 
 ### Recording an instrument

@@ -131,7 +131,6 @@ static void arrive(agar_core *c, int sheet) {  // the song is this pattern now: 
     s->step = s->cycle = -1;
     s->more_steps = 0;
     s->more_tracks = 0;
-    s->meter = 0;
     if (s->copy != COPY_SHEET) s->copy = COPY_NOTHING;
     c->history_at = 0;
     c->changes++;

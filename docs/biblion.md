@@ -9,8 +9,8 @@ Key 13 in the bottom row opens it, from every page. Euclid (key 11) goes back to
 | Keys | What they do |
 | --- | --- |
 | Rows 1-6 | A column per step, a row per note of the scale. **Tap** draws a note, takes one of yours away, or makes one from Pulses yours. You hear it while stopped |
-| Hold a note, tap in its row | The note ends there. Tap the same end again: one step less. A key to the left: it rings on over the end of the track. Hold several notes and all of them end there |
-| Keep holding (1/3 s) | One row turns into a red velocity bar. Tap it for the note's velocity |
+| Press a note and tap in its row right away | The note ends there. Tap the same end again: one step less. A key to the left: it rings on over the end of the track. Hold several notes and all of them end there |
+| Keep holding (1/3 s) | The note menu: velocity, pitch, length and more, for this note, its bar, the next bar or the track. See the README |
 | Row 7, key 16 / row 8, key 16, right below it | Up / Down by one row. Hold to go on. Orange: there are notes that way |
 | Row 7, key 8 | Freeze: what the track plays now becomes drawn notes |
 | Prev, Next | The 16 steps to show, as on the other pages. A held note can end on another page |
@@ -30,7 +30,8 @@ The same six rows and 16 columns as on the grid, right above its keys. Up, Down,
 | Tap a hollow note | It came from Pulses. Now it is yours, and sounds the same |
 | Tap one of yours | Picks it. Higher, Lower, Shorter, Longer and Remove are below, and Curve on an MPE track. A second tap removes it |
 | Drag a note's end, or a short note to the right | Its length |
-| Drag up, down or left. Or hold a note until it says its name, then drag anywhere | Moves it |
+| Drag up, down or left, and from there anywhere | Moves it |
+| Hold a note | The note menu |
 | Velocity on, drag a note up or down | Its velocity, note by note, also in chords |
 
 Small white ticks are repeats. A small hollow orange note shows where Voicing, Style or Range really play a drawn one. Gray lines are the other tracks.

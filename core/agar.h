@@ -128,10 +128,21 @@ typedef struct { uint16_t at, bend; uint8_t press, slide; } agar_point;  // at: 
 typedef struct { uint8_t count; agar_point p[AGAR_POINTS]; } agar_curve;
 #define AGAR_NEUTRAL ((agar_point){0, 8192, 0, 64})
 
-enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL, AV_PATTERNS, AV_TEMPO };
+enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL, AV_PATTERNS, AV_TEMPO, AV_NOTE };
+enum { REACH_NOTE, REACH_BAR, REACH_NEXT, REACH_TRACK, REACH_COUNT };  // how far a change in the note menu goes
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
 enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM, COPY_SHEET };
 enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_CHORD, LIGHTS_ROOTS, LIGHTS_COUNT };  // in the order you practice them
+
+typedef struct {  // the note menu, see note.c
+    int from;                 // the view it was opened from
+    int step, pitch, index;   // the note. pitch -1: everything on the step. index: which of the step's own notes it is, once it is one
+    int param, reach;
+    int amount, octaves;      // what is added
+    int value;                // or what all of them get,
+    bool has;                 // if one was chosen
+    bool armed;               // the next tap on Next bar doubles the track
+} agar_note_menu;
 
 typedef struct agar_song {
     agar_pattern p;
@@ -143,7 +154,7 @@ typedef struct agar_song {
     int point;                                               // an interval that is being shown there: its number + 1
     int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
     int roll_low;                                            // the roll's lowest row, as a pitch
-    int meter, meter_value;                                  // while a drawn note is held: the row that shows its velocity, from 1
+    agar_note_menu note;
     uint16_t staged;                                         // mutes that wait for the Mute key
     bool temp, recording;
     int undos;
@@ -289,6 +300,16 @@ typedef struct {
     double scrolled_at;
 } agar_roll_state;
 
+// What the note menu works with. Audio thread only.
+typedef struct {
+    agar_track was, taken, made;  // the track before the change, that with the held note as one of the step's own, and what the last change made of it
+    int heard;                    // the held note before the change
+    int key;                      // the key that opened it and is still held. -1: a finger on the screen, -2: none
+    bool touched;                 // something was changed since then
+    bool marked;                  // this visit has an Undo already,
+    uint32_t mark;                // and it is still the last one: core.changes was this then
+} agar_note_state;
+
 typedef struct agar_core {
     // Queues in, one per thread that presses keys. from_host belongs to the audio thread itself.
     agar_ring from_link, from_screen, from_host;
@@ -339,6 +360,7 @@ typedef struct agar_core {
     int back;                                // the view before the patterns were opened
     uint8_t pending[AGAR_KEYS], opened[AGAR_KEYS], used[AGAR_KEYS];
     agar_roll_state roll;
+    agar_note_state note;
     int preview[AGAR_POOL], preview_count;   // notes to play once, because a key asked for it
     int live, live_new;                      // the Keys page: key + 1 pressed with this note, -(key + 1) let go, 0 nothing
     int8_t live_note[AGAR_HANDS];            // the note each key holds, -1 for none
@@ -402,17 +424,19 @@ enum { AGAR_KNOB_TURN, AGAR_KNOB_START, AGAR_KNOB_END };
 bool agar_knob(agar_ring *r, int which, int phase, int value);
 enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE, AGAR_DO_RECORD = 100, AGAR_DO_MPE,
     AGAR_DO_HIT,    // value: a step of the chosen track. Adds a hit or takes it out
-    AGAR_DO_EDIT,   // value: a step. Opens Biblion there
+    AGAR_DO_NOTE,   // value: a step. It is held: opens the note menu, and an empty step gets a hit first
     AGAR_DO_VIEW,   // value: AV_STEPS, AV_TRACKS, AV_KEYS or AV_ROLL
     AGAR_DO_ROUND,  // value: the round of the chosen track that is changed from now on, -1 for all
     AGAR_DO_POINT,  // value: a number in AGAR_FACTS. Shows that interval on the Petri keys, until the next key
+    AGAR_DO_LET_GO, // the finger that opened the note menu is gone
 };  // buttons that only the screen has
 bool agar_do(agar_ring *r, int command, int value);
 bool agar_turn(agar_ring *r, int param, int phase, int value);  // any parameter, for the knobs on the screen. phase: AGAR_KNOB_*
 
 // The roll on the screen, in its own messages. A gesture is a START on a note, any number of changes, and an END: one Undo
 // takes all of it back. Steps and notes are the ones you see. MOVE says where the note starts now.
-enum { AGAR_ROLL_TAP, AGAR_ROLL_START, AGAR_ROLL_MOVE, AGAR_ROLL_LONG, AGAR_ROLL_LOUD, AGAR_ROLL_END, AGAR_ROLL_CANCEL, AGAR_ROLL_HEAR, AGAR_ROLL_FREEZE, AGAR_ROLL_WIPE };
+enum { AGAR_ROLL_TAP, AGAR_ROLL_START, AGAR_ROLL_MOVE, AGAR_ROLL_LONG, AGAR_ROLL_LOUD, AGAR_ROLL_END, AGAR_ROLL_CANCEL, AGAR_ROLL_HEAR, AGAR_ROLL_FREEZE, AGAR_ROLL_WIPE,
+    AGAR_ROLL_MENU };  // the note is held: opens the note menu
 bool agar_roll(agar_ring *r, int command, int track, int step, int note, int value);
 
 // Any thread. What the roll shows of a track.
@@ -477,6 +501,19 @@ bool agar_roll_octave(agar_core *c, int up);
 void agar_roll_record(agar_core *c, int track, int step, int pitch, int steps, int velocity, int curve);
 void agar_roll_do(agar_core *c, uint32_t v);
 void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
+
+int agar_roll_grab(const agar_core *c, agar_track *t, int track, int step, int pitch);  // makes the note that is heard there one of the step's own. Which one, or -1
+void agar_roll_own(agar_track *t, int step);  // the track's notes become the step's own
+void agar_roll_untie(agar_track *t, int step, int steps);
+
+void agar_note_open(agar_core *c, int step, int pitch, int key);
+void agar_note_close(agar_core *c);
+void agar_note_let_go(agar_core *c, int key);
+void agar_note_press(agar_core *c, int key);
+void agar_note_tick(agar_core *c);
+void agar_note_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
+const char *agar_key_params(int x, int *first, int *second);  // of a key on the parameter row: its name and what it sets, -1 for nothing
+int agar_key_hue(int x);
 
 void agar_keep(agar_core *c);  // before a change: agar_remember compares with this
 bool agar_cycled(int param);

@@ -104,7 +104,13 @@ static void Quiet(void *context, uint32_t frame, int cable, const uint8_t bytes[
     [self wait:.4];
     [self picture:@"roll3"];
     _window.frame = CGRectMake(0, 0, 900, 620);
-    agar_do(&_unit.state->core.from_screen, AGAR_DO_EDIT, 26);  // the second 16 steps
+    agar_do(&_unit.state->core.from_screen, AGAR_DO_VIEW, AV_STEPS);
+    agar_do(&_unit.state->core.from_screen, AGAR_DO_NOTE, 26);  // the note menu, and from there the second 16 steps
+    [self render:.02 playing:YES];
+    [self wait:.4];
+    [self picture:@"menu"];
+    agar_key(&_unit.state->core.from_screen, 124, true);
+    agar_key(&_unit.state->core.from_screen, 124, false);
     [self render:.02 playing:YES];
     [self wait:.4];
     [self picture:@"roll4"];
