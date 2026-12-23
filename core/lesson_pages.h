@@ -59,7 +59,7 @@ static const page PAGES[] = {
 // ---------------------------------------------------------------- Scales
 {"Major 5", "Major pentascale",
  "The first five notes of a major scale. The steps: whole, whole, half, whole.", {
-    {"Up and down", "{R} {M2} {M3} {P4} {P5}. One finger per column. The number on a key is the finger.", SCALE, HERE, "5 major"},
+    {"Up and down", "{R} {M2} {M3} {P4} {P5}. The small name on a key is its interval from the root.", SCALE, HERE, "5 major"},
     {"The half step", "It lies between {M3} and {P4}. The other steps are whole.", NOTES, HERE, "M3 P4 M3"}}, {{0}}, NULL},
 {"Minor 5", "Minor pentascale",
  "The first five notes of a minor scale. The steps: whole, half, whole, whole.", {

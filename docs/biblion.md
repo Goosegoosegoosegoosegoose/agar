@@ -4,7 +4,7 @@
 ## What it does
 
 ### On the grid
-Key 13 in the bottom row opens and closes it. On the Keys page that key is still Layout.
+Key 13 in the bottom row opens it, from every page. Euclid (key 11) goes back to the steps. With a step picked, it opens at that step.
 
 | Keys | What they do |
 | --- | --- |

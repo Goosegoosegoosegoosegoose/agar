@@ -92,12 +92,6 @@ static AgarButton *Key(NSString *title, id target, SEL action) {
         UIColor *ink = bright ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:cell->color ? 1 : .4];
         if (cell->label[0]) DrawText(@(cell->label), CGPointMake(middle.x, middle.y - (two ? s * .13 : 0)), s - 6, MIN(s * .38, 22), UIFontWeightSemibold, ink);
         if (two) DrawText(@(cell->under), CGPointMake(middle.x, middle.y + s * .23), s - 6, MIN(s * .3, 17), UIFontWeightMedium, ink);
-        if (!cell->finger || s < 50) continue;
-        CGFloat d = s * .17;
-        CGPoint at = CGPointMake(CGRectGetMinX(box) + d + 1, CGRectGetMinY(box) + d + 1);
-        [UIColor.whiteColor setFill];
-        [[UIBezierPath bezierPathWithArcCenter:at radius:d startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
-        DrawText([NSString stringWithFormat:@"%d", cell->finger], at, d * 2, d * 1.6, UIFontWeightBold, UIColor.blackColor);
     }
 }
 @end
@@ -490,7 +484,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         }
     } else {
         _title.text = @"Learn";
-        _text.text = @"Pick a game or a page. On the grid: Keys, then Learn. Everything follows the key of the track you are on. Tap the circle for another one.";
+        _text.text = @"Pick a game or a page. On the grid: tap Petri twice, or hold it. Everything follows the key of the track you are on. Tap the circle for another one.";
     }
     [self listRows];
     if (!samePage) _right.contentOffset = CGPointZero;

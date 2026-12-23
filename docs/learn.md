@@ -21,7 +21,7 @@ Only while the Keys page is open. Three keys that were dark there are cyan now:
 | 9 | Show me | Plays the example, the scale, the phrase again. Find it: shows the answer (counts as missed). Follow: Agar plays a line over the chords for one round |
 
 The list takes rows 1-6: a key per page in rows 1-4 (two chapters per row, colored by topic), the four games as 4 by 2 blocks in rows 5-6. Find it: its top row picks the topic. Follow: its eight keys are the eight progressions.
-Layout, Move, Oct and the track row keep their jobs. Layout also sets how much a game uses: five notes, one position, everything, or only roots.
+The mode key Petri switches between the keys and the list too, and held it opens the list from any page. Layout (key 14), Move (row 7, key 16), Oct and the track row keep their jobs. Layout also sets how much a game uses: five notes, one position, everything, or only roots.
 Opening something on the grid brings the Learn tab to the front. Closing it there brings the Grid tab back.
 
 ## Right and wrong on the grid

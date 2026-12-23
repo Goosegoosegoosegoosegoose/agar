@@ -78,7 +78,7 @@ enum { SHOWN_NOTES, SHOWN_CHORDS, SHOWN_RHYTHM };
 enum { JOB_ROOT, JOB_3RD, JOB_5TH, JOB_7TH, JOB_NONE };
 #define AGAR_EVENTS 32
 typedef struct {
-    uint8_t keys, key[4], job[4], finger[4];
+    uint8_t keys, key[4], job[4];
     uint8_t group;          // events of one group are lit together
     float at, length;       // in seconds, or in 16ths for a rhythm
     char name[10], numeral[8];  // of a chord

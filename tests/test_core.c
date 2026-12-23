@@ -285,7 +285,7 @@ static void press(int k) { key(k, 1); block(1200); }
 static void let(int k) { key(k, 0); }
 
 static void all_tracks(void) {
-    reset(); tap(CTL + 10); CHECK(c->song.view == AV_TRACKS); look();
+    reset(); tap(CTL + 10); CHECK(c->song.view == AV_TRACKS); look(); CHECK(!strcmp(seen[CTL + 10].label, "Euclid") && !strcmp(seen[CTL + 11].label, "Petri") && !strcmp(seen[CTL + 12].label, "Biblion"));
     for (int t = 0; t < AGAR_TRACKS; t++) for (int i = 0; i < 16; i++) CHECK((seen[t * 16 + i].color % 8 > 2) == agar_hit(&T(t), i));
     for (int t = 0; t < AGAR_TRACKS; t++) for (int i = 0; i < 16; i += 5) { bool was = agar_hit(&T(t), i); tap(t * 16 + i); CHECK(agar_hit(&T(t), i) != was && c->song.cur == t && c->song.view == AV_TRACKS); }
     int left = c->song.undos; CHECK(left == AGAR_TRACKS * 4); while (c->song.undos) tap(CTL + 9); CHECK(!agar_hit(&T(3), 0) && agar_hit(&T(0), 0));
@@ -365,7 +365,7 @@ static void fingers(void) {
     // what one key says, in a key with sharps
     T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !strcmp(c->song.detail, "C stays red as your landmark")); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
     // the four layouts, for every scale and root: one key steps through them, and every light means what it says
-    CHECK(c->song.lights == LIGHTS_USUAL); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 12); CHECK(c->song.lights == LIGHTS_USUAL);
+    CHECK(c->song.lights == LIGHTS_USUAL); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_USUAL); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
     for (int li = 0; li < LIGHTS_COUNT; li++) for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) {
         agar_do(&c->from_screen, AGAR_DO_LIGHTS, li); agar_do(&c->from_screen, AGAR_DO_SCALE, sc); agar_do(&c->from_screen, AGAR_DO_ROOT, root); if (root % 5 == 4) agar_do(&c->from_screen, AGAR_DO_MOVE, 0); block(64); look(); agar_lesson l; agar_teach(&c->song, &l); uint16_t in = agar_scale(&T(0)); int shown = 0;
         CHECK(c->song.lights == li && T(0).v[AP_SCALE] == sc && T(0).v[AP_ROOT] == root);
@@ -373,7 +373,7 @@ static void fingers(void) {
             if (!pc) { CHECK(on && hue == 1); continue; }  // C: always, and always red
             if (li == LIGHTS_USUAL) { CHECK(on == natural && (!on || hue == 11)); continue; }
             bool five = l.order[k] >= 0 && l.order[k] < 5, want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_POSITION && l.finger[k] >= 0) || (li == LIGHTS_FIVE && five)); CHECK(on == want); if (on) CHECK(hue == (pc == root ? 3 : natural ? 11 : 6)); shown += on && li <= LIGHTS_POSITION;
-            CHECK(!!seen[k].under[0] == member && (seen[k].finger > 0) == (li < LIGHTS_ROOTS && l.finger[k] > 0 && (li != LIGHTS_FIVE || five))); }
+            CHECK(!!seen[k].under[0] == member); }
         CHECK(li > LIGHTS_POSITION || shown >= 1);
     }
     while (c->song.undos) tap(CTL + 9); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9; c->song.lights = LIGHTS_USUAL; c->song.place = 0; seconds(1); n_got = 0;
@@ -387,7 +387,7 @@ static void fingers(void) {
     // the track plays the very note that is held: it comes again, and stays until the finger goes
     reset(); solo(16, 4); T(0).notes[0] = 45; tap(CTL + 11); press(80 + 5); host = true; seconds(1.9); CHECK(ons(0, 0, 0, 0) == 5 && c->voice_count == 1); let(80 + 5); CHECK(c->voice_count == 0); host = false; block(64); CHECK(!unbalanced());
     // leaving the page with a key down, extra channels, a very short tap, a grid that is unplugged
-    reset(); T(0).more_channels = 4; tap(CTL + 11); press(40); tap(CTL + 11); CHECK(c->song.view == AV_STEPS && c->voice_count == 2); let(40); CHECK(c->voice_count == 0 && !unbalanced() && c->song.cur == 0); tap(CTL + 11);
+    reset(); T(0).more_channels = 4; tap(CTL + 11); press(40); tap(CTL + 10); CHECK(c->song.view == AV_STEPS && c->voice_count == 2); let(40); CHECK(c->voice_count == 0 && !unbalanced() && c->song.cur == 0); tap(CTL + 11);
     n_got = 0; agar_key(&c->from_link, 40, 1); agar_key(&c->from_link, 40, 0); block(256); CHECK(c->voice_count == 2); block(256); block(256); CHECK(c->voice_count == 0 && !unbalanced() && got[2].at - got[0].at > 400);
     press(40); press(50); key(CTL + 3, 1); atomic_store(&c->let_go, 1); block(256); CHECK(c->voice_count == 0 && !unbalanced()); for (int k = 0; k < 128; k++) CHECK(!atomic_load(&c->down[k])); let(40); CHECK(!unbalanced());
     // opening a song with a key down

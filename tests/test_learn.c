@@ -136,18 +136,21 @@ static void doors(void) {
     tap(LEARN); CHECK(L->mode == LEARN_LIST); look(); CHECK(seen[NEXT].color && !seen[SHOW].color && !strcmp(seen[3].label, "3rds") && !strcmp(seen[64].label, "Fade"));
     // the list: keys choose, they don't play. Every lit key opens what it says, dark keys do nothing
     for (int k = 0; k < 96; k++) { if (L->mode != LEARN_LIST) tap(LEARN); look(); bool lit = seen[k].color; char label[11]; strcpy(label, seen[k].label); n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST) == lit); if (L->mode == LEARN_PAGE) CHECK(!strcmp(label, agar_page_label(L->item))); if (lit && L->mode == LEARN_PAGE) CHECK(!n_got); }
-    tap(LEARN); CHECK(L->mode == LEARN_LIST); tap(LEARN); CHECK(!L->mode && S->view == AV_KEYS); seconds(2); look(); for (int k = 0; k < 96; k++) CHECK(plain[k].color == seen[k].color && !strcmp(plain[k].label, seen[k].label) && !strcmp(plain[k].under, seen[k].under) && plain[k].finger == seen[k].finger); CHECK(!unbalanced());
+    tap(LEARN); CHECK(L->mode == LEARN_LIST); tap(LEARN); CHECK(!L->mode && S->view == AV_KEYS); seconds(2); look(); for (int k = 0; k < 96; k++) CHECK(plain[k].color == seen[k].color && !strcmp(plain[k].label, seen[k].label) && !strcmp(plain[k].under, seen[k].under)); CHECK(!unbalanced());
     // Next walks through all of the pages, and plays each example
     reset(); tap(KEYS); tap(LEARN); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 0 && L->example == 0); int walked = 1; while (!(L->item == 49 && L->example == 3)) { n_got = 0; tap(NEXT); walked++; CHECK(walked < 400); } CHECK(walked > 140); tap(NEXT); CHECK(L->item == 0 && L->example == 0);
     // back in the list it goes on where you were
     start(LEARN_PAGE, 23); tap(LEARN); look(); CHECK(L->mode == LEARN_LIST); bool blinks = false; int k = 16 + 8 + 2; uint8_t was = seen[k].color; for (int i = 0; i < 20; i++) { seconds(.1); look(); blinks |= seen[k].color != was; } CHECK(blinks); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 23);
     // Keys closes everything, so does another view; from the screen it goes back to where the grid was
-    tap(SHOW); seconds(.1); CHECK(c->voice_count); tap(KEYS); CHECK(!L->mode && S->view == AV_STEPS && !c->voice_count && !unbalanced()); seconds(2); CHECK(!c->voice_count);
-    tap(PAR + 8); start(LEARN_FADE, 0); CHECK(S->view == AV_KEYS); start(LEARN_OFF, 0); CHECK(S->view == AV_MIX && !L->mode); start(LEARN_FIND, 1); tap(CTL + 10); CHECK(S->view == AV_TRACKS && !L->mode);
+    tap(SHOW); seconds(.1); CHECK(c->voice_count); tap(KEYS); CHECK(!L->mode && S->view == AV_KEYS && !c->voice_count && !unbalanced()); seconds(2); CHECK(!c->voice_count);
+    // Petri again: the list, and back. Held, it opens the list from anywhere
+    tap(KEYS); CHECK(L->mode == LEARN_LIST); tap(KEYS); CHECK(!L->mode && S->view == AV_KEYS);
+    for (int from = 0; from < 5; from++) { reset(); if (from) tap((int[]){0, PAR + 8, CTL + 10, CTL + 12, CTL + 7}[from]); if (from == 4) { tap(KEYS); tap(LEARN); tap(0); } key(KEYS, 1); seconds(.5); key(KEYS, 0); CHECK(S->view == AV_KEYS && L->mode == LEARN_LIST); }
+    tap(CTL + 10); tap(PAR + 8); start(LEARN_FADE, 0); CHECK(S->view == AV_KEYS); start(LEARN_OFF, 0); CHECK(S->view == AV_MIX && !L->mode); start(LEARN_FIND, 1); tap(CTL + 10); CHECK(S->view == AV_STEPS && !L->mode); tap(CTL + 10); CHECK(S->view == AV_TRACKS);
     // the old meaning of the three keys everywhere else
     tap(CTL + 1); CHECK(S->view == AV_TRACKS && !L->mode); tap(CTL + 8); CHECK(strstr(S->title, "Tempo")); tap(CTL + 10); tap(KEYS); tap(NEXT); CHECK(!L->mode); tap(SHOW); CHECK(strstr(S->title, "Tempo"));
     // Layout and Move keep their jobs, and Move moves an example
-    start(LEARN_PAGE, 3); look(); int first = -1, second = -1; for (int i = 0; i < 96; i++) if (seen[i].color) first = i; tap(CTL + 13); look(); for (int i = 0; i < 96; i++) if (seen[i].color) second = i; CHECK(first >= 0 && second >= 0 && first != second && L->mode == LEARN_PAGE);
+    start(LEARN_PAGE, 3); look(); int first = -1, second = -1; for (int i = 0; i < 96; i++) if (seen[i].color) first = i; tap(TRK + 15); look(); for (int i = 0; i < 96; i++) if (seen[i].color) second = i; CHECK(first >= 0 && second >= 0 && first != second && L->mode == LEARN_PAGE);
     // your own keys still sound in a page, and are named
     n_got = 0; tap(85); CHECK(ons(0, note, 0) == 1 && note[0] == 45 && strstr(S->title, "A2"));
 }
@@ -304,7 +307,7 @@ static void memory(void) {
 
 static void mashing(void) {
     srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 7);
-    static const int OURS[] = {LEARN, NEXT, SHOW, CTL + 12, CTL + 13, CTL + 14, CTL + 15};
+    static const int OURS[] = {LEARN, NEXT, SHOW, TRK + 15, CTL + 13, CTL + 14, CTL + 15};
     for (int round = 0; round < 24; round++) {  // rows 1-6 and our own keys: the tracks stay as they are
         reset(); T(1).v[AP_PULSES] = 5; T(0).more_channels = 2; tap(KEYS); start(1 + rand() % 6, rand() % 50); int down[128] = {0}; agar_pattern *was = malloc(sizeof *was); *was = S->p; host = round % 2;
         for (int i = 0; i < 6000; i++) {

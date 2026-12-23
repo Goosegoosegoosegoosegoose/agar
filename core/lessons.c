@@ -327,7 +327,7 @@ static int scale_called(const char *name, int length) {
     return -1;
 }
 
-// Where the hand plays a scale comes from the Keys page, with its fingers.
+// Where the hand plays a scale comes from the Keys page.
 static bool build_scale(builder *b, const char *p, int place, int group) {
     agar_example *x = b->x;
     for (; *p; group++) {
@@ -350,7 +350,6 @@ static bool build_scale(builder *b, const char *p, int place, int group) {
             tone t = {from.up + STEPS[s].up, from.letters + STEPS[s].letters, {0, 0}};
             add_tone(b, e, t, JOB_NONE);
             e->key[0] = (uint8_t)order[i];
-            e->finger[0] = (uint8_t)(l.finger[order[i]] > 0 ? l.finger[order[i]] : 0);
             e->group = (uint8_t)group;
             if (up && i == last) { up = false; if (!down) break; }
             i += up ? 1 : -1;

@@ -8,7 +8,7 @@ subprocess.check_call(["cc", "-std=gnu11", "-O1", "-w", "-fPIC", "-shared", *glo
 L = C.CDLL(library)
 L.shim_new.restype = C.c_void_p
 L.shim_title.restype = L.shim_detail.restype = C.c_char_p
-class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("label", C.c_char * 11), ("under", C.c_char * 5), ("finger", C.c_int8)]
+class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("label", C.c_char * 11), ("under", C.c_char * 5)]
 VAL, PAR, TRK, CTL = 64, 80, 96, 112
 STEPS, PULSES, DIVISION, CYCLES, REPEATS, TIME, VOICING, RANGE, VELOCITY, SUSTAIN, ACCENT, TIMING, PITCH, SCALE, CHANNEL = range(15)
 S, LEFT, TOP, GAP = 64, 172, 70, 12  # a key, the space for row names, the space for the two lines of text
@@ -50,12 +50,9 @@ class Agar:
             ink = (0, 0, 0) if c[0] * .3 + c[1] * .59 + c[2] * .11 > .47 else (242, 242, 242) if cell.color else (140, 146, 146)
             x, y = left + k % 16 * S, top + k // 16 * S + (GAP if k // 16 >= upper else 0)
             d.rounded_rectangle((x + 2, y + 2, x + S - 3, y + S - 3), 8, fill=tuple(int(255 * min(v, 1)) for v in c))
-            label, under, aside = cell.label.decode(), cell.under.decode(), S * .09 if cell.finger else 0
-            if label: middle(label, x + S / 2 + aside, y + S / 2 - (6 if under else 0), S - (S * .3 if aside else 10), 18, ink)
-            if under: middle(under, x + S / 2 + aside, y + S / 2 + 15, S - 10, 14, ink)
-            if cell.finger:
-                d.ellipse((x + 4, y + 4, x + 25, y + 25), fill="white")
-                middle(str(cell.finger), x + 14.5, y + 14.5, 20, 15, (0, 0, 0))
+            label, under = cell.label.decode(), cell.under.decode()
+            if label: middle(label, x + S / 2, y + S / 2 - (10 if under else 0), S - 10, 18, ink)
+            if under: middle(under, x + S / 2, y + S / 2 + 13, S - 10, 17, ink)
         for r, name in enumerate(rows):
             if not name: continue
             y = top + r * S + S / 2 + (GAP if r >= upper else 0)

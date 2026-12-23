@@ -303,7 +303,7 @@ void agar_read(agar_core *c, agar_song *out);
 int agar_store(agar_core *c, char *out, int size);
 bool agar_restore(agar_core *c, const char *text, int length);
 
-typedef struct { uint8_t color; char label[11], under[5]; int8_t finger; } agar_cell;  // finger 0 = no number
+typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
 void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
 int agar_view_rows(const agar_song *s);              // how many rows the open view takes, from the top
 int agar_knob_param(const agar_song *s, int which);  // -1 if this parameter has no second function

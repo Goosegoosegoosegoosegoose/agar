@@ -1149,7 +1149,7 @@ static uint8_t note_color(int pc, int root) {  // the same as on the plain Keys 
     return !pc ? AGAR_COLOR(1, 6) : pc == root ? AGAR_COLOR(3, 6) : AGAR_COLOR(0xAB5 >> pc & 1 ? 11 : 6, 5);
 }
 
-static void blank(agar_cell *k) { k->color = 0; k->finger = 0; k->under[0] = 0; }
+static void blank(agar_cell *k) { k->color = 0; k->under[0] = 0; }
 static void put_cell(agar_cell *k, uint8_t color, const char *label, const char *under) {
     k->color = color;
     snprintf(k->label, sizeof k->label, "%s", label);
@@ -1211,7 +1211,6 @@ static void page_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell 
             int pc = mod(agar_learn_note(s, e->key[n]), 12);
             bool job = e->job[n] < JOB_NONE;
             put_cell(&out[e->key[n]], job && pc ? JOB_COLORS[e->job[n]] : note_color(pc, x.root), x.note[pc], job ? SHORT[e->job[n]] : x.part[pc]);
-            out[e->key[n]].finger = (int8_t)e->finger[n];
         }
     }
     if (now_at < 0 || now - l->now_ms > FLASH_MS) return;
@@ -1238,7 +1237,6 @@ static void find_view(const agar_song *s, agar_cell out[LEARN_KEYS]) {
     agar_spell(l->from, name);
     for (int k = 0; k < LEARN_KEYS; k++) {
         out[k].label[0] = out[k].under[0] = 0;  // names would tell
-        out[k].finger = 0;
         if (found(l, k)) out[k].color = WHITE;
     }
     if (l->from_key != NO_KEY) put_cell(&out[l->from_key], WHITE, name, "");

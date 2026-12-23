@@ -24,6 +24,10 @@ Written on December 22, 2026, so a new chat can continue without the old one. Th
 - **Undo** and the circle of fifths are ours. The T-1 has neither.
 - **Guesses, to be tuned by ear:** how strong Accent, Pace and Ramp are and how Probability is shared out (top of `core/engine.c`), and how long a hold is (`HOLD_SECONDS` in `core/pages.c`, 0.34 s).
 
+- **Three modes** (December 22): Euclid, Petri and Biblion, always on keys 11, 12 and 13 of row 8, in every view. Layout moved to key 14 and Move to row 7, key 16. Every page is at most 2 presses from every other one; `tools/navigation.c` measures it.
+- **No finger numbers.** The interval from the root stands under each note name, nearly as big as the name.
+- **The window follows the grid:** the same rows, the same 16 columns, the same order, and the grid's own color for each key. The mockup is the design "Petri UI review and redesign", https://claude.ai/artifact/UwzdnRtfVXtvGpPLB5q3DS. The window itself isn't rebuilt yet.
+
 ## The audit against the T-1
 
 Fixed on December 22: steps above 16 were silent, because Length was 1 bar (it is Endless now). Style moves with every note and has a direction. Sustain, Phrase and Groove reach the repeats too. Range and Accent go below 0. Delay counts in note values, up to a quarter. Timing +8 is a triplet swing. Taking out a hit lowers Pulses. Clear resets what the next key sets, wherever that key is. New: several tracks or steps together, Copy (Ctrl and Clear), endless repeats, Voicing, Style, Range, Accent and Timing for single steps.

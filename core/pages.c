@@ -7,6 +7,9 @@
 //   row 7     the tracks on the left, their mutes on the right
 //   row 8     control keys: tap to switch, or hold while pressing something else
 //
+// Three modes, always on keys 11, 12 and 13 of row 8: Euclid (steps, parameters, all tracks), Petri (playing, theory,
+// games) and Biblion (the piano roll). The lit one is where you are.
+//
 // Three views take more room: all tracks at once has rows 1-7, the Keys page for playing notes and Biblion, the piano
 // roll, have rows 1-6. What the roll's keys do is in roll.c.
 // The rows below a view always keep their meaning.
@@ -26,12 +29,12 @@ static const par_info PARS[16] = {
     {"Velocity", AP_VELOCITY, AP_PROBABILITY, -1, 1}, {"Sustain", AP_SUSTAIN, -1, -1, 6}, {"Accent", AP_ACCENT, AP_GROOVE, AP_GROOVE_LENGTH, 4}, {"Timing", AP_TIMING, AP_DELAY, AP_TIMING_SPREAD, 5},
     {"Pitch", AP_PITCH, -1, -1, 10}, {"Scale", AP_SCALE, AP_ROOT, -1, 11}, {"Channel", AP_CHANNEL, -1, -1, 0}, {"Random", -1, -1, -1, 14}};
 
-enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_TRACKS, K_KEYS, K_LAYOUT, K_MOVE, K_PREV, K_NEXT };
-static const char *const CONTROLS[16] = {"Play", "Bank", "Pattern", "Temp", "Mute", "Clear", "Ctrl", "Length", "Tempo", "Undo", "Tracks", "Keys", "", "", "Prev", "Next"};
+enum { K_PLAY, K_BANK, K_PATTERN, K_TEMP, K_MUTE, K_CLEAR, K_CTRL, K_LENGTH, K_TEMPO, K_UNDO, K_EUCLID, K_PETRI, K_BIBLION, K_OURS, K_PREV, K_NEXT };
+static const char *const CONTROLS[16] = {"Play", "Bank", "Pattern", "Temp", "Mute", "Clear", "Ctrl", "Length", "Tempo", "Undo", "Euclid", "Petri", "Biblion", "", "Prev", "Next"};
 
 // ---------------------------------------------------------------- small tools
 
-typedef struct { const char *text; char own[11]; double on; int hue; const char *under; int finger; } cell;
+typedef struct { const char *text; char own[11]; double on; int hue; const char *under; } cell;
 typedef struct {
     agar_core *c;
     agar_song *s;
@@ -770,7 +773,7 @@ static cell view_keys(ctx *x) {
     int key = x->r * 16 + x->x, n = key_note(x->s, key), pc = mod(n, 12), lights = x->s->lights;
     if (x->tap || n < 0 || n > 127) return dark();
     const agar_degree *d = agar_find_degree(x->l, pc);
-    int finger = x->l->finger[key];
+    bool hand = x->l->order[key] >= 0;  // in the hand position
     bool natural = 0xAB5 >> pc & 1;
     cell k = dark();
     if (!x->s->learn.mode && atomic_load(&x->c->sounding[n]) >> x->track & 1) {
@@ -781,7 +784,7 @@ static cell view_keys(ctx *x) {
         k = lit("", .85, 1);
     } else if (lights == LIGHTS_USUAL) {
         if (natural) k = lit("", .7, 11);
-    } else if (d && (lights > LIGHTS_POSITION || finger >= 0) && (lights != LIGHTS_FIVE || x->l->order[key] < 5)) {
+    } else if (d && (lights > LIGHTS_POSITION || hand) && (lights != LIGHTS_FIVE || x->l->order[key] < 5)) {
         if (!d->up) k = lit("", .85, 3);
         else if (lights != LIGHTS_ROOTS) k = lit("", .7, natural ? 11 : 6);
     }
@@ -790,13 +793,12 @@ static cell view_keys(ctx *x) {
     else if (d && d->name[1]) snprintf(k.own, sizeof k.own, "%s", d->name);  // B#
     else snprintf(k.own, sizeof k.own, "C%d", n / 12 - 1);
     k.under = d ? d->shortname : "";
-    k.finger = finger > 0 && lights <= LIGHTS_SCALE && (lights != LIGHTS_FIVE || x->l->order[key] < 5) ? finger : 0;
     return k;
 }
 
 static const char *const LAYOUTS[LIGHTS_COUNT] = {"Five notes", "One position", "Full scale", "C and root", "Usual layout"};
 static void say_layout(agar_song *s, const agar_lesson *l) {
-    static const char *const HINTS[LIGHTS_COUNT] = {"The start of the scale: a pentascale. One finger per column", "One finger per column. Move puts it somewhere else", "Blue naturals, green sharps and flats, yellow root, red C",
+    static const char *const HINTS[LIGHTS_COUNT] = {"The start of the scale: a pentascale. Move puts it somewhere else", "One octave under one hand. Move puts it somewhere else", "Blue naturals, green sharps and flats, yellow root, red C",
         "Play the same shape with only your two landmarks", "What a LinnStrument shows by itself"};
     SAY(s, HINTS[s->lights], "%s, %s", LAYOUTS[s->lights], l->title);
 }
@@ -1082,12 +1084,24 @@ static void switch_latch(agar_core *c, int x) {
     DETAIL(s, "Repeats that were running have stopped. %s", HINTS[LATCH_CLEAR]);
 }
 
+static void open_list(agar_core *c) { agar_practice_do(c, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0)); }
+
+static void change_layout(agar_core *c, bool move) {  // on the Keys page
+    agar_song *s = &c->song;
+    if (s->latch == LATCH_CTRL) s->latch = LATCH_NONE;  // or the change couldn't be seen
+    if (move) s->place = (s->place + 1) % 1000;
+    else s->lights = (s->lights + 1) % LIGHTS_COUNT;
+    agar_teach(s, &c->lesson);
+    say_layout(s, &c->lesson);
+    if (move && s->lights > LIGHTS_POSITION) DETAIL(s, "The hand position moved. It shows in the first two layouts");
+}
+
 static void control(agar_core *c, int x) {
     agar_song *s = &c->song;
     int key = 112 + x;
     c->opened[key] = 0;
-    if (s->latch == LATCH_CLEAR && (x == K_PLAY || x == K_LENGTH || (x == K_LAYOUT && s->view != AV_KEYS))) {
-        if (x == K_LAYOUT) {
+    if (s->latch == LATCH_CLEAR && (x == K_PLAY || x == K_LENGTH || x == K_BIBLION)) {
+        if (x == K_BIBLION) {
             agar_roll_wipe(c, s->cur);
         } else if (x == K_PLAY) {
             c->panic = true;
@@ -1124,35 +1138,32 @@ static void control(agar_core *c, int x) {
             SAY(s, "Petri follows AUM. Set the tempo there", "Tempo %d", (int)(atomic_load(&c->tempo_x100) / 100));
             break;
         case K_UNDO: undo(c); break;
-        case K_TRACKS:
-            if (s->view == AV_TRACKS) { home(s); break; }
+        case K_EUCLID:  // from anywhere to the steps, and from there to all tracks and back
+            if (s->view != AV_STEPS) { home(s); break; }
             s->view = AV_TRACKS;
             go_to(s, s->cur);
             SAY(s, "Tap to add or remove a hit, hold a key to open its track", "All %d tracks", AGAR_TRACKS);
             break;
-        case K_KEYS:
-            if (s->view == AV_KEYS) { home(s); break; }
+        case K_PETRI:  // the keys, and from there to the list of theory and games and back
+            if (s->view == AV_KEYS && !s->learn.mode) { open_list(c); break; }
+            agar_practice_loaded(c);
             s->view = AV_KEYS;
             go_to(s, s->cur);
             agar_teach(s, &c->lesson);
             say_layout(s, &c->lesson);
             break;
-        case K_LAYOUT: case K_MOVE:
-            if (s->view == AV_ROLL && x == K_MOVE) { agar_roll_rows(c, -1); break; }
-            if (s->view != AV_KEYS && x == K_LAYOUT) {  // Biblion
-                if (s->view == AV_ROLL) { home(s); break; }
+        case K_BIBLION:
+            if (s->view != AV_ROLL) {
+                if (s->step >= 0) s->window = s->step / 16;  // a picked step: that is what you want to see
                 s->view = AV_ROLL;
                 go_to(s, s->cur);
-                agar_roll_open(c);
-                break;
             }
-            if (s->view != AV_KEYS) { say(s, "Free key", "On the Keys page it has a job"); break; }
-            if (s->latch == LATCH_CTRL) s->latch = LATCH_NONE;  // or the change couldn't be seen
-            if (x == K_LAYOUT) s->lights = (s->lights + 1) % LIGHTS_COUNT;
-            else s->place = (s->place + 1) % 1000;
-            agar_teach(s, &c->lesson);
-            say_layout(s, &c->lesson);
-            if (x == K_MOVE && s->lights > LIGHTS_SCALE) DETAIL(s, "The hand position moved. It shows in the first three layouts");
+            agar_roll_open(c);
+            break;
+        case K_OURS:
+            if (s->view == AV_ROLL) agar_roll_rows(c, -1);
+            else if (s->view == AV_KEYS) change_layout(c, false);
+            else say(s, "Free key", "In Petri it changes the layout, in Biblion it goes down");
             break;
         case K_PREV: case K_NEXT: {
             int by = x == K_NEXT ? 1 : -1, last = 0;
@@ -1192,6 +1203,7 @@ static void track_row(agar_core *c, int x) {  // tracks on the left, their mutes
     int track = x % 8;
     if (s->view == AV_ROLL && x == 7) agar_roll_freeze(c, s->cur);
     if (s->view == AV_ROLL && x == 15) agar_roll_rows(c, 1);
+    if (s->view == AV_KEYS && x == 15 && s->latch != LATCH_MUTE) change_layout(c, true);
     if (track >= AGAR_TRACKS) return;
     if (s->latch == LATCH_MUTE) { stage(s, track); return; }
     if (x > 7) {
@@ -1267,6 +1279,7 @@ static void open_page(agar_song *s, int par) {
 
 static bool holdable(const agar_song *s, int key) {
     int r = key / 16;
+    if (key == 112 + K_PETRI) return s->latch != LATCH_CLEAR && s->latch != LATCH_COPY;
     if (r == 7 || s->view == AV_KEYS || s->view == AV_ROLL || s->latch == LATCH_CLEAR || s->latch == LATCH_COPY) return false;
     if (s->view == AV_TRACKS) return r < AGAR_TRACKS && s->latch != LATCH_MUTE;
     return (r < 4 && s->view == AV_STEPS && s->latch != LATCH_CTRL && key < s->p.t[s->cur].v[AP_STEPS]) || (r == 5 && PARS[key % 16].first >= 0);
@@ -1275,6 +1288,7 @@ static bool holdable(const agar_song *s, int key) {
 static void hold(agar_core *c, int key) {
     agar_song *s = &c->song;
     if (!holdable(s, key)) return;  // something else happened since it was pressed
+    if (key == 112 + K_PETRI) { if (s->learn.mode != LEARN_LIST) open_list(c); return; }
     if (s->view == AV_TRACKS) { choose_track(s, key / 16); s->view = AV_STEPS; return; }
     if (key / 16 == 5) { open_page(s, key % 16); return; }
     if (!step_held(c, key)) pick_step(s, key);
@@ -1300,7 +1314,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
                 if (r < 6 && atomic_load(&c->down[k])) c->used[k] = 1;
             }
         c->pending[key] = holdable(s, key);
-        bool waits = c->pending[key] && (view == AV_TRACKS || r < 4);  // letting go decides between tap and hold
+        bool waits = c->pending[key] && r < 7 && (view == AV_TRACKS || r < 4);  // letting go decides between tap and hold
         if (view == AV_KEYS && r < agar_view_rows(s)) {
             int note = key_note(s, key);
             if (agar_practice_key(c, key, note)) {}  // a choice from its list
@@ -1318,7 +1332,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
         c->pending[key] = 0;
         if (c->live_note[key] >= 0) c->live = -(key + 1);
         agar_roll_release(c, key);
-        if (waited && (view == AV_TRACKS || (view == AV_STEPS && r < 4))) tap(c, key);
+        if (waited && r < 7 && (view == AV_TRACKS || (view == AV_STEPS && r < 4))) tap(c, key);
         if (r < 4 && c->used[key]) { if (step_held(c, key)) drop_step(s, key); else drop_steps(s); }
         if (r == 7 && c->opened[key] && c->used[key]) {  // held while something else was pressed: letting go ends it
             if (x == K_TEMP && s->temp) end_temp(c);
@@ -1348,7 +1362,7 @@ void agar_pages_do(agar_core *c, int command, int value) {  // buttons on the sc
 }
 
 void agar_pages_tick(agar_core *c) {
-    for (int k = 0; k < 112; k++) {
+    for (int k = 0; k < AGAR_KEYS; k++) {
         if (!c->pending[k] || c->now - c->down_at[k] < HOLD_SECONDS) continue;
         int view = c->song.view;
         c->pending[k] = 0;
@@ -1440,6 +1454,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 }
                 if (s->staged >> i & 1 && on_off) { k.hue = t->mute ? 6 : 1; k.on = t->mute ? 1 : .7; }
             }
+            if (s->view == AV_KEYS && x.x == 15) k = lit("Move", s->lights > LIGHTS_POSITION ? .13 : .42, 13);
         } else {
             static const int HUES[16] = {6, 0, 0, 14, 1, 2, 4, 3, 0, 10, 8, 11, 13, 13, 5, 5};
             const char *name = CONTROLS[x.x];
@@ -1453,14 +1468,12 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 case K_CTRL: on = s->latch == LATCH_CTRL || s->latch == LATCH_COPY; if (s->latch == LATCH_COPY) name = "Copy"; break;
                 case K_LENGTH: on = s->view == AV_LENGTH; break;
                 case K_UNDO: rest = s->undos ? .6 : .13; break;
-                case K_TRACKS: on = s->view == AV_TRACKS; rest = .42; break;
-                case K_KEYS: on = s->view == AV_KEYS; rest = .42; break;
-                case K_LAYOUT: case K_MOVE:
-                    rest = 0;
-                    if (s->view != AV_KEYS && x.x == K_LAYOUT) { name = "Biblion"; on = s->view == AV_ROLL; rest = .42; }
-                    if (s->view != AV_KEYS) break;
-                    name = x.x == K_LAYOUT ? "Layout" : "Move";
-                    rest = x.x == K_MOVE && s->lights > LIGHTS_SCALE ? .13 : .42;
+                case K_EUCLID: on = s->view != AV_KEYS && s->view != AV_ROLL; rest = .42; break;
+                case K_PETRI: on = s->view == AV_KEYS; rest = .42; break;
+                case K_BIBLION: on = s->view == AV_ROLL; rest = .42; break;
+                case K_OURS:
+                    rest = s->view == AV_KEYS ? .42 : 0;
+                    if (s->view == AV_KEYS) name = "Layout";
                     break;
                 case K_PREV: case K_NEXT: {
                     bool keys = s->view == AV_KEYS, up = x.x == K_NEXT;
@@ -1479,7 +1492,6 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
         out[key].color = k.on <= 0 ? 0 : AGAR_COLOR(k.hue, clamp(k.hue ? level : level < 1 ? 1 : level, 0, 7));
         snprintf(out[key].label, sizeof out[key].label, "%s", k.text ? k.text : k.own);
         snprintf(out[key].under, sizeof out[key].under, "%s", k.under ? k.under : "");
-        out[key].finger = (int8_t)k.finger;
     }
     if (s->view == AV_KEYS) agar_practice_view(c, s, &lesson, out);
     if (s->view == AV_ROLL) agar_roll_view(c, s, out);
