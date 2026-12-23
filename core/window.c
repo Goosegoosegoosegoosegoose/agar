@@ -115,7 +115,7 @@ static void key(pen *d, int k, double x, double y, double w, double h) {
     const agar_cell *cell = &d->w->cell[k];
     uint32_t c = screen(cell->color);
     double side = fmin(w, h);
-    bool all = d->w->page == PAGE_TRACKS && k < ROW_CONTROL, lit = cell->color % 8 == 7 && k >= ROW_PARAMETERS && !all;
+    bool all = d->w->page == PAGE_TRACKS && k < ROW_CONTROL, lit = cell->color % 8 == 7 && k >= (d->w->page == PAGE_KEYS ? ROW_TRACKS : ROW_PARAMETERS) && !all;
     agar_ink *q = box(d, x, y, w, h, fmin(9, side * .17), c);
     if (lit) edge(q, 3, THEME(T_INK));
     uint32_t words = bright(c) ? BLACK : cell->color ? WHITE : 0xB3A798FF;
