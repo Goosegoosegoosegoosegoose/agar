@@ -659,6 +659,8 @@ static cell page_random(ctx *x) {
     if (x->r == 2) return bar(x, AP_RANDOM_SUSTAIN, 6);
     if (x->x < 9) {
         cell k = bar(x, AP_DRIFT, 14);
+        static const char *const EVERY[9] = {"Same", "16", "12", "8", "6", "4", "3", "2", "Always"};  // rounds
+        snprintf(k.own, sizeof k.own, "%s", EVERY[x->x]);
         if (x->tap) DETAIL(x->s, x->t->v[AP_DRIFT] ? "How long a step keeps what it got" : "Every round is the same");
         return k;
     }
