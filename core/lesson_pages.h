@@ -133,7 +133,7 @@ static const page PAGES[] = {
 
 // ---------------------------------------------------------------- Chords
 {"Triads", "Triads",
- "Three notes: root, 3rd and 5th. Every other note of a scale. In chords the lights show each note's job: root pink, 3rd light blue, 5th orange, 7th violet. C stays red.", {
+ "Three notes: root, 3rd and 5th. Every other note of a scale. In chords the lights show each note's job: root yellow, 3rd pink, 5th light blue, 7th green.", {
     {"Major", "{R} {M3} {P5}. A major 3rd, then a minor 3rd. Bright.", CHORDS, HERE, "~R:maj"},
     {"Minor", "{R} {m3} {P5}. A minor 3rd, then a major 3rd. Dark.", CHORDS, HERE, "~R:min"},
     {"The shape moves", "Keep your hand as it is and start on another note. It is the same kind of chord.", CHORDS, HERE, "R:maj M2:maj P4:maj R:maj"}}, {{0}}, NULL},

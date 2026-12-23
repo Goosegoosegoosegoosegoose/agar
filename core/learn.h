@@ -187,7 +187,7 @@ const char *agar_game_name(int mode);
 const char *agar_game_about(int mode);
 int agar_game_hue(int mode);
 const char *agar_kind_name(const struct agar_song *s, int mode, int kind, char out[40]);
-int agar_job_color(int job);  // a color of the grid for the root, 3rd, 5th and 7th of a chord
+int agar_job_color(int job);  // the same colors as in a scale, for the root, 3rd, 5th and 7th of a chord
 
 // Hooks for engine.c and pages.c, audio thread.
 bool agar_practice_key(struct agar_core *c, int key, int note);  // true if the key is not a note now

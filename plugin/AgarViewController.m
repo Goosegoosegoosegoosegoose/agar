@@ -112,7 +112,7 @@ static void Repaint(UIView *view) {
     _side = [[UIStackView alloc] initWithArrangedSubviews:@[ _circle, _scales ]];
     _side.spacing = 4;
     _steps = [AgarSteps new];
-    _layouts = [[AgarTabs alloc] initWithItems:@[ @"Five notes", @"One position", @"Full scale", @"C and root", @"Usual layout" ]];
+    _layouts = [[AgarTabs alloc] initWithItems:@[ @"Five notes", @"One position", @"Full scale", @"Chord notes", @"Root only" ]];
     [_layouts addTarget:self action:@selector(pickLayout) forControlEvents:UIControlEventValueChanged];
     _move = [AgarButton with:@"Move the hand"];
     [_move addTarget:self action:@selector(moveHand) forControlEvents:UIControlEventTouchUpInside];

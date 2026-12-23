@@ -178,16 +178,16 @@ static void fade(void) {
         reset(); tune(root, scale); order(AGAR_DO_LIGHTS, layout); start(LEARN_FADE, 0); int base = 40 + (root + 8) % 12; find_path(base); int runs = 0, before = lights(); CHECK(before > 1 && L->lights >= 1); agar_pattern was = S->p;
         for (int i = 0; i < path_count; i++) play(path[i]);
         CHECK(L->turn == TURN_RIGHT && L->streak == 1 && L->tenths > 0); seconds(.6); runs++;
-        while (L->lights) { int had = L->lights, lit = lights(); bool red = false, yellow = false; for (int i = 1; i < path_count; i++) play(path[i]); runs++; CHECK(L->lights < had && L->streak == runs); seconds(.6); CHECK(lights() < lit || !L->lights);
-            look(); for (int k = 0; k < 96; k++) { int hue = seen[k].color / 8; if (!seen[k].color) continue; red |= hue == 1; yellow |= hue == 3; } if (L->lights == 2 && root) CHECK(red && yellow); if (L->lights == 1) CHECK(red && !yellow); }  // the root next to last, C last
+        while (L->lights) { int had = L->lights, lit = lights(); bool yellow = false; for (int i = 1; i < path_count; i++) play(path[i]); runs++; CHECK(L->lights < had && L->streak == runs); seconds(.6); CHECK(lights() < lit || !L->lights);
+            look(); for (int k = 0; k < 96; k++) { int hue = seen[k].color / 8; if (!seen[k].color) continue; if (L->lights == 1) CHECK(hue == 3); yellow |= hue == 3; } if (L->lights) CHECK(yellow); }  // the root goes last
         CHECK(!lights() && runs <= 8); for (int i = 1; i < path_count; i++) play(path[i]); CHECK(L->in_dark == 1 && c->practice.memory.in_dark[S->lights == LIGHTS_FIVE ? 30 + agar_key_of(S, 0).minor : scale][root] == 1 && strstr(S->detail, "In the dark"));
         // a slip: lights come back, the key that was meant blinks, and the run can go on
         for (int i = 1; i < 3; i++) play(path[i]); int wrong = path[3] + 1; while (wrong == path[2] || wrong % 12 == root) wrong++; play(wrong); CHECK(L->turn == TURN_WRONG && L->lights > 0 && !L->streak && L->blink != NO_KEY && note_at(L->blink) == path[3] && L->shake != NO_KEY); bool on = false, off = false; for (int i = 0; i < 20; i++) { seconds(.05); look(); if (seen[L->blink].color == 7) on = true; if (!seen[L->blink].color) off = true; } CHECK(on && off);
         int left = L->lights; play(wrong); CHECK(L->lights == left); for (int i = 3; i < path_count; i++) play(path[i]); CHECK(L->turn == TURN_WAIT && !L->streak && L->lights == left && L->blink == NO_KEY); for (int i = 1; i < path_count; i++) play(path[i]); CHECK(L->streak == 1 && L->lights < left);
         CHECK(!memcmp(&was, &S->p, sizeof was) && !unbalanced());
     }
-    // C goes last also when it is not in the scale, and what was missed stays lit longest
-    reset(); tune(2, 1); order(AGAR_DO_LIGHTS, LIGHTS_SCALE); c->practice.memory.item[MEM_NOTE + 7].need = 200; start(LEARN_FADE, 0); for (int i = 0; i < 2; i++) tap(NEXT); CHECK(!(L->dark >> 7 & 1) && L->lights == 3 + 1 - 0 - (L->lights == 3)); 
+    // what was missed stays lit longest
+    reset(); tune(2, 1); order(AGAR_DO_LIGHTS, LIGHTS_SCALE); c->practice.memory.item[MEM_NOTE + 7].need = 200; start(LEARN_FADE, 0); for (int i = 0; i < 2; i++) tap(NEXT); CHECK(!(L->dark >> 7 & 1) && L->lights == 3); 
     // a wrong start is no slip; starting over after a slip; another octave
     reset(); tune(9, 2); start(LEARN_FADE, 0); play(47); CHECK(L->turn == TURN_WRONG && !L->slips && note_at(L->blink) % 12 == 9 && !c->practice.memory.item[MEM_NOTE + 11].wrong); find_path(45); for (int i = 0; i < 3; i++) play(path[i]); play(49); CHECK(L->slips == 1); find_path(57); for (int i = 0; i < path_count; i++) play(path[i]); CHECK(L->streak == 1);
     CHECK(c->practice.memory.item[MEM_MINOR + 9].wrong == 1 && c->practice.memory.item[MEM_MINOR + 9].right == 1);
@@ -272,7 +272,7 @@ static void follow(void) {
         reset(); tempo = 240; tune(root, 1 + minor); order(AGAR_DO_LIGHTS, LIGHTS_SCALE); start(LEARN_FOLLOW, kind); const char *w = WANT[minor][kind]; agar_pattern was = S->p; int chords = 1; for (const char *q = w; *q; q++) chords += *q == '/';
         for (int i = 0; i < chords; i++) {
             while (L->now != i) block(256); block(256); int left = atomic_load(&c->practice.beats_left), bars = kind == 7 || (minor && kind == 6) ? 1 : 2; CHECK(left == bars * 4); seconds(.4); look(); unsigned lit = 0, want = 0; int hue[12] = {0}, up, used, job = 0; for (int k = 0; k < 96; k++) if (seen[k].color) { lit |= 1u << note_at(k) % 12; hue[note_at(k) % 12] = seen[k].color / 8; }
-            while (sscanf(w, " %d%n", &up, &used) == 1) { w += used; int pc = (root + up) % 12; want |= 1u << pc; CHECK(hue[pc] == (pc ? (int[]){14, 9, 2, 12}[job] : 1)); job++; if (*w == '/') { w++; break; } } if (lit != want) { printf("follow %d %d %d chord %d: %x not %x\n", minor, root, kind, i, lit, want); exit(1); }
+            while (sscanf(w, " %d%n", &up, &used) == 1) { w += used; int pc = (root + up) % 12; want |= 1u << pc; CHECK(hue[pc] == (int[]){3, 14, 9, 6}[job]); job++; if (*w == '/') { w++; break; } } if (lit != want) { printf("follow %d %d %d chord %d: %x not %x\n", minor, root, kind, i, lit, want); exit(1); }
             unsigned sound = 0; for (int v = 0; v < c->voice_count; v++) sound |= 1u << c->voices[v].note % 12; CHECK(!(sound & ~want) && sound);  // what sounds is the chord
             if (chords > 1 && i + 1 < chords) { bool blinks = false; int next = -1; sscanf(w, "%d", &next); while (atomic_load(&c->practice.beats_left) > 1) block(256); int k = key_for(48 + (root + next) % 12); uint8_t a, b = 0; look(); a = seen[k].color; for (int q = 0; q < 12; q++) { block(1024); look(); b = seen[k].color; blinks |= a != b; } int now_root = -1; (void)now_root; if (strncmp(w, "0 4 7 10", 8) || i > 6) (void)blinks; else blinks = true; CHECK(blinks || want >> (root + next) % 12 & 1); }
         }

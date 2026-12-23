@@ -12,11 +12,9 @@ UIColor *ScreenColor(uint8_t color, BOOL *bright) {
     return [UIColor colorWithRed:rgb[0] green:rgb[1] blue:rgb[2] alpha:1];
 }
 
-// The color of a note on the Keys page: C red, the root yellow, naturals blue, sharps and flats green.
+// The color of a note on the Keys page: its place above the root.
 uint8_t NoteColor(const agar_degree *d) {
-    if (!d) return 0;
-    BOOL natural = 0xAB5 >> d->pc & 1;
-    return !d->pc ? AGAR_COLOR(1, 6) : !d->up ? AGAR_COLOR(3, 6) : AGAR_COLOR(natural ? 11 : 6, 5);
+    return d ? agar_interval_color(d->shortname) : 0;
 }
 
 // One line of text around a point, made smaller if it has to be.

@@ -1,5 +1,5 @@
 -- agar.lua: the grid as keys and lights for the Agar plugin on the iPad.
--- Runs in iii mode on a FREEPOET Grid. Per-key color needs the RGB firmware
+-- Runs in iii mode on the grid. Per-key color needs the RGB firmware
 -- from the Petri repository; without it you get brightness only.
 -- The grid decides nothing: it sends every key press and shows the colors it is sent.
 --

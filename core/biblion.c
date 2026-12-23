@@ -327,8 +327,7 @@ static void words(agar_mark *s, const char *text, double size, uint32_t ink) {
 }
 
 static int hue_of(const agar_biblion *b, int pitch) {
-    int pc = pitch % 12;
-    return !pc ? 1 : pc == track(b)->v[AP_ROOT] ? 3 : 0xAB5 >> pc & 1 ? 11 : 6;
+    return pitch % 12 == track(b)->v[AP_ROOT] ? 3 : 11;
 }
 
 static void draw_rows(const agar_biblion *b, picture *p) {

@@ -220,6 +220,19 @@ void agar_teach_scale(int scale, int root, unsigned notes, int place, agar_lesso
     place_hand(l, root, place);
 }
 
+// One color, one meaning, on every page that shows notes: how far the note is above the root. The notes that carry the
+// sound of a scale or chord are bright and far apart in hue. The notes between them share a quiet blue.
+uint8_t agar_interval_color(const char *shortname) {
+    if (!shortname || !shortname[0]) return 0;
+    if (shortname[0] == 'R') return AGAR_COLOR(3, 6);  // yellow
+    switch (shortname[1]) {
+        case '3': return AGAR_COLOR(14, 6);            // pink
+        case '5': return AGAR_COLOR(9, 6);             // light blue
+        case '7': return AGAR_COLOR(6, 6);             // green
+        default: return AGAR_COLOR(11, 4);             // 2nd, 4th, 6th
+    }
+}
+
 const agar_degree *agar_find_degree(const agar_lesson *l, int pc) {
     for (int i = 0; i < l->count; i++) if (l->note[i].pc == pc) return &l->note[i];
     return NULL;

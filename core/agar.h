@@ -63,7 +63,7 @@ bool agar_ring_pop(agar_ring *r, uint32_t *v);
 #define AGAR_TRACKS 7  // one per row, with the bottom row left for the control keys
 #define AGAR_STEPS 64
 #define AGAR_POOL 8  // notes in a track
-#define AGAR_SCALES 19  // the T-1's eight, then eleven more
+#define AGAR_SCALES 19
 
 enum {
     AP_STEPS, AP_PULSES, AP_ROTATE, AP_DIVISION, AP_CYCLES, AP_REPEATS, AP_RAMP, AP_TIME, AP_PACE, AP_VOICING, AP_STYLE,
@@ -108,7 +108,7 @@ typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
 enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL };
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
 enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM };
-enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_ROOTS, LIGHTS_USUAL, LIGHTS_COUNT };  // in the order you practice them
+enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_CHORD, LIGHTS_ROOTS, LIGHTS_COUNT };  // in the order you practice them
 
 typedef struct agar_song {
     agar_pattern p;
@@ -116,7 +116,7 @@ typedef struct agar_song {
     uint64_t more_steps;                                     // chosen together with step
     uint16_t more_tracks;                                    // chosen together with cur
     int copy, copy_track, copy_what;                         // COPY_*, and the step or parameter
-    int keys_octave;                                         // the Keys page, 0 = like a LinnStrument
+    int keys_octave;                                         // the Keys page, 0 = F#1 at the bottom left
     int lights, place;                                       // its layout (LIGHTS_*), and which hand position it shows
     int roll_low;                                            // the roll's lowest row, as a pitch
     int meter, meter_value;                                  // while a drawn note is held: the row that shows its velocity, from 1
@@ -165,6 +165,7 @@ typedef struct {
 } agar_lesson;
 void agar_teach(const agar_song *s, agar_lesson *out);  // the chosen track's scale
 void agar_teach_scale(int scale, int root, unsigned notes, int place, agar_lesson *out);  // any scale. notes: pitch classes, for scales without a list
+uint8_t agar_interval_color(const char *shortname);  // a note's color says its place above the root: "M3", "P5". NULL is dark
 const agar_degree *agar_find_degree(const agar_lesson *l, int pc);  // NULL if it isn't in the scale
 const char *agar_scale_name(int scale);
 void agar_interval(int half_steps, const char **name, const char **about);

@@ -341,7 +341,7 @@ static void theory(void) {
     // the fingerings in the manual
     static const char *const HANDS[] = {"1 2 24 124 134", "2 2 134 134 13", "3 2 14 13 13", "8 2 24 14 14", "9 2 14 123 13", "11 2 24 124 124", "16 2 24 124 134"};
     s->place = 0; for (size_t i = 0; i < sizeof HANDS / sizeof *HANDS; i++) { int sc, root, at; sscanf(HANDS[i], "%d %d%n", &sc, &root, &at); t->v[AP_SCALE] = (int16_t)sc; t->v[AP_ROOT] = (int16_t)root; agar_teach(s, &l); char h[32] = ""; for (int r = 5; r >= 0; r--) { int any = 0; for (int x = 0; x < 16; x++) if (l.finger[r * 16 + x] > 0) { if (!any++) strcat(h, " "); char f[2] = {(char)('0' + l.finger[r * 16 + x]), 0}; strcat(h, f); } } if (strcmp(h, HANDS[i] + at)) { printf("hand: %s got%s\n", HANDS[i], h); exit(1); } }
-    // the first five notes, as eNovativePiano and every other method has them: W W H W and W H W W
+    // the first five notes, as every method has them: W W H W and W H W W
     for (int minor = 0; minor < 2; minor++) { t->v[AP_SCALE] = (int16_t)(1 + minor); t->v[AP_ROOT] = 7; agar_teach(s, &l); int up = 0; for (int i = 0; i < 5; i++) { CHECK(l.note[i].up == up); up += l.note[i].step; int keys_ = 0; for (int k = 0; k < 96; k++) if (l.order[k] == i) { keys_++; CHECK((30 + 5 * (7 - k / 16) + k % 16) % 12 == (7 + l.note[i].up) % 12); } CHECK(keys_ == 1); } CHECK(l.note[minor ? 1 : 2].step == 1 && up == 9 - minor); }
     // the user's own scale, and its odd ends
     t->v[AP_SCALE] = 7; for (int m = 1; m < 4096; m += 7) { t->user_scale = (uint16_t)m; t->v[AP_ROOT] = (int16_t)(m % 12); agar_teach(s, &l); unsigned notes = 0; for (int k = 0; k < l.count; k++) notes |= 1u << l.note[k].pc; CHECK(notes == agar_scale(t)); }
@@ -349,10 +349,10 @@ static void theory(void) {
 }
 
 static void fingers(void) {
-    reset(); c->song.lights = LIGHTS_USUAL; tap(CTL + 11); CHECK(c->song.view == AV_KEYS); look(); n_got = 0;
-    for (int k = 0; k < 96; k++) {  // the LinnStrument's own sum: 30 + 5 per row from the bottom + the column
+    reset(); c->song.lights = LIGHTS_SCALE; tap(CTL + 11); CHECK(c->song.view == AV_KEYS); look(); n_got = 0;
+    for (int k = 0; k < 96; k++) {  // fourths: 30 + 5 per row from the bottom + the column
         int row = 7 - k / 16, want = 30 + row * 5 + k % 16; key(k, 1); CHECK(got[n_got - 1].b[0] == 0x90 && got[n_got - 1].b[1] == want && got[n_got - 1].b[2] == 95); block(500); key(k, 0); CHECK(got[n_got - 1].b[0] == 0x80 && got[n_got - 1].b[1] == want);
-        int pc = want % 12, natural = pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11; CHECK(seen[k].color / 8 == (pc == 0 ? 1 : natural ? 11 : 0) && !seen[k].color == !natural);
+        static const int A_MINOR[12] = {14, 0, 11, 0, 9, 11, 0, 6, 0, 3, 0, 11}; CHECK(seen[k].color / 8 == A_MINOR[want % 12] && !seen[k].color == !A_MINOR[want % 12]);
     }
     CHECK(n_got == 192 && !unbalanced() && !c->song.undos);
     // the same note in two places: it lasts until both are let go, and lights up in both
@@ -363,25 +363,24 @@ static void fingers(void) {
     // octaves, also while a key is down; the pitch of a held note never changes
     n_got = 0; press(80); tap(CTL + 15); CHECK(c->song.keys_octave == 1 && c->song.window == 0 && !strcmp(c->song.title, "Keys from E3 to Ab6")); let(80); CHECK(!unbalanced()); press(80); CHECK(got[n_got - 1].b[1] == 52); let(80); for (int i = 0; i < 9; i++) tap(CTL + 15); CHECK(c->song.keys_octave == 3); press(15); CHECK(got[n_got - 1].b[1] == 116); let(15); for (int i = 0; i < 9; i++) tap(CTL + 14); press(80); CHECK(got[n_got - 1].b[1] == 16); let(80); tap(CTL + 15); tap(CTL + 15); CHECK(c->song.keys_octave == 0 && !unbalanced());
     // what one key says, in a key with sharps
-    T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !strcmp(c->song.detail, "C stays red as your landmark")); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
+    T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !c->song.detail[0]); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
     // the four layouts, for every scale and root: one key steps through them, and every light means what it says
-    CHECK(c->song.lights == LIGHTS_USUAL); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_USUAL); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
+    CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_CHORD); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 13); CHECK(c->song.lights == LIGHTS_SCALE); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
     for (int li = 0; li < LIGHTS_COUNT; li++) for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) {
         agar_do(&c->from_screen, AGAR_DO_LIGHTS, li); agar_do(&c->from_screen, AGAR_DO_SCALE, sc); agar_do(&c->from_screen, AGAR_DO_ROOT, root); if (root % 5 == 4) agar_do(&c->from_screen, AGAR_DO_MOVE, 0); block(64); look(); agar_lesson l; agar_teach(&c->song, &l); uint16_t in = agar_scale(&T(0)); int shown = 0;
         CHECK(c->song.lights == li && T(0).v[AP_SCALE] == sc && T(0).v[AP_ROOT] == root);
-        for (int k = 0; k < 96; k++) { int pc = (30 + (7 - k / 16) * 5 + k % 16) % 12, hue = seen[k].color / 8, natural = 0xAB5 >> pc & 1; bool on = seen[k].color, member = in >> pc & 1;
-            if (!pc) { CHECK(on && hue == 1); continue; }  // C: always, and always red
-            if (li == LIGHTS_USUAL) { CHECK(on == natural && (!on || hue == 11)); continue; }
-            bool five = l.order[k] >= 0 && l.order[k] < 5, want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_POSITION && l.finger[k] >= 0) || (li == LIGHTS_FIVE && five)); CHECK(on == want); if (on) CHECK(hue == (pc == root ? 3 : natural ? 11 : 6)); shown += on && li <= LIGHTS_POSITION;
+        for (int k = 0; k < 96; k++) { int pc = (30 + (7 - k / 16) * 5 + k % 16) % 12, hue = seen[k].color / 8; bool on = seen[k].color, member = in >> pc & 1;
+            const agar_degree *d = agar_find_degree(&l, pc); int job = !member ? 0 : !d->up ? 1 : d->shortname[1] - '0';  // the interval's number, whatever its kind
+            bool five = l.order[k] >= 0 && l.order[k] < 5, want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_CHORD && job % 2) || (li == LIGHTS_POSITION && l.finger[k] >= 0) || (li == LIGHTS_FIVE && five)); CHECK(on == want); if (on) CHECK(hue == (job == 1 ? 3 : job == 3 ? 14 : job == 5 ? 9 : job == 7 ? 6 : 11)); shown += on && li <= LIGHTS_POSITION;
             CHECK(!!seen[k].under[0] == member); }
         CHECK(li > LIGHTS_POSITION || shown >= 1);
     }
-    while (c->song.undos) tap(CTL + 9); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9; c->song.lights = LIGHTS_USUAL; c->song.place = 0; seconds(1); n_got = 0;
+    while (c->song.undos) tap(CTL + 9); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9; c->song.lights = LIGHTS_SCALE; c->song.place = 0; seconds(1); n_got = 0;
     // the track row stays: it picks the synth, also while a key is down, and its mutes work
     n_got = 0; press(20); tap(TRK + 2); CHECK(c->song.cur == 2 && c->song.view == AV_KEYS && c->voice_count == 1); let(20); CHECK(c->voice_count == 0 && !unbalanced()); press(20); CHECK(got[n_got - 1].b[0] == 0x92); let(20); tap(TRK + 8 + 2); CHECK(T(2).mute); press(20); CHECK(c->voice_count == 1); let(20); tap(TRK + 8 + 2); CHECK(!T(2).mute && !unbalanced());
     look(); CHECK(seen[TRK + 2].color / 8 == 2 && !strcmp(seen[TRK + 3].label, "4") && !strcmp(seen[TRK + 8].label, "Mute 1")); key(CTL + 5, 1); tap(TRK + 1); key(CTL + 5, 0); CHECK(!strcmp(c->song.title, "Track 2 cleared") || c->song.latch == LATCH_NONE); tap(TRK); CHECK(c->song.cur == 0);
-    // Ctrl shows the scale: roots yellow, thirds and fifths green, the rest white, nothing else
-    for (int sc = 1; sc < 3; sc++) { T(0).v[AP_SCALE] = (int16_t)sc; T(0).v[AP_ROOT] = 2; key(CTL + 6, 1); look(); for (int k = 0; k < 96; k++) { int up = (30 + (7 - k / 16) * 5 + k % 16 + 10) % 12, hue = seen[k].color / 8; bool in = agar_scale(&T(0)) >> (up + 2) % 12 & 1; CHECK(in == !!seen[k].color); if (in) CHECK(hue == (up == 0 ? 3 : up == 7 || up == (sc == 1 ? 4 : 3) ? 6 : 0)); } tap(84); key(CTL + 6, 0); CHECK(c->song.latch == LATCH_NONE); }
+    // Ctrl shows the plain notes, whatever the scale: the naturals white, nothing else
+    for (int sc = 1; sc < 3; sc++) { T(0).v[AP_SCALE] = (int16_t)sc; T(0).v[AP_ROOT] = 2; key(CTL + 6, 1); look(); for (int k = 0; k < 96; k++) { int pc = (30 + (7 - k / 16) * 5 + k % 16) % 12; CHECK((0xAB5 >> pc & 1) == !!seen[k].color && seen[k].color < 8); } tap(84); key(CTL + 6, 0); CHECK(c->song.latch == LATCH_NONE); }
     // over a running track: stopping the host leaves the finger's note alone
     reset(); tap(CTL + 11); host = true; seconds(1); press(80 + 5); seconds(3); host = false; block(256); CHECK(c->voice_count == 1); seconds(1); CHECK(c->voice_count == 1); let(80 + 5); CHECK(c->voice_count == 0 && !unbalanced());
     // the track plays the very note that is held: it comes again, and stays until the finger goes

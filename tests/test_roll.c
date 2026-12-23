@@ -388,11 +388,11 @@ static void picture(void) {
             if (step >= n) { CHECK(!seen[k].color); continue; }
             for (int i = 0; i < n_list; i++) if (list[i].pitch == pitch) { int far = (step - list[i].step + n) % n; if (!far) want_hue = 2; else if (far < list[i].steps && want_hue != 2) { want_hue = 14; for (int j = 0; j < n_list; j++) if (j != i && list[j].pitch == pitch && (list[j].step - list[i].step + n) % n <= far && (list[j].step - list[i].step + n) % n && (step - list[j].step + n) % n >= list[j].steps) { want_hue = -2; } } }
             bool cut = false; if (want_hue == -2) for (int i = 0; i < n_list; i++) for (int j = 0; j < n_list; j++) { int a = (list[j].step - list[i].step + n) % n; if (i != j && list[i].pitch == pitch && list[j].pitch == pitch && a && a < list[i].steps) cut = true; }
-            if (want_hue == 2) CHECK(hue(k) == 2); else if (want_hue == 14) CHECK(hue(k) == 14); else if (!cut) CHECK(hue(k) == (pitch % 12 == 0 ? 1 : 11));
+            if (want_hue == 2) CHECK(hue(k) == 2); else if (want_hue == 14) CHECK(hue(k) == 14); else if (!cut) CHECK(hue(k) == (pitch % 12 == T(0).v[AP_ROOT] ? 3 : 11));
         }
     }
     // told apart by more than brightness: no two meanings share a color. The playhead is white, and notes keep their color under it
-    for (int root = 0; root < 12; root++) { reset(); agar_track_reset(&T(0), 0); T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = (int16_t)root; int p = 60 + root; say(AGAR_ROLL_TAP, 0, 4, p, 0); say(AGAR_ROLL_START, 0, 4, p, 0); say(AGAR_ROLL_LONG, 0, 0, 0, 3); say(AGAR_ROLL_END, 0, 0, 0, 0); tap(BIB); int r = row_of(p), bg = hue(r); CHECK(bg == (root ? 3 : 1) && hue(r + 4) == 2 && hue(r + 5) == 14 && bg != 2 && bg != 14); start(); run(4.5); look(); CHECK(hue(r + 4) == 2); for (int q = 0; q < 6; q++) if (q * 16 != r) CHECK(hue(q * 16 + 4) == 0); quiet(); }
+    for (int root = 0; root < 12; root++) { reset(); agar_track_reset(&T(0), 0); T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = (int16_t)root; int p = 60 + root; say(AGAR_ROLL_TAP, 0, 4, p, 0); say(AGAR_ROLL_START, 0, 4, p, 0); say(AGAR_ROLL_LONG, 0, 0, 0, 3); say(AGAR_ROLL_END, 0, 0, 0, 0); tap(BIB); int r = row_of(p), bg = hue(r); CHECK(bg == 3 && hue(r + 4) == 2 && hue(r + 5) == 14 && bg != 2 && bg != 14); start(); run(4.5); look(); CHECK(hue(r + 4) == 2); for (int q = 0; q < 6; q++) if (q * 16 != r) CHECK(hue(q * 16 + 4) == 0); quiet(); }
 }
 
 // ---------------------------------------------------------------- random everything: nothing hangs, nothing breaks

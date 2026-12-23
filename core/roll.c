@@ -551,7 +551,7 @@ void agar_roll_tick(agar_core *c) {
     }
 }
 
-// The colors: rows as on the Keys page, C red, the root yellow, other naturals blue, sharps and flats green. What you
+// The colors: the root's rows are yellow, the others dark blue. What you
 // drew is orange, like a hit placed by hand, and pink as long as it lasts. What Pulses made is light blue, like its hits.
 // They keep their color under the white playhead.
 static void paint(agar_cell *k, int hue, int level, const char *label) {
@@ -576,7 +576,7 @@ void agar_roll_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
         bool sounds = step == now && atomic_load(&c->sounding[pitch]) >> s->cur & 1;
         if (step == now) paint(&out[key], 0, sounds ? 7 : 4, name);
         else if (step >= cut) paint(&out[key], 0, -1, name);
-        else paint(&out[key], !d->pc ? 1 : !d->up ? 3 : 0xAB5 >> d->pc & 1 ? 11 : 6, !d->pc || !d->up ? 2 : 1, name);
+        else paint(&out[key], d->up ? 11 : 3, d->up ? 1 : 2, name);
         if (name[0]) snprintf(out[key].under, sizeof out[key].under, "%s", d->shortname);
     }
     int low = row_pitch(s, ROWS - 1), high = row_pitch(s, 0);

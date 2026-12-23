@@ -1,4 +1,4 @@
-// Tracks and parameters. The rules come from the T-1 manual; where it gives no numbers, the amounts are in engine.c.
+// Tracks and parameters. How strong the shapes are is in engine.c.
 #include "agar.h"
 #include <math.h>
 #include <stdarg.h>
@@ -14,7 +14,7 @@ const double AGAR_LENGTHS[16] = {16, 32, 48, 64, 80, 96, 112, 128, INFINITY, 8, 
 static const char *const STYLE_NAMES[] = {"Poly Fixed", "Poly Ramp", "Poly Climb", "Poly Up Down", "Poly Climb Up Down", "Mono Fixed", "Mono Ramp", "Mono Climb", "Mono Up Down", "Mono Climb Up Down"};
 static const char *const PHRASE_NAMES[] = {"Cad 1", "Cad 2", "Cad 3", "Cad 4", "Saw", "Tri", "Sine", "Pulse"};
 static const char *const GROOVE_NAMES[] = {"Agogo", "Timbal", "Conga", "Bongo", "Saw", "Tri", "Sine", "Pulse"};
-static const char *const SCALE_NAMES[AGAR_SCALES] = {"Chrom", "Major", "Minor", "Penta", "Hira", "Iwato", "Tetra", "User",  // the T-1's
+static const char *const SCALE_NAMES[AGAR_SCALES] = {"Chrom", "Major", "Minor", "Penta", "Hira", "Iwato", "Tetra", "User",
     "Maj Penta", "Blues", "Harm Min", "Dorian", "Phrygian", "Lydian", "Mixolyd", "Locrian", "Mel Min", "Whole", "Dimin"};
 static const char *const BAR_NAMES[] = {"1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
 static const char *const SPREAD_NAMES[] = {"x1", "x2", "x4"};

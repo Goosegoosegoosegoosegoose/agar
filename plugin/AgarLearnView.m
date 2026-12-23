@@ -143,10 +143,9 @@ static AgarButton *Key(NSString *title, id target, SEL action) {
     for (int i = 0; i < c->count; i++) {
         BOOL bright;
         char name[5];
-        int pc = agar_pitch_class(c->note[i]);
         agar_spell(c->note[i], name);
         CGRect box = CGRectMake(at.x + i * (s + 6), at.y, s, s);
-        [ScreenColor((uint8_t)(pc ? agar_job_color(c->job[i]) : AGAR_COLOR(1, 6)), &bright) setFill];
+        [ScreenColor((uint8_t)agar_job_color(c->job[i]), &bright) setFill];
         [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:8] fill];
         UIColor *ink = bright ? UIColor.blackColor : UIColor.whiteColor;
         DrawText(@(name), CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box) - s * .17), s - 6, MAX(s * .38, 15), UIFontWeightBold, ink);

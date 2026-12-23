@@ -2,7 +2,15 @@
 
 # Petri
 
-Petri is a sequencer for the FREEPOET Grid. It runs on the iPad, as a MIDI plugin (AUv3) in AUM. Its rules are those of the Torso T-1: a track is a rhythm and a few notes, and everything else reshapes them.
+Petri is a sequencer you play on a grid of 16 by 8 lit keys. It runs on the iPad, as a MIDI plugin (AUv3) in AUM, and plays your synths.
+
+**The idea:** a track is a rhythm and a few notes, and everything else reshapes those two. You can let Petri make the pattern, draw it yourself, or do both on the same track. It teaches you the scale you are playing while you play it.
+
+It has three modes, always on the same three keys:
+
+- **Euclid** makes patterns. It spreads hits evenly over the steps, and 14 parameters shape them.
+- **Biblion** is a piano roll of the same track. Change any note Euclid made, or draw your own.
+- **Petri** is for playing and learning: scales, intervals, theory and four games.
 
 ![Petri's window in AUM: the grid's keys with their names, on papyrus](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
 
@@ -27,7 +35,7 @@ Later versions show up as an Update button. A free Apple ID needs a renewal ever
 
 ### On the grid
 
-The grid needs the RGB firmware from the older Petri's repository (`FP-Grid-260826-rgb.uf2`) and has to be in iii mode.
+You need a FREEPOET Grid with the RGB firmware from the older Petri's repository (`FP-Grid-260826-rgb.uf2`), in iii mode.
 
 1. If the older Petri (`petri.lua`) starts with the grid, run `first("idle.lua")` in diii, then unplug and replug.
 2. Upload `grid/agar.lua`.
@@ -59,9 +67,9 @@ Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each s
 Keys 11, 12 and 13 of the bottom row are the three modes. They are there on every page, and the lit one is where you are.
 
 - **Euclid** makes the patterns: the steps, the parameters and everything on this page so far. Tap it from anywhere to get to the steps. Tap it again for all tracks: it shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
-- **Petri** is for playing and for learning scales, on rows 1-6. The notes lie exactly where a LinnStrument has them, without its two lowest rows: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
-  - C is always red and the root always yellow. Other naturals are blue, sharps and flats green.
-  - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only C and the root, and what a LinnStrument shows by itself. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root.
+- **Petri** is for playing and for learning scales, on rows 1-6. The notes are laid out in fourths: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
+  - A note's color says how far it is above the root: root yellow, 3rd pink, 5th light blue, 7th green. The 2nd, 4th and 6th are dark blue. Notes outside the scale are dark, sounding ones white. Chords use the same colors, counted from the chord's root.
+  - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 - **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. The window has the same roll, bigger, on the tab Biblion.
 
@@ -89,13 +97,13 @@ The song is saved with the AUM session.
 
 Cycles, Random, Bank and Pattern stay dark for now. FX tracks, track-to-track Output and CC tracks come later too. Tempo is set in AUM.
 
-The T-1's manual gives no numbers for how far Accent, Timing, Pace and Ramp go. Those are guesses, listed at the top of `core/engine.c`.
+How far Accent, Timing, Pace and Ramp go is a first guess. The numbers are at the top of `core/engine.c`.
 
 ### If something is off
 
-**A synth plays when you press any key on the grid.** It hears the grid directly, besides Petri. Open AUM's MIDI matrix and remove every connection from the grid (its name has "iii" or "freepoet" in it) to a synth; only **Agar notes** should go to synths. A synth app that is open outside AUM can listen to the grid too. The grid script from December 22 on can't cause this any more: its messages make no sound.
+**A synth plays when you press any key on the grid.** It hears the grid directly, besides Petri. Open AUM's MIDI matrix and remove every connection from the grid (its name has "iii" in it) to a synth; only **Agar notes** should go to synths. A synth app that is open outside AUM can listen to the grid too. The grid script from December 22 on can't cause this any more: its messages make no sound.
 
-While AUM is stopped, the Pitch page plays the note or chord you pick, on purpose. The Keys page always plays.
+While AUM is stopped, the Pitch page plays the note or chord you pick, on purpose. The keys in Petri mode always play.
 
 The last line of the window shows which version of Petri is running and the connection to the grid. In a small window it shows hints instead, unless the grid is missing. AUM keeps a plugin until you close AUM completely, so an update may still show the old number. "Reply" should be under 10 ms and "Longest audio pause" under 50 ms. If it says "Looking for the grid", it also lists the MIDI devices the iPad sees.
 

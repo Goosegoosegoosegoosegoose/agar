@@ -19,7 +19,7 @@ Key 13 in the bottom row opens it, from every page. Euclid (key 11) goes back to
 
 These keys were free on every page except Keys. No existing key, page or color changed.
 
-Colors: rows as on the Keys page (C red, root yellow, naturals blue, sharps and flats green), dim. Drawn notes orange, like a hit placed by hand, and pink as long as they last. Notes from Pulses light blue, like their hits. Playhead white, and notes keep their color under it. Everything differs by hue; a test checks that.
+Colors: the root's rows yellow, the others dark blue, both dim, so that only the notes stand out. Drawn notes orange, like a hit placed by hand, and pink as long as they last. Notes from Pulses light blue, like their hits. Playhead white, and notes keep their color under it. Everything differs by hue; a test checks that.
 
 ### On the iPad
 Tab "Biblion" in the window. Piano on the left, with thin keys for notes outside the scale, so half steps can be seen. Two octaves in the 900x620 window, a bit more than one in 600x420.
@@ -96,7 +96,7 @@ A long note that sounds follows its drawing: it stops when it is removed, shorte
 
 ## Changes to existing tests
 
-`tests/test_core.c`, two lines. No rule from the T-1 manual changed.
+`tests/test_core.c`, two lines.
 - `silence()` skips key 13 like Play and Keys: the roll plays a note you draw while stopped.
 - `tidy()`: `lock_notes` entries are structs now.
 
@@ -120,9 +120,9 @@ A long note that sounds follows its drawing: it stops when it is removed, shorte
 ## Next
 
 - Following the playhead on long tracks, on the iPad.
-- Recording what is played on the Keys page or a LinnStrument into the roll. `draw` in `roll.c` does the hard part.
+- Recording what is played on the Keys page or another keyboard into the roll. `draw` in `roll.c` does the hard part.
 - The Pitch page could show drawn notes in orange. For now it says that the track is all drawn.
-- A LinnStrument-like split: Keys on rows 4-6 under the roll on rows 1-3.
+- A split: Keys on rows 4-6 under the roll on rows 1-3.
 
 ## Text for the README
 

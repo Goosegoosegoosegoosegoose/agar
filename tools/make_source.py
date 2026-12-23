@@ -5,7 +5,7 @@ files = f"https://github.com/{repo}/releases"
 app = {
     "name": "Petri", "bundleIdentifier": "lab.science.agar", "developerName": "S.C.I.E.N.C.E.",
     "subtitle": "Push buttons, make sound", "category": "utilities", "tintColor": "#8C3A1F",
-    "localizedDescription": "A sequencer for the FREEPOET Grid. It runs in AUM as a MIDI plugin and follows the rules of the Torso T-1. This was called Agar before.",
+    "localizedDescription": "A sequencer you play on a grid of lit keys. It runs in AUM as a MIDI plugin. Make patterns, draw notes, and learn the scale while you play.",
     "iconURL": f"{files}/latest/download/icon.png",
     "versions": [{
         "version": version, "buildVersion": build,

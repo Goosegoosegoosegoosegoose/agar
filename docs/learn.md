@@ -5,7 +5,7 @@ A new tab **Learn** in the window, and the same on the grid's Keys page.
 
 - **50 theory pages in 8 chapters** (steps and intervals, scales, keys, chords, chords of a key, progressions, soloing, rhythm), with 150 examples. Each example has **Show me**: it lights up on rows 1-6 and plays. Everything is written once and spelled for the chosen track's key. Minor keys have their own examples where they differ.
 - **Four games**, all judged on the grid:
-  - **Fade**: scale up and down. After a clean run two notes go dark, later the yellow root, last the red C. A slip brings the last ones back.
+  - **Fade**: scale up and down. After a clean run two notes go dark, last the yellow root. A slip brings the last ones back.
   - **Find it**: notes, "every F#", intervals, chord notes, numerals, note names, key signatures, relative keys.
   - **Echo**: a phrase, only its first note lit. A missed note is lit when the phrase comes again.
   - **Follow the chords**: eight progressions per major or minor key, lights for each chord, next chord and beats left on the iPad.
@@ -21,7 +21,7 @@ Only while the Keys page is open. Three keys that were dark there are cyan now:
 | 9 | Show me | Plays the example, the scale, the phrase again. Find it: shows the answer (counts as missed). Follow: Agar plays a line over the chords for one round |
 
 The list takes rows 1-6: a key per page in rows 1-4 (two chapters per row, colored by topic), the four games as 4 by 2 blocks in rows 5-6. Find it: its top row picks the topic. Follow: its eight keys are the eight progressions.
-The mode key Petri switches between the keys and the list too, and held it opens the list from any page. Layout (key 14), Move (row 7, key 16), Oct and the track row keep their jobs. Layout also sets how much a game uses: five notes, one position, everything, or only roots.
+The mode key Petri switches between the keys and the list too, and held it opens the list from any page. Layout (key 14), Move (row 7, key 16), Oct and the track row keep their jobs. Layout also sets how much a game uses: five notes, one position, everything, chord notes, or only roots.
 Opening something on the grid brings the Learn tab to the front. Closing it there brings the Grid tab back.
 
 ## Right and wrong on the grid
@@ -48,8 +48,7 @@ New: `core/learn.h`, `core/lessons.c`, `core/lesson_pages.h` (all texts), `core/
 A trial merge with `main` 7629bf4 had no conflicts, and both core tests passed on the result.
 
 ## Decisions
-- **Chord colors.** In chord examples and in Follow, hue is the note's job: root pink, 3rd light blue, 5th orange, 7th violet. None of these is a note color of the Keys page. **C stays red**, as the root is yellow "unless it is C"; its job is on the iPad and follows from the others. Roots also flash white when a chord begins, and the next root blinks one beat ahead.
-- In Follow a C that is not in the chord is dark, so that everything lit fits.
+- **Chord colors** are the scale colors, counted from the chord's root: root yellow, 3rd pink, 5th light blue, 7th green. The next root blinks one beat ahead.
 - Fade: a slip takes back one stage, not all of them. All at once would send you to the start at nearly every try. The missed note then stays lit longest.
 - The key of a mode, blues or pentatonic is the nearest major or minor one. "In major" and "in minor" pages use the relative pair, so the notes stay the chosen ones.
 - The name Agar appears in the games' texts (`GAMES` in `core/practice.c`), in case it becomes Petri. The page texts don't use it.
@@ -65,7 +64,7 @@ A trial merge with `main` 7629bf4 had no conflicts, and both core tests passed o
 `AgarTests.m`: the Learn tab in 900x620, 600x420, 744x1000 and 420x700 (pictures `zlearn0` to `zlearn6` in the job log), coming to the front and going back, and the memory surviving a new plugin. All passed on GitHub.
 
 ## Not tested, or not certain
-- Nothing was heard on a real synth or played on a real grid. To judge by ear and hand: speeds of the examples, loudness of the chords in Follow, wave and flicker times (top of `core/practice.c`), and whether pink, violet and red are far enough apart on the LEDs.
+- Nothing was heard on a real synth or played on a real grid. To judge by ear and hand: speeds of the examples, loudness of the chords in Follow, wave and flicker times (top of `core/practice.c`), and whether yellow, pink, light blue, green and dark blue are far enough apart on the LEDs.
 - A mono synth can't play chords and solo at once. Start Follow on a poly synth, then tap another track.
 - Two Agars in one session share the memory; the last one to save wins.
 - The words for sound and mood of intervals and chords are a teacher's shorthand, not facts.

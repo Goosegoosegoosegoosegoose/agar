@@ -763,30 +763,26 @@ static cell view_tracks(ctx *x) {
     return playhead(x, k, s);
 }
 
-// Notes laid out like a LinnStrument: a semitone per column, a fourth per row, F#1 at its bottom left.
-// Its two lowest rows are ours, for the tracks and the control keys. The other six match key for key.
-// They start on E2 A2 D3 G3 C4 F4, like a guitar tuned in fourths all the way.
+// Notes laid out in fourths: a half step per column, a fourth per row, F#1 at the bottom left if all eight rows were
+// notes. The two lowest rows are for the tracks and the control keys. The other six start on E2 A2 D3 G3 C4 F4.
 static int key_note(const agar_song *s, int key) { return 30 + 5 * (7 - key / 16) + key % 16 + 12 * s->keys_octave; }
 
-// Colors: C is always red and the root yellow, unless it is C. Other naturals are blue, sharps and flats green.
+// Every color is the note's place above the root (agar_interval_color). With Ctrl: the plain notes, white like the
+// white keys of a piano.
 static cell view_keys(ctx *x) {
     int key = x->r * 16 + x->x, n = key_note(x->s, key), pc = mod(n, 12), lights = x->s->lights;
     if (x->tap || n < 0 || n > 127) return dark();
     const agar_degree *d = agar_find_degree(x->l, pc);
-    bool hand = x->l->order[key] >= 0;  // in the hand position
-    bool natural = 0xAB5 >> pc & 1;
+    int order = x->l->order[key];  // in the hand position, or -1
     cell k = dark();
     if (!x->s->learn.mode && atomic_load(&x->c->sounding[n]) >> x->track & 1) {
         k = lit("", 1, 0);
-    } else if (x->s->latch == LATCH_CTRL) {  // the steps: root yellow, 3rd and 5th green, the rest white
-        if (d) k = !d->up ? lit("", .85, 3) : d->shortname[1] == '3' || d->shortname[1] == '5' ? lit("", .7, 6) : lit("", .42, 0);
-    } else if (!pc) {
-        k = lit("", .85, 1);
-    } else if (lights == LIGHTS_USUAL) {
-        if (natural) k = lit("", .7, 11);
-    } else if (d && (lights > LIGHTS_POSITION || hand) && (lights != LIGHTS_FIVE || x->l->order[key] < 5)) {
-        if (!d->up) k = lit("", .85, 3);
-        else if (lights != LIGHTS_ROOTS) k = lit("", .7, natural ? 11 : 6);
+    } else if (x->s->latch == LATCH_CTRL) {
+        if (0xAB5 >> pc & 1) k = lit("", .5, 0);
+    } else if (d && (lights == LIGHTS_FIVE ? order >= 0 && order < 5 : lights == LIGHTS_POSITION ? order >= 0
+                     : lights == LIGHTS_CHORD ? !d->up || strchr("357", d->shortname[1]) : lights == LIGHTS_ROOTS ? !d->up : true)) {
+        uint8_t color = agar_interval_color(d->shortname);
+        k = lit("", (color & 7) / 7., color >> 3);
     }
     k.text = NULL;
     if (pc) snprintf(k.own, sizeof k.own, "%s", d ? d->name : AGAR_NOTE_NAMES[pc]);
@@ -796,10 +792,10 @@ static cell view_keys(ctx *x) {
     return k;
 }
 
-static const char *const LAYOUTS[LIGHTS_COUNT] = {"Five notes", "One position", "Full scale", "C and root", "Usual layout"};
+static const char *const LAYOUTS[LIGHTS_COUNT] = {"Five notes", "One position", "Full scale", "Chord notes", "Root only"};
 static void say_layout(agar_song *s, const agar_lesson *l) {
-    static const char *const HINTS[LIGHTS_COUNT] = {"The start of the scale: a pentascale. Move puts it somewhere else", "One octave under one hand. Move puts it somewhere else", "Blue naturals, green sharps and flats, yellow root, red C",
-        "Play the same shape with only your two landmarks", "What a LinnStrument shows by itself"};
+    static const char *const HINTS[LIGHTS_COUNT] = {"The start of the scale: a pentascale. Move puts it somewhere else", "One octave under one hand. Move puts it somewhere else", "Root yellow, 3rd pink, 5th light blue, 7th green. The rest dark blue",
+        "Find the notes between them yourself", "Play the same shape from the root alone"};
     SAY(s, HINTS[s->lights], "%s, %s", LAYOUTS[s->lights], l->title);
 }
 
@@ -823,7 +819,7 @@ static void say_keys(agar_core *c, int note) {
     }
     const agar_degree *d = agar_find_degree(&l, mod(note, 12));
     if (count == 1 && !d) {
-        SAY(s, mod(note, 12) ? "" : "C stays red as your landmark", "%s is not in %s", list, l.title);
+        SAY(s, "", "%s is not in %s", list, l.title);
     } else if (count == 1 && !d->up) {
         SAY(s, d->about, "%s is the root", list);
     } else if (count == 1) {
@@ -1076,7 +1072,7 @@ static void switch_latch(agar_core *c, int x) {
     s->latch = copy ? LATCH_COPY : latch;
     c->opened[112 + x] = 1;
     const char *hint = HINTS[s->latch];
-    if (s->latch == LATCH_CTRL && s->view == AV_KEYS) hint = "The steps: root yellow, 3rd and 5th green, the rest white";
+    if (s->latch == LATCH_CTRL && s->view == AV_KEYS) hint = "The plain notes, without the scale: sharps and flats are dark";
     if (s->latch == LATCH_CTRL && s->view == AV_PAGE && s->par == P_PITCH) hint = "Harmony on the Values row. The Oct keys move the notes";
     SAY(s, hint, "%s on", copy ? "Copy" : CONTROLS[x]);
     if (latch != LATCH_CLEAR || copy || s->par != P_REPEATS || (s->view != AV_PAGE && s->view != AV_MIX)) return;
@@ -1172,8 +1168,8 @@ static void control(agar_core *c, int x) {
                 char low[6], high[6];
                 note_name(key_note(s, 80), low);
                 note_name(key_note(s, 15), high);
-                SAY(s, "Right where a LinnStrument has them", "Keys from %s to %s", low, high);
-                if (s->keys_octave) DETAIL(s, "%d octave%s %s than on a LinnStrument", abs(s->keys_octave), abs(s->keys_octave) > 1 ? "s" : "", s->keys_octave > 0 ? "higher" : "lower");
+                SAY(s, "", "Keys from %s to %s", low, high);
+                if (s->keys_octave) DETAIL(s, "%d octave%s %s than usual", abs(s->keys_octave), abs(s->keys_octave) > 1 ? "s" : "", s->keys_octave > 0 ? "higher" : "lower");
                 break;
             }
             for (int i = 0; i < AGAR_TRACKS; i++) if (i == s->cur || s->view == AV_TRACKS) last = clamp((s->p.t[i].v[AP_STEPS] - 1) / 16, last, 3);

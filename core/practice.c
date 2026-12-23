@@ -273,18 +273,17 @@ static int fade_slot(const agar_song *s) {
     return s->lights == LIGHTS_FIVE ? FIVE_NOTES + agar_key_of(s, s->learn.track).minor : scale;
 }
 
-static void put_out(agar_core *c) {  // the lights of this stage: two notes at a time, then the root, then C
+static void put_out(agar_core *c) {  // the lights of this stage: two notes at a time, then the root
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
     int root = our_track(&c->song)->v[AP_ROOT], pairs = (p->drops + 1) / 2;
     unsigned dark = 0;
     for (int i = 0; i < p->drops && i < p->stage * 2; i++) dark |= 1u << p->drop[i];
     if (p->stage > pairs) dark |= 1u << root;
-    if (p->stage > pairs + (root != 0)) dark |= 1;
     l->dark = (uint16_t)dark;
-    l->lights = (uint8_t)(p->drops + 1 + (root != 0) - __builtin_popcount(dark));
+    l->lights = (uint8_t)(p->drops + 1 - __builtin_popcount(dark));
 }
-static int last_stage(const agar_core *c) { return (c->practice.drops + 1) / 2 + 1 + (our_track(&c->song)->v[AP_ROOT] != 0); }
+static int last_stage(const agar_core *c) { return (c->practice.drops + 1) / 2 + 1; }
 
 static void begin_fade(agar_core *c) {
     agar_practice *p = &c->practice;
@@ -294,7 +293,7 @@ static void begin_fade(agar_core *c) {
     p->drops = p->stage = 0;
     for (int i = 0; i <= path_length(&c->song, &c->lesson) && i < c->lesson.count; i++) {  // what you miss stays longest
         int pc = c->lesson.note[i].pc, k = p->drops;
-        if (!pc || pc == root) continue;
+        if (pc == root) continue;
         for (; k > 0 && p->memory.item[MEM_NOTE + p->drop[k - 1]].need > p->memory.item[MEM_NOTE + pc].need; k--) p->drop[k] = p->drop[k - 1];
         p->drop[k] = (uint8_t)pc;
         p->drops++;
@@ -999,8 +998,7 @@ const char *agar_kind_name(const agar_song *s, int mode, int kind, char out[40])
     return out;
 }
 
-static const uint8_t JOB_COLORS[4] = {AGAR_COLOR(14, 6), AGAR_COLOR(9, 6), AGAR_COLOR(2, 6), AGAR_COLOR(12, 6)};
-int agar_job_color(int job) { return job >= 0 && job < 4 ? JOB_COLORS[job] : 0; }
+int agar_job_color(int job) { return job >= 0 && job < 4 ? agar_interval_color((const char *[]){"R", "M3", "P5", "m7"}[job]) : 0; }
 
 static void seconds(int tenths, char out[12]) { snprintf(out, 12, "%d.%d", tenths / 10, tenths % 10); }
 #define ASK(...) snprintf(w->ask, sizeof w->ask, __VA_ARGS__)
@@ -1095,7 +1093,7 @@ static void follow_words(const agar_song *s, agar_words *w) {
     if (agar_twelve_bars(agar_key_of(s, l->track), l->kind)) *strchr(key, ' ') = 0;  // a blues is neither
     TELL("%s in %s", agar_kind_name(s, LEARN_FOLLOW, l->kind, kind), key);
     if (l->last_notes) FACTS("Last time around: %d of %d notes were in the chord. Best: %d%%", l->last_fits, l->last_notes, l->best);
-    else FACTS("Pink is the root, light blue the 3rd, orange the 5th, violet the 7th. C stays red");
+    else FACTS("Yellow is the root of the chord, pink the 3rd, light blue the 5th, green the 7th");
 }
 
 void agar_practice_words(const agar_song *s, agar_words *w) {
@@ -1144,10 +1142,6 @@ bool agar_memory_weak(const agar_memory *m, char *out, size_t size) {
 }
 
 // ---------------------------------------------------------------- lights
-
-static uint8_t note_color(int pc, int root) {  // the same as on the plain Keys page
-    return !pc ? AGAR_COLOR(1, 6) : pc == root ? AGAR_COLOR(3, 6) : AGAR_COLOR(0xAB5 >> pc & 1 ? 11 : 6, 5);
-}
 
 static void blank(agar_cell *k) { k->color = 0; k->under[0] = 0; }
 static void put_cell(agar_cell *k, uint8_t color, const char *label, const char *under) {
@@ -1210,7 +1204,7 @@ static void page_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell 
         for (int n = 0; n < e->keys; n++) {
             int pc = mod(agar_learn_note(s, e->key[n]), 12);
             bool job = e->job[n] < JOB_NONE;
-            put_cell(&out[e->key[n]], job && pc ? JOB_COLORS[e->job[n]] : note_color(pc, x.root), x.note[pc], job ? SHORT[e->job[n]] : x.part[pc]);
+            put_cell(&out[e->key[n]], (uint8_t)(job ? agar_job_color(e->job[n]) : agar_interval_color(x.part[pc][0] ? x.part[pc] : "--")), x.note[pc], job ? SHORT[e->job[n]] : x.part[pc]);
         }
     }
     if (now_at < 0 || now - l->now_ms > FLASH_MS) return;
@@ -1219,14 +1213,13 @@ static void page_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell 
 
 static void fade_view(const agar_song *s, const agar_lesson *t, uint32_t now, agar_cell out[LEARN_KEYS]) {
     const agar_learn *l = &s->learn;
-    int root = our_track(s)->v[AP_ROOT];
     for (int k = 0; k < LEARN_KEYS; k++) {
         int pc = mod(agar_learn_note(s, k), 12);
         const agar_degree *d = agar_find_degree(t, pc);
         bool here = s->lights == LIGHTS_FIVE ? t->order[k] >= 0 && t->order[k] < 5 : s->lights == LIGHTS_POSITION ? t->order[k] >= 0 : true;
-        bool lit = !(l->dark >> pc & 1) && (!pc || (d && here));
+        bool lit = !(l->dark >> pc & 1) && d && here;
         if (!lit) { blank(&out[k]); out[k].label[0] = 0; continue; }
-        put_cell(&out[k], note_color(pc, root), d ? d->name : "C", d ? d->shortname : "");
+        put_cell(&out[k], agar_interval_color(d->shortname), d->name, d->shortname);
     }
     if (l->turn == TURN_LISTEN && l->now >= 0 && now - l->now_ms < FLASH_MS) out[l->now].color = WHITE;
 }
@@ -1249,7 +1242,7 @@ static void echo_view(const agar_song *s, const agar_lesson *t, uint32_t now, ag
         if (!(l->known >> i & 1) || l->phrase[i] >= LEARN_KEYS) continue;
         int pc = mod(agar_learn_note(s, l->phrase[i]), 12);
         const agar_degree *d = agar_find_degree(t, pc);
-        put_cell(&out[l->phrase[i]], note_color(pc, our_track(s)->v[AP_ROOT]), d ? d->name : AGAR_NOTE_NAMES[pc], d ? d->shortname : "");
+        put_cell(&out[l->phrase[i]], agar_interval_color(d ? d->shortname : "--"), d ? d->name : AGAR_NOTE_NAMES[pc], d ? d->shortname : "");
     }
     if (l->now >= 0 && l->now < l->count && l->known >> l->now & 1 && now - l->now_ms < FLASH_MS) out[l->phrase[l->now]].color = WHITE;
 }
@@ -1271,12 +1264,12 @@ static void follow_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
             if (agar_pitch_class(h->note[i]) != pc || (s->lights == LIGHTS_ROOTS && h->job[i] != JOB_ROOT)) continue;
             if (!here && !(s->lights == LIGHTS_POSITION && k / 16 < 3)) continue;
             agar_spell(h->note[i], name);
-            put_cell(&out[k], pc ? JOB_COLORS[h->job[i]] : AGAR_COLOR(1, 6), name, SHORT[h->job[i]]);
+            put_cell(&out[k], (uint8_t)agar_job_color(h->job[i]), name, SHORT[h->job[i]]);
             if (h->job[i] == JOB_ROOT && l->now >= 0 && now - l->now_ms < FLASH_MS) out[k].color = WHITE;  // the root shows itself first
         }
         if (change && agar_pitch_class(next->root) == pc) {  // and one beat ahead
             agar_spell(next->root, name);
-            put_cell(&out[k], now / 110 % 2 ? (pc ? JOB_COLORS[JOB_ROOT] : AGAR_COLOR(1, 6)) : 0, name, "next");
+            put_cell(&out[k], (uint8_t)(now / 110 % 2 ? agar_job_color(JOB_ROOT) : 0), name, "next");
         }
     }
     if (l->line != NO_KEY && l->line < LEARN_KEYS && now - l->line_ms < FLASH_MS) out[l->line].color = WHITE;
