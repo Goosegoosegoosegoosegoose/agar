@@ -81,7 +81,7 @@ PICTURES = {
     "overview": lambda: Agar().picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", *BELOW]),
     "steps": lambda: page(STEPS, "Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64"),
     "pulses": lambda: page(PULSES, "Pulses 1 to 16", "17 to 32", "Rotate", "The rhythm"),
-    "division": lambda: page(DIVISION, "Straight", "Triplets", "", "Pace"),
+    "division": lambda: page(DIVISION, "Straight", "Triplets", "Direction", "Pace"),
     "repeats": lambda: page(REPEATS, "Repeats", "Ramp", "Time,\nChoke or Tail", "Pace"),
     "voicing": lambda: page(VOICING, "Voicing", "Chords", "Single notes"),
     "range": lambda: page(RANGE, "Range", "Phrase, length", "Above", "Below"),
