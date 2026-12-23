@@ -8,7 +8,7 @@ Key 13 in the bottom row opens it, from every page. Euclid (key 11) goes back to
 
 | Keys | What they do |
 | --- | --- |
-| Rows 1-6 | A column per step, a row per note of the scale. **Tap** draws a note or takes it away. You hear it while stopped |
+| Rows 1-6 | A column per step, a row per note of the scale. **Tap** draws a note, takes one of yours away, or makes one from Pulses yours. You hear it while stopped |
 | Hold a note, tap in its row | The note ends there. Tap the same end again: one step less. A key to the left: it rings on over the end of the track. Hold several notes and all of them end there |
 | Keep holding (1/3 s) | One row turns into a red velocity bar. Tap it for the note's velocity |
 | Row 7, key 16 / row 8, key 14 | Up / Down by one row. Hold to go on. Orange: there are notes that way |
@@ -22,19 +22,18 @@ These keys were free on every page except Keys. No existing key, page or color c
 Colors: the root's rows yellow, the others dark blue, both dim, so that only the notes stand out. Drawn notes orange, like a hit placed by hand, and pink as long as they last. Notes from Pulses light blue, like their hits. Playhead white, and notes keep their color under it. Everything differs by hue; a test checks that.
 
 ### On the iPad
-Tab "Biblion" in the window. Piano on the left, with thin keys for notes outside the scale, so half steps can be seen. Two octaves in the 900x620 window, a bit more than one in 600x420.
+The same six rows and 16 columns as on the grid, right above its keys. Up, Down, Prev and Next move both. Two fingers zoom, a drag beside a note scrolls.
 
 | Finger | What it does |
 | --- | --- |
-| Tap | Draw a note or take it away |
+| Tap a key | Draws a note |
+| Tap a hollow note | It came from Pulses. Now it is yours, and sounds the same |
+| Tap one of yours | Picks it. Higher, Lower, Shorter, Longer and Remove are below. A second tap removes it |
 | Drag a note's end, or a short note to the right | Its length |
-| Drag up, down or left. Or hold a note until it says its name, then drag anywhere | Moves it. The roll scrolls along at the edges |
+| Drag up, down or left. Or hold a note until it says its name, then drag anywhere | Moves it |
 | Velocity on, drag a note up or down | Its velocity, note by note, also in chords |
-| Drag anywhere else, two fingers | Scroll, zoom. - and + zoom as well if the window is at least 640 wide |
-| Tap the piano | Hear that note |
-| 1-7, Freeze, Clear, Undo | As on the grid |
 
-Notes from Pulses are hollow. Small white ticks are repeats. A small hollow orange note shows where Voicing, Style or Range really play a drawn one. Gray lines are the other tracks. A purple frame shows what the grid shows while its roll is open.
+Small white ticks are repeats. A small hollow orange note shows where Voicing, Style or Range really play a drawn one. Gray lines are the other tracks.
 
 ## What each setting means for drawn notes
 

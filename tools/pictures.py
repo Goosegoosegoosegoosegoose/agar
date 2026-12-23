@@ -91,7 +91,7 @@ PICTURES = {
     "timing": lambda: page(TIMING, "Timing", "Delay", "", "Which steps"),
     "pitch": lambda: page(PITCH, "Higher octave,\nblack keys", "white keys", "Lower octave,\nblack keys", "white keys"),
     "scale": lambda: page(SCALE, "Scale", "Root", "More scales", "Your own"),
-    "channel": lambda: page(CHANNEL, "MIDI channel", "Extra channels"),
+    "channel": lambda: page(CHANNEL, "MIDI channel", "Extra channels", "Records from", "Any, MPE"),
     "length": lambda: Agar().tap(CTL + 7).picture(["Length", "", "", "", *BELOW]),
     "compare": lambda: Agar().tap(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
     "tracks": lambda: Agar().tap(CTL + 10).picture([*[f"Track {i}" for i in range(1, 8)], "Controls"]),
@@ -101,9 +101,9 @@ PICTURES = {
     "keys_five": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_position": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_scale": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_roots": lambda: scale_page(3).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_usual": lambda: scale_page(4).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_steps": lambda: scale_page(2, CTL + 6).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_chord": lambda: scale_page(3).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_roots": lambda: scale_page(4).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_plain": lambda: scale_page(2, CTL + 6).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
 }
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True)

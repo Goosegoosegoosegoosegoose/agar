@@ -21,6 +21,7 @@ Judge a new feature by whether it serves this idea.
 - It runs in AUM on a real iPad with a real grid, installed through AltStore with a free Apple ID.
 - 7 tracks, a page for every parameter except Cycles and Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
 - Recording into Biblion, with MPE (`core/record.c`).
+- The window follows the grid in all three modes (`core/window.c`).
 - Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors and recording.
 - Dark keys, because nothing is behind them yet: Cycles, Random, Bank, Pattern. Tempo only says that AUM sets it.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
@@ -45,19 +46,19 @@ Judge a new feature by whether it serves this idea.
 
 ## The look
 
-- `plugin/AgarTheme` has the colors, letters and ornaments as plain functions, `plugin/AgarControls` the tabs, buttons, sliders and the frame around the grid. A new tab uses `AgarColor`, `AgarWrite`, `AgarTabs` and `AgarButton`, and follows Papyrus and Night by itself.
-- The keys are not themed: they have the grid's colors. A test checks their size and place at 900 x 620.
+- `core/window.c` decides what the window shows and what a finger does, in plain C: a list of boxes, lines, arcs and words. `plugin/AgarBoard.m` only draws that list. `core/biblion.c` does the same for the roll, which lies on top of it. The theory pages and games are `plugin/AgarLearnView`.
+- **Look at a page without an iPad:** `python3 tools/window.py out.png k124` draws the window after key 124 was pressed. `tools/window.c` lists what else it can do.
+- `plugin/AgarTheme` has the colors, letters and ornaments as plain functions, `plugin/AgarControls` the buttons and words. All of it follows Papyrus and Night by itself.
+- The keys are not themed: they have the grid's colors. `tests/test_window.c` checks that their columns are the grid's, in seven window sizes.
 - **Cinzel has no small letters.** Never use it for notes, intervals or chords: Bb, m3 and ii would read BB, M3 and II.
 - **A heading font of the user's own** can be loaded by holding the word Petri in the window. No such font may be in the repository, a build, a release or a log. `AgarGreek` is the only place that knows which font it is.
 - Only free, openly licensed material. The ornaments are drawn by code.
 
 ## Next
 
-1. **The new window,** with the three modes on the grid's rows and columns.
-2. **Euclid and Biblion closer together:** Euclid's knobs under the roll, a strip of the notes above Euclid's parameters, hold a step to edit its note, a tap on a note from Euclid takes it over instead of removing it.
-3. **Patterns and banks:** 16 banks of 16 patterns, changes that wait for the bar, Temp saved into a pattern, copy. The saved song format needs a line that says which pattern the tracks belong to.
-4. **An Experimental section,** a place to try new ideas once the features above have been checked.
-5. **Later:** Random (looping 16-step sequences that drift), Cycles, a played chord that feeds a track, one track driving another, CC tracks, retrigger steps, free Division and Time, and one gesture that moves all tracks. Seeing and editing the curves of recorded notes.
+1. **Patterns and banks:** 16 banks of 16 patterns, changes that wait for the bar, Temp saved into a pattern, copy. The saved song format needs a line that says which pattern the tracks belong to.
+2. **An Experimental section,** a place to try new ideas once the features above have been checked.
+3. **Later:** Random (looping 16-step sequences that drift), Cycles, a played chord that feeds a track, one track driving another, CC tracks, retrigger steps, free Division and Time, and one gesture that moves all tracks. Seeing and editing the curves of recorded notes.
 
 Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep their names until the user agrees to connect them again. Some words on the keys are under 13 points at 900 x 620 (Velocity, Channel, Repeats).
 
@@ -66,7 +67,7 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 - **Every push to `main` is a release.** GitHub tests it, builds it on a Mac, tries it in the iPad simulator and publishes version 0.1.(run number), which AltStore offers as an update. Changes to `.md` files alone don't start a build.
 - It takes 3 to 15 minutes. If the Mac job fails with "not acquired by Runner", GitHub was short of Macs: run the failed job again.
 - **Look at the window** before trusting a change to it. The job log holds pictures of four pages as base64 JPEG, between `PICTURE window0.png` and `PICTURE END`, each line starting with `PIC:`.
-- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c` and `test_record.c`):
+- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c`, `test_record.c` and `test_window.c`):
 
   ```
   gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror \

@@ -71,7 +71,15 @@ Keys 11, 12 and 13 of the bottom row are the three modes. They are there on ever
   - A note's color says how far it is above the root: root yellow, 3rd pink, 5th light blue, 7th green. The 2nd, 4th and 6th are dark blue. Notes outside the scale are dark, sounding ones white. Chords use the same colors, counted from the chord's root.
   - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
-- **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. The window has the same roll, bigger, on the tab Biblion.
+- **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. Hold a note and tap further right for its length. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. A tap on a light blue note makes it yours; the next tap takes it away.
+
+### The window
+
+It has the grid's rows, columns and colors, so your hands learn one thing. The keys at the bottom are the grid's own.
+
+- **Euclid:** the 16 steps on top, with their notes. Tap a step to switch it on or off. **Hold** it to edit its note in Biblion. Below are four parameters with a picture and knobs; the row of parameters changes which four. Drag a knob up or to the right. Hold a parameter for its whole page, exactly as on the grid.
+- **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length, or hold it and drag to move it. Euclid's knobs stay below: turn Pulses and your own notes stay. Velocity, Rec and MPE are at the top.
+- **Petri:** Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and Learn. **Show me on the keys** lights one up on the grid too.
 
 ### Recording an instrument
 
@@ -88,7 +96,7 @@ Notes outside the track's scale go to the nearest note that is in it, and you he
 
 ### Learn
 
-The tab **Learn** in the window has 50 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
+**Learn**, in Petri mode, has 50 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
 
 Temp, Mute, Clear and Ctrl work two ways: tap to switch them on and off, or hold them while you press something else. A tapped Clear switches itself off after one reset.
 
