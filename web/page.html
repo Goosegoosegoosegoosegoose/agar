@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <!-- Letters: GFS Neohellenic, Copyright (c) 2007 Greek Font Society, with Reserved Font Name "GFS Neohellenic".
      Under the SIL Open Font License 1.1: https://openfontlicense.org -->
+<!-- The sound models:
+@LICENSE@-->
 <title>Petri in the browser</title>
 <meta name="claude:search" content="A playable music sequencer in the browser. It has 7 tracks, rhythms that spread evenly over the steps, a piano roll called Biblion, keys to play, and lessons and four games in music theory, with built-in sounds. A window with colored keys sits above a black grid of 16 by 8 lit pads. It looks like ink drawn by hand on papyrus, with Greek borders, and has a night version.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -95,8 +97,10 @@ input[type=range]{accent-color:var(--Sea);width:130px;height:44px}
 #panel{margin:10px 14px 0;padding:4px 0 6px;border-top:2px solid var(--Border)}
 #panel p{margin:6px 0}
 .field{display:flex;align-items:center;gap:10px;margin:4px 0}.field>span:first-child{min-width:4.4em}
-.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:2px 24px}
-@media(max-width:400px){.fields{grid-template-columns:1fr}.field input[type=range]{width:100px}}
+.sound{display:flex;align-items:center;gap:10px}.sound .soft{font-size:17px;line-height:1.1}.sound .key,.sound select{flex:none}.sound select{width:8.2em}.sound>input{flex:1;width:60px;max-width:130px}
+.shaper{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 24px;align-items:center;margin:4px 0 8px;padding:4px 0;border:solid var(--Border);border-width:1px 0}.shaper .field{margin:0}.shaper .field>span:first-child{min-width:5em}.shaper>.key{justify-self:start}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));grid-auto-flow:dense;gap:2px 24px}
+@media(max-width:480px){.shaper{grid-template-columns:1fr}.field input[type=range]{width:110px}.sound>.field{gap:6px}.sound>.field>span:first-child{min-width:3.6em}.sound select{width:7em}.shaper .sound>.field>span:first-child{min-width:4.6em}}
 #gridcase{max-width:900px;margin:14px auto 0;width:calc(100% - 28px);padding:10px;background:#0c0c0c;border:2.4px solid var(--Ink);border-radius:14px 16px 13px 17px}
 #about{padding:18px 16px 0;max-width:74ch}
 #about h2{font:700 28px/1.1 "GFS Neohellenic",sans-serif;color:var(--Title);margin:18px 0 6px}

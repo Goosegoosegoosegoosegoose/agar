@@ -650,7 +650,7 @@ async function openMidi() {
 // While Rec is on the core plays and records it. Otherwise it plays the sound of the chosen track, as a host would do it.
 const playing = new Map();
 function instrument(each, a, b, v = 0) {  // each: every note has a channel of its own
-  const kind = a >> 4, id = (a & 15) << 7 | b, own = P.web_channel(P.web_track()) - 1, now = (m, live) => { sound.live = own; if (live) sound.range[2] = pads.set[19]; sound.midi(clock(), live ? 3 : 0, ...m); if (midiOut) try { midiOut.send(m); } catch (e) {} };
+  const kind = a >> 4, id = (a & 15) << 7 | b, own = P.web_channel(P.web_track()) - 1, mpe = P.web_mpe(P.web_track()), now = (m, live) => { sound.live = mpe ? MPE : own; if (live || mpe) sound.range[2] = live ? pads.set[19] : 2; sound.midi(clock(), live || mpe ? 3 : 0, ...m); if (midiOut) try { midiOut.send(m); } catch (e) {} };
   P.web_instrument(0, a, b, v);
   if (kind === 8 || kind === 9) {
     const was = playing.get(id);
@@ -713,13 +713,15 @@ let panel = "";
 function select(options, now, change, label) {
   const s = el("select");
   s.setAttribute("aria-label", label);
-  for (const [v, name] of options) { const o = el("option", "", name); o.value = v; o.selected = v === now; s.append(o); }
+  const add = (to, list) => { for (const [v, name] of list) { if (Array.isArray(name)) { const g = el("optgroup"); g.label = v; add(g, name); to.append(g); continue; } const o = el("option", "", name); o.value = v; o.selected = v === now; to.append(o); } };  // a list in place of a name is a group
+  add(s, options);
   s.addEventListener("change", () => change(s.value));
   return s;
 }
 const field = (name, ...e) => { const l = el("label", "field"); l.append(el("span", "", name), ...e); return l; };
 function range(value, change, label) { const r = el("input"); r.type = "range"; r.min = 0; r.max = 100; r.value = value * 100; r.setAttribute("aria-label", label); r.addEventListener("input", () => change(r.value / 100)); return r; }
 const framed = window.top !== window;  // shown inside another page, where nothing can be downloaded
+let shaping = -1;  // the track whose sound is open
 const PANELS = {
   songs() {
     const row = el("div", "keys");
@@ -738,12 +740,35 @@ const PANELS = {
     press(on, sound.on);
     const top = el("div", "keys"), list = el("div", "fields");
     top.append(on, field("Volume", range(sound.volume, v => { sound.setVolume(v); keep.set("volume", v); }, "Volume")));
+    const all = Object.keys(MODELS), pairs = l => l.map(k => [k, k]), from = all.indexOf("Kick"), keepShapes = () => keep.set("shapes", sound.shapes);
+    const choice = [["Instruments", pairs(Object.keys(KITS).filter(k => k !== "Off"))], ["Models", pairs(all.slice(0, from))], ["Drum models", pairs(all.slice(from))], ["Off", "Off"]];
     for (let i = 0; i < 7; i++) {
-      const ch = P.web_channel(i) - 1;
-      list.append(P.web_mpe(i) ? field(`Track ${i + 1}`, el("span", "soft", "MPE: every note bends by itself")) : field(`Track ${i + 1}`, select(Object.keys(KITS).map(k => [k, k]), sound.kit[ch], v => { sound.kit[ch] = v; keep.set("kit", sound.kit); showPanel(); }, `Sound of track ${i + 1}`),
-        range(sound.level[ch], v => { sound.level[ch] = v; keep.set("level", sound.level); }, `Volume of track ${i + 1}`)));
+      const at = P.web_mpe(i) ? MPE : P.web_channel(i) - 1, name = `Track ${i + 1}`, more = MODELS[sound.kit[at]], row = el("div", "sound");
+      const pick = v => { sound.open(); sound.choose(at, v); keep.set("kit", sound.kit); shaping = MODELS[v] ? i : -1; showPanel(); if (!P.web_running()) sound.sample(at); };
+      row.append(field(name, select(choice, sound.kit[at], pick, `Sound of track ${i + 1}`)), range(sound.level[at], v => { sound.level[at] = v; sound.shapeOf(at); keep.set("level", sound.level); }, `Volume of track ${i + 1}`));
+      if (more) {
+        const b = button("Shape", () => { shaping = shaping === i ? -1 : i; showPanel(); });
+        b.setAttribute("aria-label", `Shape the sound of track ${i + 1}`);
+        press(b, shaping === i);
+        row.append(b);
+      }
+      list.append(row);
+      if (!more || shaping !== i) continue;
+      const now = sound.settings(at).slice(), what = [...more[1].split(", "), "how fast it fades", "kept while held", "soft or bright end", "its second sound"], box = el("div", "shaper");
+      ["Harmonics", "Timbre", "Morph", "Decay", "Hold", "Color", "Blend"].forEach((word, k) => {
+        if (k > 2 && k < 6 && more[0] > 18) return;  // these end by themselves
+        const line = el("div", "sound"), note = el("span", "soft", ""), tell = () => { note.textContent = what[k] === "chord" ? `chord: ${CHORDS[Math.min(10, now[k] * 11.22 | 0)]}` : what[k]; };
+        const r = range(now[k], v => { now[k] = v; sound.shapes[at][sound.kit[at]] = now; sound.shapeOf(at); tell(); keepShapes(); }, `${word} of track ${i + 1}`);
+        r.addEventListener("change", () => { if (!P.web_running()) sound.sample(at); });
+        tell();
+        line.append(field(word, r), note);
+        box.append(line);
+      });
+      box.append(button("As it was", () => { delete sound.shapes[at][sound.kit[at]]; sound.shapeOf(at); keepShapes(); showPanel(); }));
+      list.append(box);
     }
-    return [top, list, el("p", "soft", "A sound belongs to a MIDI channel, so tracks on the same channel share it.")];
+    return [top, list, el("p", "soft", "A sound belongs to a MIDI channel, so tracks on the same channel share it. MPE tracks have one together."),
+      el("p", "soft", "The models are open code by Emilie Gillet, under the MIT license.")];
   },
   midi() {
     if (!navigator.requestMIDIAccess) return [el("p", "", "This browser has no MIDI. Chrome and Edge on a computer or an Android device do.")];
@@ -814,9 +839,10 @@ async function start() {
   night = keep.get("night", false);
   sound.on = keep.get("sound", true);
   sound.volume = keep.get("volume", .8);
-  const kit = keep.get("kit", null), level = keep.get("level", null);
-  if (Array.isArray(kit) && kit.length === 16) sound.kit = kit.map((k, i) => KITS[k] ? k : USUAL[i]);
-  if (Array.isArray(level) && level.length === 16) sound.level = level;
+  const kit = keep.get("kit", null), level = keep.get("level", null), shapes = keep.get("shapes", null);
+  if (Array.isArray(kit)) sound.kit = USUAL.map((k, i) => KITS[kit[i]] || MODELS[kit[i]] ? kit[i] : k);
+  if (Array.isArray(level)) sound.level = USUAL.map((k, i) => level[i] >= 0 ? level[i] : 1);
+  if (Array.isArray(shapes)) sound.shapes = USUAL.map((k, i) => shapes[i] || {});
   await Promise.all([load(), ...["400 20px 'GFS Neohellenic'", "700 20px 'GFS Neohellenic'"].map(f => document.fonts.load(f).catch(() => {}))]);
   forgetWidths();
   index = said("web_index");
