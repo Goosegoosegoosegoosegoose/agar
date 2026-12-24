@@ -107,3 +107,11 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 - An update that doesn't show: AUM keeps a plugin loaded until AUM is closed completely. The window's last line shows the version that is running.
 - No sound after removing the plugin and adding it again: the connection from "Agar notes" to the synth is gone, or nothing is playing. Connecting alone makes no sound.
 - "iii" blinking in AUM's MIDI list: the grid answers the plugin once a second. It plays nothing.
+
+## Petri in the browser (`web/`)
+
+- **It is the same core,** compiled to WebAssembly. `web/petri.c` is to the page what the Objective-C is to the iPad: touches and time go in, notes, lights and a picture come out. So a change to the core needs no work here, only a new build.
+- `pen.js` is `plugin/AgarTheme.m` again, `petri.js` is the window, the lessons, MIDI and saving, `sound.js` the instruments, since there is no synth. `page.html` holds the page and its styles, `songs/` the songs it comes with. The number at the end of a song's file name is its tempo.
+- The page is the host: Petri runs free, and the tempo is set below the window. `PLACES` in `petri.js` swaps the few sentences that speak of the iPad's host. A new one has to be added there; `web/test.mjs` finds it.
+- Build: `python3 web/build.py OUT/index.html VERSION https://goosegoosegoosegoosegoose.github.io/Petri/`, test: `node web/test.mjs OUT/index.html`. The page lives in the repository Petri, branch `gh-pages`, as `index.html`. **After every release: build it, test it, push it there.** The browser version of the older Petri is `classic.html` there, and `ipad.html` still belongs to that one.
+- Only the two free fonts are in it.

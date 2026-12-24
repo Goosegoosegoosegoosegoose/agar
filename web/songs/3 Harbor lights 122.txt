@@ -1,0 +1,19 @@
+agar 4
+current 0
+track 0 channel 10 scale 0 pulses 4 velocity 112 sustain 60 notes 1 36
+track 1 channel 10 scale 0 pulses 5 rotate 2 velocity 70 sustain 50 notes 1 37
+track 2 channel 10 scale 0 steps 8 pulses 4 rotate 1 division 4 velocity 74 sustain 60 notes 1 46
+track 3 channel 2 scale 2 root 5 steps 16 pulses 7 rotate 1 cycles 4 velocity 98 sustain 70 style 6 notes 3 29 41 36
+round 1 pitch=2
+round 2 pitch=-2
+round 3 pitch=3
+track 4 channel 6 scale 2 root 5 steps 16 pulses 5 rotate 3 cycles 4 velocity 74 sustain 70 notes 4 56 60 63 67
+round 1 pitch=2
+round 2 pitch=-2
+round 3 pitch=3
+track 5 channel 1 scale 2 root 5 steps 16 pulses 11 cycles 4 velocity 76 sustain 70 style 9 voicing 2 randomvelocity 4 notes 3 68 72 77
+round 1 pitch=2
+round 2 pitch=-2
+round 3 pitch=3
+track 6 channel 10 scale 0 pulses 2 rotate 4 velocity 84 sustain 50 notes 1 39
+end

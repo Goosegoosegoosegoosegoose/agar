@@ -1,0 +1,50 @@
+// Plays with a built page as a person would, with a grid, a synth and a keyboard that are made up.
+// Usage: node web/test.mjs /full/path/index.html. Needs playwright; NODE_MODULES says where it is, if not here.
+import { createRequire } from 'module'; import fs from 'fs'; import os from 'os';
+const require=createRequire((process.env.NODE_MODULES||process.cwd())+'/'); const {chromium}=require('playwright'); const PAGE='file://'+process.argv[2]; let bad=0;
+const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']}); const c=await b.newContext({viewport:{width:1100,height:900},acceptDownloads:true}); 
+await c.addInitScript(()=>{ // a grid with Petri's script, a synth, a keyboard
+  const sent=window.sent={grid:[],synth:[]}; const port=(name,to)=>({name,manufacturer:'',send(m){ to.push([...m]); if(name.startsWith('iii')) for(let i=0;i<m.length;i+=3){ if(m[i]===0xAE&&m[i+1]===3) !window.unplugged&&setTimeout(()=>window.fromGrid([0xAE,3,66]),5); if(m[i]===0xAE&&m[i+1]===4&&!window.unplugged) setTimeout(()=>window.fromGrid([0xAE,4,m[i+2]]),5);} }});
+  const inGrid={name:'iii grid',manufacturer:'x'}, inKeys={name:'Keyboard',manufacturer:''}; window.fromGrid=d=>inGrid.onmidimessage&&inGrid.onmidimessage({data:new Uint8Array(d)}); window.fromKeys=d=>inKeys.onmidimessage&&inKeys.onmidimessage({data:new Uint8Array(d)});
+  navigator.requestMIDIAccess=async()=>({inputs:new Map([['a',inGrid],['b',inKeys]]),outputs:new Map([['c',port('iii grid',sent.grid)],['d',port('Synth',sent.synth)]])});
+});
+const p=await c.newPage(); p.on('pageerror',e=>console.log('ERROR',e.stack||e)); p.on('console',m=>m.type()==='error'&&console.log('console',m.text()));
+const ok=(what,is,more='')=>{ if(!is) bad++; console.log(is?'ok  ':'FAIL',what,more); };
+await p.goto(PAGE); await p.waitForFunction(()=>window.petri); await p.waitForTimeout(300);
+const ev=f=>p.evaluate(f), wait=ms=>p.waitForTimeout(ms);
+// space plays, also after a button was clicked
+await p.locator('#b-songs').click(); await p.keyboard.press('Space'); await wait(300); ok('space plays', await ev(()=>petri.P.web_running()===1)); await p.keyboard.press('Space'); await wait(200); ok('and stops', await ev(()=>petri.P.web_running()===0)); await wait(500); ok('nothing hangs', await ev(()=>petri.sound.voices.length===0));
+// a click on the board: the Scale key, then root D
+const at=async k=>ev(k=>0); const box=await ev(()=>{const r=document.getElementById('grid').getBoundingClientRect(); return [r.left+scrollX,r.top+scrollY,r.width,r.height]});
+await p.locator('#grid').scrollIntoViewIfNeeded(); const g=async(k,o={})=>{ await p.locator('#grid').click({position:{x:(k%16+.5)*box[2]/16,y:((k>>4)+.5)*box[3]/8},...o}); await wait(150); };
+await g(80+13); await g(16+2); ok('new key by clicks', (await ev(()=>petri.words.detail)).includes('is now D'), await ev(()=>petri.words.detail));
+// shift keeps a key down: Clear + Scale brings the root back
+await p.keyboard.down('Shift'); await g(117); await g(80+13); await p.keyboard.up('Shift'); await wait(200); ok('shift holds Clear, Scale goes back', /round 1|track 5/.test(await ev(()=>petri.store())) && !(await ev(()=>petri.store().split('track 5')[1].split('track 6')[0])).includes('root'), await ev(()=>[petri.words.title,petri.words.detail].join(' | ')));
+await g(121); ok('undo', (await ev(()=>petri.words.title)).length>0 && (await ev(()=>petri.store().split('track 5')[1].split('track 6')[0])).includes('root 2'), await ev(()=>petri.words.title));
+// help
+await p.evaluate(()=>scrollTo(0,0)); await p.locator('#help').click(); await wait(200); ok('help opens', await ev(()=>petri.page==='HELP')); await p.locator('#help').click(); await wait(200); ok('help closes', await ev(()=>petri.page!=='HELP'));
+// MIDI
+await p.locator('#b-midi').click(); await p.getByRole('button',{name:'Connect MIDI'}).click(); await wait(900);
+ok('grid found', (await ev(()=>document.getElementById('status').textContent)).includes('Grid connected'), await ev(()=>document.getElementById('status').textContent));
+ok('lights sent', await ev(()=>sent.grid.flat().filter((v,i,a)=>i%3===0&&v===0xAF).length>=100)); ok('ends with show', await ev(()=>sent.grid.some(m=>{for(let i=0;i<m.length;i+=3) if(m[i]===0xAE&&m[i+1]===1) return true;})));
+await ev(()=>{fromGrid([0xAD,122,127]);}); await wait(60); await ev(()=>fromGrid([0xAD,122,0])); await wait(80); await ev(()=>{fromGrid([0xAD,123,127]);}); await wait(60); await ev(()=>fromGrid([0xAD,123,0])); await wait(250); ok('grid key opens Biblion', await ev(()=>petri.page==='ROLL'), await ev(()=>petri.page));
+await p.getByLabel('Notes to').selectOption('Synth'); await p.getByLabel('Record from').selectOption('Keyboard'); await wait(100);
+await p.keyboard.press('Space'); await wait(1500); ok('synth gets notes', await ev(()=>sent.synth.filter(m=>m[0]>>4===9).length>5), await ev(()=>sent.synth.length)); await p.keyboard.press('Space'); await wait(200);
+await ev(()=>sent.synth.length=0); await ev(()=>fromKeys([0x90,64,100])); await wait(150); await ev(()=>fromKeys([0x80,64,0])); await wait(150); ok('keyboard plays the track', await ev(()=>sent.synth.some(m=>m[0]>>4===9&&m[1]===64)), JSON.stringify(await ev(()=>sent.synth)));
+ok('and ends', await ev(()=>sent.synth.some(m=>m[0]>>4===8&&m[1]===64)));
+await p.locator('#tabs button').nth(2).click(); await p.keyboard.press('Space'); await wait(3400); await ev(()=>fromKeys([0x90,65,100])); await wait(300); await ev(()=>fromKeys([0x80,65,0])); await wait(200); await p.locator('#tabs button').nth(2).click(); await p.keyboard.press('Space'); await wait(300); ok('recorded into Biblion', /notes 1 65|notes \d .*\b65\b/.test(await ev(()=>petri.store().split('track 5')[1].split('track 6')[0])), await ev(()=>petri.words.title));
+await ev(()=>window.unplugged=true); await wait(4600); ok('grid unplugged is noticed', !(await ev(()=>document.getElementById('status').textContent)).includes('Grid connected'));
+// save, open, come back
+const song=await ev(()=>petri.store()); const [d]=await Promise.all([p.waitForEvent('download'),(async()=>{await p.locator('#b-songs').click(); await p.getByRole('button',{name:'Save to a file'}).click();})()]); const file=os.tmpdir()+'/petri-saved.txt'; await d.saveAs(file); ok('file has the song', fs.readFileSync(file,'utf8').endsWith(song), fs.readFileSync(file,'utf8').slice(0,20).replace(/\n/g,'/'));
+await p.getByRole('button',{name:'Empty song'}).click(); await wait(200); ok('empty song', await ev(()=>petri.store().length<400), await ev(()=>petri.store().length)); await p.locator('input[type=file]').setInputFiles(file); await wait(300); ok('opened again', await ev(s=>0)===0 && (await ev(()=>petri.store()))===song);
+await p.locator('input[type=file]').setInputFiles({name:'x.txt',mimeType:'text/plain',buffer:Buffer.from('hello')}); await wait(200); ok('no song, no change', (await ev(()=>document.getElementById('note').textContent)).includes('not a song') && (await ev(()=>petri.store()))===song);
+await ev(()=>dispatchEvent(new Event('pagehide'))); await p.reload(); await p.waitForFunction(()=>window.petri); await wait(500); ok('kept after a reload', (await ev(()=>petri.store()))===song);
+// every page: no word of AUM or the iPad
+const words=await ev(async()=>{ const q=petri, bad=new Set(), seen=new Set(), fill=CanvasRenderingContext2D.prototype.fillText; let all=0; CanvasRenderingContext2D.prototype.fillText=function(t,...a){ all++; if(/AUM|iPad|AltStore/.test(t)) bad.add(t); return fill.call(this,t,...a); };
+  const nap=ms=>new Promise(r=>setTimeout(r,ms)); const key=async k=>{ q.P.web_key(k,1); q.tick(); await nap(12); q.P.web_key(k,0); q.tick(); await nap(12); q.look(); if(/AUM|iPad|AltStore/.test(q.words.title+q.words.detail)) bad.add(q.words.title+' | '+q.words.detail); };
+  for(const m of [122,123,124]) { await key(m); for(let k=80;k<128;k++){ if(k===113) continue; await key(k); seen.add(q.page); if(k>=112) await key(m);} }
+  await key(122); await key(113); for(let k=0;k<128;k++) { if(k===113) continue; await key(k);} seen.add(q.page); for(const x of [[100,20]]) ; await key(113); await nap(100);
+  await key(124); q.P.web_do(32,1<<8); await nap(60); q.look(); await nap(40); for(let i=0;i<57;i++){ q.P.web_do(32,2<<8|i); await nap(25); q.look(); if(/AUM|iPad|AltStore/.test(document.getElementById('lesson').textContent)) bad.add(document.getElementById('lesson').textContent.match(/.{0,40}(AUM|iPad|AltStore).{0,30}/)[0]); }
+  return {bad:[...bad],seen:[...seen],all}; });
+ok('no word of the iPad', !words.bad.length, JSON.stringify(words));
+await b.close(); process.exit(bad?1:0);

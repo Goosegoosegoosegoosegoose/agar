@@ -4,6 +4,8 @@
 
 Petri is a sequencer you play on a grid of 16 by 8 lit keys. It runs on the iPad, as a MIDI plugin (AUv3) in AUM, and plays your synths.
 
+**[Play it in your browser](https://goosegoosegoosegoosegoose.github.io/Petri/)**, with a few sounds of its own. Nothing to install.
+
 **The idea:** a track is a rhythm and a few notes, and everything else reshapes those two. You can let Petri make the pattern, draw it yourself, or do both on the same track. It teaches you the scale you are playing while you play it.
 
 It has three modes, always on the same three keys:
