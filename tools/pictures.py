@@ -9,7 +9,7 @@ L = C.CDLL(library)
 L.shim_new.restype = C.c_void_p
 L.shim_title.restype = L.shim_detail.restype = C.c_char_p
 class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("label", C.c_char * 11), ("under", C.c_char * 5)]
-VAL, PAR, TRK, CTL = 64, 80, 96, 112
+VAL, PAR, TRK, CTL, SOUND = 64, 80, 96, 112, 103
 STEPS, PULSES, DIVISION, CYCLES, REPEATS, TIME, VOICING, RANGE, VELOCITY, SUSTAIN, RANDOM, TIMING, PITCH, SCALE, CHANNEL = range(15)
 S, LEFT, TOP, GAP = 64, 172, 70, 12  # a key, the space for row names, the space for the two lines of text
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -28,6 +28,7 @@ class Agar:
         return self
     def hold(self, key): return self.key(key, 1).run(.4).key(key, 0)
     def do(self, command, value): L.shim_do(self.core, command, value); return self.run(.02)
+    def host(self, plays, pads): L.shim_host(self.core, plays, pads); return self.run(.1)
     def say(self, title, detail): self.words = title, detail; return self
     def picture(self, rows=(), words=True):
         cells = (Cell * 128)()
@@ -95,7 +96,8 @@ PICTURES = {
     "timing": lambda: page(TIMING, "Timing", "Delay", "", "Which steps"),
     "pitch": lambda: page(PITCH, "Higher octave,\nblack keys", "white keys", "Lower octave,\nblack keys", "white keys"),
     "scale": lambda: page(SCALE, "Scale", "Root", "More scales", "Your own"),
-    "channel": lambda: page(CHANNEL, "MIDI channel", "Extra channels", "Records from", "Any, MPE"),
+    "channel": lambda: Agar().host(0, 1).tap(PAR + CHANNEL).picture(["MIDI channel", "Extra channels", "Records from", "Any, MPE,\nPads", *BELOW]),
+    "sound": lambda: Agar(play=0).host(1, 0).tap(SOUND, 1, 33).say("Track 5: Filter", "A wave with a sub under it, through a filter.").picture(["Sounds", "", "Settings", "", "Value", *BELOW[1:]]),
     "when": lambda: Agar().tap(PAR + 15).tap(51, 58, 3).picture(["Rounds", "Which one", "Fill", "Steps", *BELOW]),
     "length": lambda: Agar().tap(CTL + 7).picture(["Length", "", "", "", *BELOW]),
     "compare": lambda: Agar().hold(PAR + VELOCITY).picture(["", "One column\nper track", "", "", *BELOW]),
@@ -106,12 +108,11 @@ PICTURES = {
     "note_same": lambda: Agar(play=0).tap(PAR, PAR, VAL + 15, PAR + PULSES, PAR + PULSES, VAL + 3).hold(4).tap(PAR + VELOCITY, TRK + 5, VAL + 11).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "biblion": biblion,
     "learn": lambda: scale_page(0, CTL + 12).picture(["Theory", "", "", "", "Games", "The rhythm\npaper", "Tracks, mutes", "Controls"]),
-    "keys_five": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_position": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_scale": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_chord": lambda: scale_page(3).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_roots": lambda: scale_page(4).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
-    "keys_plain": lambda: scale_page(2, CTL + 6).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_position": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_scale": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_chord": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_roots": lambda: scale_page(3).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
+    "keys_plain": lambda: scale_page(1, CTL + 6).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
 }
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True)

@@ -29,3 +29,4 @@ int shim_render(agar_core *c, double seconds, double *beat, int playing) {
 const char *shim_title(void) { return song.title; }
 const char *shim_detail(void) { return song.detail; }
 int shim_load(agar_core *c, const char *text, int n) { return agar_restore(c, text, n); }
+void shim_host(agar_core *c, int plays, int pads) { atomic_store(&c->plays, plays); atomic_store(&c->pads, pads); }
