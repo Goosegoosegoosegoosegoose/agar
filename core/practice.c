@@ -181,7 +181,7 @@ bool agar_practice_cue(agar_core *c, double at, agar_cue *out) {
         } else if (q.event != l->now || q.note == ONLY_LIGHTS) {
             l->now = q.event;
             l->now_ms = atomic_load(&c->now_ms) | 1;
-            if (q.event < 0 && l->turn == TURN_LISTEN) { l->turn = l->mode == LEARN_ECHO || l->mode == LEARN_HEAR ? TURN_YOURS : TURN_WAIT; p->at = 0; }
+            if (q.event < 0 && l->turn == TURN_LISTEN) { l->turn = l->mode == LEARN_ECHO || l->mode == LEARN_HEAR ? TURN_YOURS : TURN_WAIT; p->at = 0; agar_practice_say(c); }
             if (q.event < 0) p->lanes = 0;
             c->dirty = true;
         }

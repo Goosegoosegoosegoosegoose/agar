@@ -238,7 +238,7 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
 
 const char *agar_help_control(const char *label, int view) {  // a key of row 8. "" if there is nothing on it
     if (view == AV_SOUND && (!strcmp(label, "Next") || !strcmp(label, "Prev"))) return label[0] == 'N' ? "The next sound of the list." : "The sound before this one in the list.";
-    if (!strcmp(label, "Mixed")) return "Questions about everything, one after the other. What you miss comes back more often.";
+    if (!strcmp(label, "Mixed")) return "All the questions of the row Find, mixed. What you miss comes back more often.";
     if (view == AV_KEYS && !strcmp(label, "Next")) return "Goes on to the next page, or the next question.";
     for (size_t i = 0; i < sizeof CONTROLS / sizeof *CONTROLS; i++) if (!strcmp(CONTROLS[i].label, label)) return CONTROLS[i].text;
     return label[0] >= '1' && label[0] <= '9' ? "It counts before it records. Hold it to stop." : "";

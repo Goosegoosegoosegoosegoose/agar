@@ -1,4 +1,31 @@
-# Theory pages and practice games
+# The map: theory pages, exercises and games
+
+## The map
+The list of pages and games became a map: a subject in every two columns, something to do in every row. This part says how it is now; what follows below it was written for the first version, and the list and its keys there are gone.
+
+| | Notes | Intervals | Scales | Keys | Chords | Progressions | Solos | Rhythm |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Read | - | pages | pages | pages | pages | pages | pages | pages, the paper |
+| Find | note | interval | degree | signature | chord note | numeral | - | - |
+| Name | - | - | - | - | - | - | - | - |
+| Build | - | - | - | - | - | - | - | - |
+| Hear | note | interval | scale | major or minor | chord | progression | mode | rhythm |
+| Play | - | - | Fade | - | - | Follow | Echo | - |
+
+- `core/map.c` has the table of what is built (`PLACES`), the progress of each field, and `agar_learn_lines`: the list beside a page or a game, for the iPad and the browser alike.
+- `core/ear.c` has the exercises by ear. Each has its levels in one table: what can be asked, and how it is played.
+- A field that isn't built is dark. A row with nothing in it says "Not built yet" in the window.
+- Key 9 in row 8 is Mixed in the map (every question of Find), and Show me in everything else.
+
+### Hear
+- Answers are large fields with fixed places, so a hand learns them, or keys to play when the answer is a note. Fields appear with the level; they never move.
+- Five right in a row: next level. Row 6 has the levels (keys 1-7) and Again (keys 9-16).
+- Wrong: the wrong one is played, then the question again. Wrong twice, or Show me: Petri tells it.
+- Nothing on the grid or the pads may give the answer away. `tests/test_ear.c` checks that.
+- It needs a sound with a clear pitch: `agar_sings` in `core/sounds.c`. If the chosen track has drums, `ear_track` takes another.
+- `tests/test_ear.c` answers over 2,000 questions only from the notes that were sent, at every level of every subject.
+
+# The first version
 
 ## What it is
 A new tab **Learn** in the window, and the same on the grid's Keys page.

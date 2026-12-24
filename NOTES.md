@@ -12,7 +12,7 @@ Three modes look at the same song:
 | --- | --- | --- |
 | Euclid | 11 | Makes patterns: hits spread evenly over the steps, shaped by 15 parameters |
 | Biblion | 12 | The piano roll: the same notes, one by one |
-| Petri | 13 | Playing and learning: scales, intervals, theory, four games |
+| Petri | 13 | Playing and learning: scales, intervals, and the map: theory, ear training, games |
 
 Judge a new feature by whether it serves this idea.
 
@@ -22,7 +22,7 @@ Judge a new feature by whether it serves this idea.
 - 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), steps that play only in some rounds or only in a Fill (When), ties, Direction, Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
 - Recording into Biblion, with a count-in and with MPE (`core/record.c`). Curves can be drawn in the window.
 - The window follows the grid in all three modes (`core/window.c`).
-- Not tried on real hardware yet: Biblion, Learn, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, the note menu, Direction, Random and drawing curves.
+- Not tried on real hardware yet: Biblion, the map and its exercises, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, the note menu, Direction, Random and drawing curves.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
 ## Decisions
@@ -99,7 +99,7 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 - **Threads:** keys and knobs go into queues, the audio thread empties them, changes the song and plays it, and everyone else reads a published copy. Nothing may change the song from outside the audio thread. The top of `core/agar.h` has the details.
 - **Saved songs** are plain text (`agar_save` in `core/song.c`). Unknown words are skipped and missing ones get their normal value, so old and new versions can open each other's songs. The patterns that don't play come after the first `end`, where older versions stop reading: they open the pattern that played. Never change the `id` of a parameter.
 - **Grid script:** version 2 sends keys as key pressure instead of notes, so a synth that hears the grid by accident stays silent. Version 1 still works.
-- How the piano roll works: `docs/biblion.md`. How the theory pages and games work: `docs/learn.md`.
+- How the piano roll works: `docs/biblion.md`. How the map, the theory pages, the exercises by ear and the games work: `docs/learn.md`.
 
 ## Things that have confused people
 

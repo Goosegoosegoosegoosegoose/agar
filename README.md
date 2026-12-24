@@ -12,7 +12,7 @@ It has three modes, always on the same three keys:
 
 - **Euclid** makes patterns. It spreads hits evenly over the steps, and 14 parameters shape them.
 - **Biblion** is a piano roll of the same track. Change any note Euclid made, or draw your own.
-- **Petri** is for playing and learning: scales, intervals, theory and four games.
+- **Petri** is for playing and learning: scales, intervals, theory, ear training and games.
 
 ![Petri's window in AUM: the grid's keys with their names, on papyrus](https://github.com/Goosegoosegoosegoosegoose/agar/releases/latest/download/window.png)
 
@@ -141,7 +141,7 @@ The room that is left has one panel about the open page: a picture, what it is s
 
 - **Euclid:** the steps on top, with their notes. Below them the values of the chosen parameter, and its panel with one or two knobs for the values in between. Drag a knob up or to the right. Tap the panel to open the parameter's page. **Patterns** at the top opens the patterns.
 - **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length. Drag the note itself to move it; start up or down if it is one step long. **Hold** it for the note menu. Below the roll is the note you picked, with buttons to move it, make it longer or take it away. Velocity, Rec and MPE are at the top.
-- **Petri:** knobs for Scale and Root below the keys. Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and Learn. **Show me on the keys** lights one up on the grid too.
+- **Petri:** knobs for Scale and Root below the keys. Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and the Map. **Show me on the keys** lights one up on the grid too.
 
 ### Recording an instrument
 
@@ -154,7 +154,7 @@ Notes outside the track's scale go to the nearest note that is in it, and you he
 
 **Which instrument goes where:** tap Channel for its page. Row 1 is the channel the track plays on. Row 3 is the channel it records from. "Any in" takes everything while the track is shown. With a channel chosen, the track records that channel all the time, so two people can record two tracks at once.
 
-**Lights on its pads:** if the instrument has pads that can be lit, and is connected by USB, the Channel page has a key **Pads** (row 4, key 5). Then the pads show the track's scale in the colors of Petri, white for the notes it plays, and what Learn shows. Petri asks the instrument for its layout when you switch the lights on. After a change of octave or tuning there, switch them off and on again.
+**Lights on its pads:** if the instrument has pads that can be lit, and is connected by USB, the Channel page has a key **Pads** (row 4, key 5). Then the pads show the track's scale in the colors of Petri, white for the notes it plays, and what the pages and exercises of the map show. Petri asks the instrument for its layout when you switch the lights on. After a change of octave or tuning there, switch them off and on again.
 
 **MPE:** turn on **MPE** in the Biblion window or on the Channel page (row 4, key 3). Then every note keeps its own bend, pressure and slide, and plays them back. The track then plays through its own output, **Agar MPE**: connect that to a synth in MPE mode, with the same bend range as your controller (usually 48). All MPE tracks share this one output and its 15 channels, so use one MPE synth.
 
@@ -200,11 +200,24 @@ Row 3 of the **Division** page: **Forward**, **Reverse** from the last step to t
 
 Tap **Random** for its page. Row 1 moves the notes along the scale, row 2 changes the velocity, row 3 the length. Every step gets its own amount and keeps it, so it is a part of the pattern: the roll shows it, and Freeze turns it into notes. **Drift** (row 4) says how often a step gets a new one. **New** (row 4, key 16) throws all of them again.
 
-### Learn
+### The map
 
-**Learn**, in Petri mode, has 57 short pages on music theory, spelled for the key of your track. **Show me** lights an example on the grid and plays it. Four games practice it: Fade, Find it, Echo and Follow the chords. They remember what you miss and ask it more often. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
+The **Map**, in Petri mode, is where everything to learn and practice is. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
 
-**The rhythm paper** has a topic of its own there, row 6 of the list on the grid. Euclid's Pulses come from it: Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms", Bridges 2005, https://archive.bridgesmathart.org/2005/bridges2005-47.pdf
+- **A subject is always the same two columns:** Notes, Intervals, Scales, Keys, Chords, Progressions, Solos, Rhythm.
+- **Something to do is always the same row:** Read, Find, Name, Build, Hear, Play. Name and Build aren't built yet.
+- **Mixed** (row 8, key 9) asks everything in the row Find, mixed, and most often what you miss.
+
+| Row | What it is |
+| --- | --- |
+| Read | 57 short pages, spelled for the key of your track. **Show me** lights an example on the grid and plays it |
+| Find | Petri asks for a note, an interval, a chord note, a key: you press it |
+| Hear | Petri plays something and you say what it was. Eight exercises with 4 to 7 levels each. Five right in a row open the next level, and row 6 chooses one by hand. **Again** plays it once more |
+| Play | Games in time with the music: Fade, Follow the chords, Echo |
+
+A wrong answer by ear is played too, so you hear the difference, and then the question again. Petri remembers what you miss and asks it more often. The exercises by ear use the track you have chosen. If it plays drums, they take another one.
+
+**The rhythm paper** is in Read, under Rhythm. Euclid's Pulses come from it: Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms", Bridges 2005, https://archive.bridgesmathart.org/2005/bridges2005-47.pdf
 
 - **The full paper** opens on its first page, in the window. The first time it comes from the archive above, so the iPad has to be online. After that the iPad keeps its own copy. The paper isn't part of Petri and isn't in this repository.
 - **Seven short pages** tell it in Petri's own words, with its rhythms to see and play, and the Steps, Pulses and Rotate that make them.

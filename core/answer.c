@@ -348,9 +348,12 @@ void agar_answer_after(agar_core *c, int phase) {
 
 void agar_answer_sync(agar_core *c) {
     agar_song *s = &c->song;
+    bool same = c->on_view == s->view;
+    int kind = s->answer.kind;
     new_page(c);
     if (!strcmp(s->title, c->said[0]) && !strcmp(s->detail, c->said[1])) return;
     plain(c, false);
+    if (same) s->answer.kind = (uint8_t)kind;  // these words came by themselves: a card stays for its time, and they come after it
     said(c);
 }
 
