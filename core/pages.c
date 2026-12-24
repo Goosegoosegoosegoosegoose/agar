@@ -700,8 +700,8 @@ static cell page_channel(ctx *x) {
         x->did = true;
         bool on = !x->t->mpe && !x->clear, had = x->t->mpe;
         char from[24], to[24];
-        if (x->t->input) snprintf(from, sizeof from, "channel %d", x->t->input); else snprintf(from, sizeof from, "any channel");
-        if (input && !x->clear) snprintf(to, sizeof to, "channel %d", input); else snprintf(to, sizeof to, "any channel");
+        if (x->t->input) snprintf(from, sizeof from, "%d", x->t->input); else snprintf(from, sizeof from, "any");
+        if (input && !x->clear) snprintf(to, sizeof to, "%d", input); else snprintf(to, sizeof to, "any");
         for (int i = 0; i < AGAR_TRACKS; i++) {
             if (!chosen(x->s, i)) continue;
             if (mpe) x->s->p.t[i].mpe = on; else x->s->p.t[i].input = (uint8_t)(x->clear ? 0 : input);
@@ -709,7 +709,7 @@ static cell page_channel(ctx *x) {
         if (mpe) say_mpe(x->s, had, on);
         else if (input && !x->clear) SAY(x->s, "Also while another track is shown", "Records from channel %d", input);
         else SAY(x->s, "While this track is shown", "Records from any channel");
-        if (!mpe) agar_tell(x->s, "Input", from, to);
+        if (!mpe) agar_tell(x->s, "Record channel", from, to);
         who(x->s);
         return dark();
     }
@@ -815,7 +815,8 @@ static void say_rounds(agar_song *s) {
     char who[48];
     whom(s, true, who, sizeof who);
     if (count < 2) DETAIL(s, "%s: in every round", who);
-    else DETAIL(s, "%s: silent in the other %d round%s", who, count - 1, count > 2 ? "s" : "");
+    else if (count == 2) DETAIL(s, "%s: silent in the other round", who);
+    else DETAIL(s, "%s: silent in the other %d rounds", who, count - 1);
 }
 static cell page_when(ctx *x) {
     static const char *const FILLS[3] = {"Fill makes no difference", "Only while Fill is on: hold or tap the last key of row 8", "Only while Fill is off. Fill takes it out"};
