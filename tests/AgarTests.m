@@ -2,6 +2,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreAudioKit/CoreAudioKit.h>
 #import <CoreText/CoreText.h>
+#import <QuartzCore/QuartzCore.h>
 #import <XCTest/XCTest.h>
 #import "AgarReader.h"
 #import <PDFKit/PDFKit.h>
@@ -93,6 +94,18 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     XCTAssertGreaterThan([self loudest:unit seconds:.1], .02);
     agar_key(&unit.state->core.from_screen, 112, false);
     double loud = [self loudest:unit seconds:2];
+    AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:unit.outputBusses[0].format frameCapacity:512];
+    buffer.frameLength = 512;
+    AURenderBlock render = unit.renderBlock;
+    double begun = CACurrentMediaTime();
+    for (int i = 0; i < 10 * 48000 / 512; i++) {
+        AudioUnitRenderActionFlags flags = 0;
+        AudioTimeStamp t = {.mSampleTime = 1e7 + i * 512, .mFlags = kAudioTimeStampSampleTimeValid};
+        render(&flags, &t, 512, 0, buffer.mutableAudioBufferList, nil);
+    }
+    double took = CACurrentMediaTime() - begun;
+    NSLog(@"TEST SPEED: 10 seconds of music in %.2f seconds, %d voices at the end", took, voices_playing(unit.state->voices));
+    XCTAssertLessThan(took, 5);
     XCTAssertGreaterThan(loud, .02);
     XCTAssertLessThan(loud, 1.5);
     XCTAssertGreaterThan(notes, 5, @"a synth gets the notes as well");
