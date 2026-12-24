@@ -109,8 +109,11 @@ static void zone(pen *d, int what, int index, double x, double y, double w, doub
     d->w->zone[d->w->zones++] = (agar_zone){(uint8_t)what, (int16_t)index, (float)x, (float)y, (float)w, (float)h};
 }
 
-static int lines_of(const char *words, double size, double w) {  // the letters are .35 wide on average. Some more, for words that go to the next line
-    int n = (int)ceil(strlen(words) * size * .385 / fmax(w, 10));
+#ifndef AGAR_LETTER
+#define AGAR_LETTER .385  // how wide a letter is on average. Some more than the real .35, for words that go to the next line
+#endif
+static int lines_of(const char *words, double size, double w) {
+    int n = (int)ceil(strlen(words) * size * AGAR_LETTER / fmax(w, 10));
     return n < 1 ? 1 : n;
 }
 static double column_wide(const agar_window *w) { return (w->width + GAP) / 16; }  // from one key to the next

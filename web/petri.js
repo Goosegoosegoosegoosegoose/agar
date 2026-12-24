@@ -717,7 +717,7 @@ async function start() {
   const kit = keep.get("kit", null), level = keep.get("level", null);
   if (Array.isArray(kit) && kit.length === 16) sound.kit = kit.map((k, i) => KITS[k] ? k : USUAL[i]);
   if (Array.isArray(level) && level.length === 16) sound.level = level;
-  await Promise.all([load(), ...["400 20px 'Patrick Hand'", "700 20px 'GFS Neohellenic'"].map(f => document.fonts.load(f).catch(() => {}))]);
+  await Promise.all([load(), ...["400 20px 'GFS Neohellenic'", "700 20px 'GFS Neohellenic'"].map(f => document.fonts.load(f).catch(() => {}))]);
   forgetWidths();
   index = said("web_index");
   boxed($("help"), e => color(isLit(e) ? "Chosen" : "Plate"));

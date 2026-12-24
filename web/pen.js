@@ -1,6 +1,5 @@
 // The look of Petri on a canvas: plugin/AgarTheme.m, line for line where it matters, so both draw the same strokes.
-// Letters: GFS Neohellenic for headings and buttons (the plugin has Cinzel there), Patrick Hand for the rest, the system's own
-// on the keys of the grid.
+// Letters: GFS Neohellenic for all words (the plugin has Cinzel and Patrick Hand), the system's own on the keys of the grid.
 const PAINTS = {  // [papyrus, night]
   Page: ["#F1E4C8", "#17110D"], Plate: ["#F8EEDB", "#30231A"], Ink: ["#2B2118", "#F5EAD4"], Soft: ["#554030", "#D2BE9C"], Title: ["#7A2C14", "#F4A67C"], Border: ["#8C3A1F", "#C4623A"],
   Leaf: ["#667330", "#9DA85C"], Chosen: ["#17565B", "#86CDCB"], OnChosen: ["#FDF7EA", "#17110D"], Clay: ["#B0421C", "#E07A4C"], Sea: ["#23757A", "#5FB4B8"], Alarm: ["#8E170B", "#FFB04F"]};
@@ -17,7 +16,7 @@ function paint(c) {  // what the core calls a color: 0xRRGGBBAA, or one of the t
 }
 
 const KEYS = 0, HAND = 1, BOLD = 2, GREEK = 3;
-const CAPS = [.71, .661, .661, .623], FACE = ['600 1px -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif', '400 1px "Patrick Hand"', '400 1px "Patrick Hand"', '700 1px "GFS Neohellenic"'];
+const CAPS = [.71, .621, .623, .623], FACE = ['600 1px -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif', '400 1px "GFS Neohellenic", sans-serif', '700 1px "GFS Neohellenic", sans-serif', '700 1px "GFS Neohellenic", sans-serif'];
 const fontOf = (font, size) => FACE[font].replace("1px", size.toFixed(2) + "px");
 const widths = new Map();
 function wide(g, text, font, size) {
@@ -26,6 +25,7 @@ function wide(g, text, font, size) {
   if (w === undefined) {
     if (widths.size > 4000) widths.clear();
     g.font = fontOf(font, 100);
+    g.wordSpacing = font === KEYS ? "0px" : "-7px";  // its spaces are wide. Safari may not know this, then they stay so
     widths.set(k, w = g.measureText(text).width / 100);
   }
   return w * size;
@@ -33,20 +33,20 @@ function wide(g, text, font, size) {
 const forgetWidths = () => widths.clear();  // once the fonts are there
 function letters(g, text, x, base, font, size, ink) {
   g.font = fontOf(font, size);
+  g.wordSpacing = font === KEYS ? "0px" : (-.07 * size).toFixed(2) + "px";
   g.textAlign = "left"; g.textBaseline = "alphabetic";
   g.fillStyle = ink;
   g.fillText(text, x, base);
-  if (font === BOLD) { g.lineWidth = size * .035; g.lineJoin = "round"; g.strokeStyle = ink; g.strokeText(text, x, base); }
 }
 // One line, made smaller if it has to be. align: 0 left, 1/2 middle, 1 right.
 function write(g, text, x, y, w, h, align, font, size, ink) {
-  if (font === GREEK) size *= 1.27;  // sizes are Cinzel's, and this one is smaller
+  if (font !== KEYS) size *= font === GREEK ? 1.27 : 1.07;  // the sizes are for the plugin's letters, and these are smaller
   let long = wide(g, text, font, size);
   if (long > w) { size = Math.max(size * w / long, font === KEYS ? 6 : 1); long = wide(g, text, font, size); }
   letters(g, text, x + (w - long) * align, y + h / 2 + size * CAPS[font] * (font === KEYS ? .5 : .48), font, size, ink);
 }
 const middle = (g, text, x, y, w, size, font, ink) => write(g, text, x - w / 2, y, w, 0, .5, font, size, ink);
-const LINE = .84 * 1.354;  // of Patrick Hand's size
+const LINE = 1.13;  // of the size
 function lines(g, text, font, size, w) {
   const rows = [];
   for (const part of text.split("\n")) {
@@ -60,9 +60,11 @@ function lines(g, text, font, size, w) {
   return rows;
 }
 function paragraph(g, text, x, y, w, h, align, font, size, ink) {
-  const rows = lines(g, text, font, size, w), each = size * LINE;
+  let rows = lines(g, text, font, size, w);
+  while (h > 0 && size > 12 && rows.length * size * LINE > h + 3) rows = lines(g, text, font, size -= .5, w);
+  const each = size * LINE;
   let top = y + Math.max(0, (h - rows.length * each) / 2);
-  rows.forEach((row, i) => letters(g, row, x + (w - wide(g, row, font, size)) * align, top + (i + 1) * each - size * .312, font, size, ink));
+  rows.forEach((row, i) => letters(g, row, x + (w - wide(g, row, font, size)) * align, top + (i + 1) * each - size * .27, font, size, ink));
 }
 
 // ---------------------------------------------------------------- a pen with a hand behind it
