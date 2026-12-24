@@ -4,7 +4,7 @@ class Voices {
   constructor(module, rate, tell) {
     this.E = new WebAssembly.Instance(module, {wasi_snapshot_preview1: new Proxy({}, {get: () => () => 0})}).exports;
     this.E._initialize();
-    this.E.voices_open(rate);
+    this.v = this.E.voices_new(rate);
     this.rate = rate;
     this.later = [];
     this.count = 0;
@@ -20,13 +20,13 @@ class Voices {
     const E = this.E, n = out[0].length;
     if (!this.later.length && !this.count) return;
     for (let i = 0; i < n;) {
-      while (this.later.length && this.later[0][0] <= from + (i + .5) / this.rate) { const [, what, ...rest] = this.later.shift(); E[what](...rest); }
+      while (this.later.length && this.later[0][0] <= from + (i + .5) / this.rate) { const [, what, ...rest] = this.later.shift(); E[what](this.v, ...rest); }
       const next = this.later.length ? Math.ceil((this.later[0][0] - from) * this.rate) : n, to = Math.min(n, Math.max(i + 1, next));
-      E.voices_render(i, to - i);
+      E.voices_render(this.v, i, to - i);
       i = to;
     }
-    for (let k = 0; k < out.length; k++) out[k].set(new Float32Array(E.memory.buffer, E.voices_out(k), n));
-    const c = E.voices_playing();
+    for (let k = 0; k < out.length; k++) out[k].set(new Float32Array(E.memory.buffer, E.voices_out(this.v, k), n));
+    const c = E.voices_playing(this.v);
     if (c !== this.count) this.tell(this.count = c);
   }
 }

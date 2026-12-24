@@ -10,6 +10,7 @@
 //   window.h  the plugin's window: what it shows and what a finger does. biblion.h is its piano roll
 //   record.c  recording an instrument into Biblion, with bend, pressure and slide
 //   (Rounds, Fill and Direction: agar_due and agar_step_at in song.c)
+//   sounds.c  the sounds a track can have. What makes them is in dsp/
 //   patterns.c  16 banks of 16 patterns, the rounds of a track (Cycles), and Random
 //
 // Threads: keys and knobs go into queues. The audio thread empties them, changes the song and plays it.
@@ -74,6 +75,7 @@ enum {
     AP_RANGE, AP_PHRASE, AP_VELOCITY, AP_PROBABILITY, AP_SUSTAIN, AP_TIMING, AP_DELAY, AP_PITCH,
     AP_SCALE, AP_ROOT, AP_CHANNEL, AP_RANDOM, AP_LENGTH, AP_PHRASE_LENGTH, AP_TIMING_SPREAD, AP_TAIL, AP_ORDER,
     AP_RANDOM_VELOCITY, AP_RANDOM_SUSTAIN, AP_DRIFT, AP_DIRECTION, AP_ROUNDS, AP_FILL, AP_TIE,
+    AP_SOUND, AP_HARMONICS, AP_TIMBRE, AP_MORPH, AP_DECAY, AP_HOLD, AP_COLOR, AP_BLEND, AP_LEVEL,  // the page behind the Sound key, in this order
     AP_COUNT
 };
 enum { AGAR_PLAIN, AGAR_TWO_SIDED, AGAR_CHOICE };
@@ -130,7 +132,7 @@ typedef struct { uint16_t at, bend; uint8_t press, slide; } agar_point;  // at: 
 typedef struct { uint8_t count; agar_point p[AGAR_POINTS]; } agar_curve;
 #define AGAR_NEUTRAL ((agar_point){0, 8192, 0, 64})
 
-enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL, AV_PATTERNS, AV_TEMPO, AV_NOTE };
+enum { AV_STEPS, AV_MIX, AV_PAGE, AV_LENGTH, AV_TRACKS, AV_KEYS, AV_ROLL, AV_PATTERNS, AV_TEMPO, AV_NOTE, AV_SOUND };
 enum { REACH_NOTE, REACH_BEAT, REACH_BAR, REACH_NEXT, REACH_THREE, REACH_EVERY, REACH_TRACK, REACH_COUNT, KEY_SAME = REACH_COUNT };  // how far a change in the note menu goes
 enum { HUE_RHYTHM = 8, HUE_RHYTHM_2 = 6, HUE_NOTES = 12, HUE_NOTES_2 = 10, HUE_FEEL = 2, HUE_FEEL_2 = 3, HUE_OUTPUT = 0, HUE_PICKED = 14, HUE_CHANGED = 6 };  // the four groups of parameters, with a color for what else is on their pages. A picked step, and one with settings of its own
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
@@ -174,8 +176,26 @@ typedef struct agar_song {
     int in;                                                  // its values are in the tracks right now: its number + 1. Only while a key or knob is at work
     int16_t base[AGAR_TRACKS][AP_COUNT], came[AGAR_TRACKS][AP_COUNT];
     agar_learn learn;                                        // the theory page or game that is open. Not saved
+    int plays;                                               // AGAR_PLAYS_*: what the host of this Petri can play. Not saved
+    int shape, sound_from;                                   // the Sound page: which setting row 5 has, and the view it was opened from
     char title[48], detail[128];
 } agar_song;
+
+// Sounds, see sounds.c. A setting (shape) counts from Harmonics: AP_HARMONICS + shape.
+enum { AGAR_PLAYS_NOTHING, AGAR_PLAYS_MODELS, AGAR_PLAYS_ALL };  // a plugin that only sends notes, one that has a sound, the page in the browser
+typedef struct { const char *name; int model; const char *words[3]; int8_t normal[7]; int hue; const char *about; } agar_sound;  // model: -1 if it isn't one of dsp/. words: what Harmonics, Timbre and Morph are here
+#define AGAR_SOUNDS 32
+#define AGAR_BROWSER_SOUNDS 23  // from here on only the browser has them
+#define AGAR_SETTINGS 8
+extern const agar_sound AGAR_SOUND[AGAR_SOUNDS];
+bool agar_sound_here(int plays, int sound);
+const char *agar_sound_name(int plays, int sound);
+bool agar_shape_here(int sound, int shape);
+const char *agar_shape_words(int sound, int shape);
+const char *agar_chord_name(int value);
+void agar_set_sound(agar_track *t, int sound);
+void agar_keep_sound(agar_track *to, const agar_track *from);
+bool agar_is_sound(int param);
 
 void agar_track_reset(agar_track *t, int index);
 void agar_song_reset(agar_song *s);
@@ -335,6 +355,7 @@ typedef struct agar_core {
     _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
     _Atomic int old_script;                  // the grid runs version 1 of its script
+    _Atomic int plays;                       // AGAR_PLAYS_*. The host sets it once
     _Atomic int fill;                        // the Fill key is down, or was tapped
     _Atomic int backwards[AGAR_TRACKS];      // this pass runs from the last step to the first
     _Atomic int let_go;                      // set it to release every key, for a grid that was unplugged
@@ -365,6 +386,9 @@ typedef struct agar_core {
     uint32_t walk[AGAR_TRACKS];              // how many times a track has played: Style goes by it
     bool pass_known[AGAR_TRACKS];            // pass_walk is exact: a pulse of this pass has been played
     bool panic;                              // end every note there is
+    int slid;                                // what AGAR_DO_SHAPE set last,
+    uint32_t slid_at;                        // and `changes` then
+    int from;                                // the track of the message that is being sent, for hosts with a sound of their own. -1: all
     uint32_t rng;
     double down_at[AGAR_KEYS];
     bool help_was;                           // Help was open before its key went down
@@ -440,6 +464,8 @@ enum { AGAR_DO_LIGHTS, AGAR_DO_MOVE, AGAR_DO_ROOT, AGAR_DO_SCALE, AGAR_DO_RECORD
     AGAR_DO_ROUND,  // value: the round of the chosen track that is changed from now on, -1 for all
     AGAR_DO_POINT,  // value: a number in AGAR_FACTS. Shows that interval on the Petri keys, until the next key
     AGAR_DO_LET_GO, // the finger that opened the note menu is gone
+    AGAR_DO_SOUND,  // value: track << 8 | sound. Chooses it with its own settings
+    AGAR_DO_SHAPE,  // value: track << 10 | setting << 7 | 0-100. As long as it is the same setting, one Undo takes all of it back
 };  // buttons that only the screen has
 bool agar_do(agar_ring *r, int command, int value);
 bool agar_turn(agar_ring *r, int param, int phase, int value);  // any parameter, for the knobs on the screen. phase: AGAR_KNOB_*

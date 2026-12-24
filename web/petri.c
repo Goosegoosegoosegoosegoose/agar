@@ -23,13 +23,13 @@ static double room[4], playhead[3];
 
 // ---------------------------------------------------------------- notes
 
-typedef struct { uint32_t frame; uint8_t cable, b[3]; } event;
+typedef struct { uint32_t frame; uint8_t cable, b[3]; int8_t track; } event;  // track: whose it is, -1 for all
 #define EVENTS 8192
 static event events[EVENTS];
 static int event_count;
 static void emit(void *x, uint32_t frame, int cable, const uint8_t b[3]) {
     (void)x;
-    if (event_count < EVENTS) events[event_count++] = (event){frame, (uint8_t)cable, {b[0], b[1], b[2]}};
+    if (event_count < EVENTS) events[event_count++] = (event){frame, (uint8_t)cable, {b[0], b[1], b[2]}, (int8_t)c->from};
 }
 event *OUT(web_events)(void) { return events; }
 int OUT(web_render)(int frames, double rate, double tempo) {  // returns how many events there are
@@ -49,6 +49,7 @@ void OUT(web_instrument)(int frame, int a, int b, int d) { agar_instrument(c, (u
 void OUT(web_init)(void) {
     c = calloc(1, sizeof *c);
     agar_init(c);
+    atomic_store(&c->plays, AGAR_PLAYS_ALL);
     agar_biblion_init(&roll);
     agar_window_init(&window_, &roll);
 }
@@ -102,6 +103,14 @@ float *OUT(web_points)(void) { return picture[shown].point[0]; }
 int OUT(web_color)(int color) { uint8_t rgb[3]; agar_color_rgb((uint8_t)color, rgb); return rgb[0] << 16 | rgb[1] << 8 | rgb[2]; }
 int OUT(web_channel)(int track) { return song.p.t[track].v[AP_CHANNEL]; }
 int OUT(web_mpe)(int track) { return song.p.t[track].mpe; }
+int16_t *OUT(web_sounds)(void) {  // of every track: its sound, then Harmonics to Level
+    static int16_t out[AGAR_TRACKS][AGAR_SETTINGS + 1];
+    static agar_song now;  // the newest: this one matters while the page isn't drawn too
+    agar_read(c, &now);
+    for (int i = 0; i < AGAR_TRACKS; i++) for (int k = 0; k <= AGAR_SETTINGS; k++) out[i][k] = now.p.t[i].v[AP_SOUND + k];
+    return out[0];
+}
+const char *OUT(web_chord)(int value) { return agar_chord_name(value); }
 
 // Where everything is in memory, so the page never has to know the structs.
 int *OUT(web_offsets)(void) {
@@ -110,7 +119,7 @@ int *OUT(web_offsets)(void) {
         sizeof(agar_ink), AT(agar_ink, kind), AT(agar_ink, font), AT(agar_ink, align), AT(agar_ink, lines), AT(agar_ink, x), AT(agar_ink, round), AT(agar_ink, fill), AT(agar_ink, size), AT(agar_ink, first), AT(agar_ink, text),
         sizeof(agar_mark), AT(agar_mark, x), AT(agar_mark, fill), AT(agar_mark, size), AT(agar_mark, text),
         sizeof(agar_cell), AT(agar_cell, color), AT(agar_cell, label), AT(agar_cell, under),
-        sizeof(event), AT(event, frame), AT(event, cable), AT(event, b)};
+        sizeof(event), AT(event, frame), AT(event, cable), AT(event, b), AT(event, track)};
     return at;
 }
 
@@ -209,6 +218,21 @@ const char *OUT(web_words)(void) {  // the title and the tabs
     key("tabs"); raw("[");
     for (int i = 0; i < count; i++) { next(); str(names[i]); }
     raw("]}");
+    return json;
+}
+
+const char *OUT(web_sound_list)(void) {
+    at = 0;
+    raw("[");
+    for (int i = 0; i < AGAR_SOUNDS; i++) {
+        next(); raw("{");
+        put("name", agar_sound_name(AGAR_PLAYS_ALL, i));
+        set("model", AGAR_SOUND[i].model);
+        key("settings"); raw("[");
+        for (int k = 0; k < AGAR_SETTINGS; k++) { const char *is = agar_shape_here(i, k) ? agar_shape_words(i, k) : NULL; next(); str(is ? is : ""); }
+        raw("]}");
+    }
+    raw("]");
     return json;
 }
 

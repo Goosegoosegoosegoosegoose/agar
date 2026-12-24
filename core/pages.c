@@ -120,7 +120,10 @@ static void say_value(agar_song *s, int param) {
     if (s->in && agar_cycled(param) && (s->step < 0 || AGAR_PARAMS[param].lock < 0)) snprintf(s->detail + at, sizeof s->detail - at, ", round %d only", s->in);
 }
 
-static int normal(int param, int track) { return param == AP_CHANNEL ? track + 1 : AGAR_PARAMS[param].normal; }
+static int normal(const agar_song *s, int param, int track) {
+    if (param > AP_SOUND && param < AP_LEVEL) return AGAR_SOUND[s->p.t[track].v[AP_SOUND]].normal[param - AP_HARMONICS];
+    return param == AP_CHANNEL ? track + 1 : AGAR_PARAMS[param].normal;
+}
 
 // Gives a parameter its value on everything chosen. by: go up or down by that much instead.
 static void put(agar_song *s, int param, int value, int by) {
@@ -151,7 +154,7 @@ static void unset(agar_song *s, int param) {
             t->cycle_has[s->in - 1] &= ~(1ull << param);
             if (param == AP_ROOT) agar_set(t, param, -1, s->base[i][param]); else t->v[param] = s->base[i][param];
             s->came[i][param] = s->base[i][param];
-        } else agar_set(t, param, -1, normal(param, i));
+        } else agar_set(t, param, -1, normal(s, param, i));
     }
 }
 
@@ -902,6 +905,66 @@ static cell view_tempo(ctx *x) {
     return dark();
 }
 
+// The sounds, and one of a sound's settings on row 5. Every sound comes with settings of its own.
+static void say_sound(agar_song *s) {
+    int sound = s->p.t[s->cur].v[AP_SOUND];
+    char who[48];
+    whom(s, false, who, sizeof who);
+    SAY(s, !sound && s->plays == AGAR_PLAYS_ALL ? "The one that goes with its MIDI channel" : AGAR_SOUND[sound].about, "%s: %s", who, agar_sound_name(s->plays, sound));
+}
+static void say_shape(agar_song *s) {
+    const agar_track *t = &s->p.t[s->cur];
+    int sound = t->v[AP_SOUND], param = AP_HARMONICS + s->shape, value = t->v[param];
+    const char *is = agar_shape_here(sound, s->shape) ? agar_shape_words(sound, s->shape) : "This sound has no use for it";
+    bool chord = !s->shape && is && !strcmp(is, "chord");
+    SAY(s, "", "%s %d%%", AGAR_PARAMS[param].name, value);
+    DETAIL(s, "%s: %s%s%s", agar_sound_name(s->plays, sound), is ? is : "", chord ? ", " : "", chord ? agar_chord_name(value) : "");
+}
+static void hear_sound(ctx *x) {  // one note, so that you hear what you choose
+    int n[AGAR_POOL], sound = x->t->v[AP_SOUND];
+    if (!x->s->plays) return;  // it would be another synth that plays it
+    agar_pool(x->t, -1, n);
+    if (!strcmp(AGAR_SOUND[sound].name, "Machine") || !strcmp(AGAR_SOUND[sound].name, "Drums")) n[0] = 36;
+    preview(x, n, 1);
+}
+static void choose_sound(ctx *x, int sound) {  // the same one again: its settings as they were
+    for (int i = 0; i < AGAR_TRACKS; i++) if (chosen(x->s, i)) agar_set_sound(&x->s->p.t[i], sound);
+    x->did = true;
+    if (!agar_shape_here(sound, x->s->shape)) x->s->shape = 0;
+    say_sound(x->s);
+    hear_sound(x);
+}
+static cell view_sound(ctx *x) {
+    agar_song *s = x->s;
+    int now = x->t->v[AP_SOUND];
+    if (x->r < 2) {
+        int sound = x->r * 16 + x->x;
+        if (!agar_sound_here(s->plays, sound)) return dark();
+        if (x->tap) { choose_sound(x, x->clear ? 0 : sound); return dark(); }
+        return lit(agar_sound_name(s->plays, sound), sound == now ? 1 : .27, AGAR_SOUND[sound].hue);
+    }
+    if (x->r == 2) {
+        if (x->x >= AGAR_SETTINGS || !agar_shape_here(now, x->x)) return dark();
+        if (x->tap) {
+            s->shape = x->x;
+            if (x->clear) { unset(s, AP_HARMONICS + x->x); hear_sound(x); }
+            x->did = true;
+            say_shape(s);
+            return dark();
+        }
+        return lit(AGAR_PARAMS[AP_HARMONICS + x->x].name, x->x == s->shape ? 1 : .42, 13);
+    }
+    if (x->r != 4 || !agar_shape_here(now, s->shape)) return dark();
+    cell k = bar(x, AP_HARMONICS + s->shape, 13);
+    if (x->tap) { say_shape(s); hear_sound(x); }
+    return k;
+}
+static int next_sound(const agar_song *s, int by) {
+    int sound = s->p.t[s->cur].v[AP_SOUND];
+    do sound = mod(sound + by, AGAR_SOUNDS); while (!agar_sound_here(s->plays, sound));
+    return sound;
+}
+
 // One parameter on all tracks: a column per track, two levels per row. The second function has the right half.
 static int key_index(int param, int value) {
     const agar_param *p = &AGAR_PARAMS[param];
@@ -921,7 +984,7 @@ static cell view_mix(ctx *x) {
         int v;
         x->did = true;
         if (x->clear) {
-            v = normal(param, track);
+            v = normal(x->s, param, track);
             if (AGAR_PARAMS[param].lock >= 0) for (int j = 0; j < AGAR_STEPS; j++) t->locked[j] &= (uint16_t)~(1u << AGAR_PARAMS[param].lock);
         } else {
             int want = level == full ? full - 1 : full;
@@ -1164,6 +1227,7 @@ static cell top(ctx *x) {
         case AV_PATTERNS: return view_patterns(x);
         case AV_TEMPO: return view_tempo(x);
         case AV_NOTE: return dark();  // see note.c
+        case AV_SOUND: return view_sound(x);
         default: return view_steps(x);
     }
 }
@@ -1174,7 +1238,7 @@ static ctx context(agar_core *c, agar_song *s, int key, bool tap) {
     return (ctx){.c = c, .s = s, .t = &s->p.t[s->cur], .track = s->cur, .r = key / 16, .x = key % 16, .tap = tap};
 }
 
-int agar_view_rows(const agar_song *s) { return s->view == AV_TRACKS ? 7 : s->view == AV_KEYS || s->view == AV_ROLL || s->view == AV_NOTE ? 6 : 4; }
+int agar_view_rows(const agar_song *s) { return s->view == AV_TRACKS ? 7 : s->view == AV_KEYS || s->view == AV_ROLL || s->view == AV_NOTE ? 6 : s->view == AV_SOUND ? 5 : 4; }
 
 static void home(agar_song *s) {
     s->view = AV_STEPS;
@@ -1222,13 +1286,20 @@ static void reset_param(agar_song *s, int par) {
 
 static bool clear_key(agar_song *s, int r, int x) {  // on the parameter row and the track row
     int track = x % 8;
+    if (r == 6 && x == 7) {
+        for (int i = 0; i < AGAR_TRACKS; i++) if (chosen(s, i)) agar_set_sound(&s->p.t[i], 0);
+        say_sound(s);
+        return true;
+    }
     if (r == 6 && track >= AGAR_TRACKS) return false;
     if (r == 6 && x > 7) {
         s->p.t[track].mute = 0;
         SAY(s, "", "Track %d plays", track + 1);
     } else if (r == 6) {
         agar_cycle_out(s);
+        agar_track was = s->p.t[track];
         agar_track_reset(&s->p.t[track], track);
+        agar_keep_sound(&s->p.t[track], &was);
         if (track == s->cur) drop_steps(s);
         SAY(s, "Undo brings it back", "Track %d cleared", track + 1);
     } else {
@@ -1322,6 +1393,7 @@ static void copy_key(agar_song *s, int r, int x) {
             to->more_channels = was.more_channels;
             to->input = was.input;
             to->mpe = was.mpe;
+            agar_keep_sound(to, &was);
             if (track == s->cur) drop_steps(s);
             SAY(s, "", "Track %d now plays what track %d plays", track + 1, s->copy_track + 1);
             DETAIL(s, "Still on channel %d", to->v[AP_CHANNEL]);
@@ -1419,6 +1491,23 @@ static void open_patterns(agar_core *c) {
 }
 
 static void open_list(agar_core *c) { agar_practice_do(c, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0)); }
+
+static void switch_sound(agar_core *c) {  // the Sound key: there, and back to where you were
+    agar_song *s = &c->song;
+    if (s->view == AV_SOUND) {
+        s->view = s->sound_from;
+        if (s->view == AV_STEPS) home(s);
+        else if (s->view == AV_KEYS) { agar_teach(s, &c->lesson); say_layout(s, &c->lesson); }
+        else SAY(s, "", "Track %d", s->cur + 1);
+        return;
+    }
+    if (s->view == AV_KEYS) agar_practice_loaded(c);  // a game is over
+    s->sound_from = s->view == AV_KEYS || s->view == AV_PAGE || s->view == AV_MIX || s->view == AV_LENGTH ? s->view : AV_STEPS;
+    s->view = AV_SOUND;
+    drop_steps(s);
+    say_sound(s);
+    if (!s->plays) DETAIL(s, "This Petri only sends notes. In AUM, Petri with sounds is an instrument and plays these");
+}
 
 static void change_layout(agar_core *c, bool move) {  // on the Keys page
     agar_song *s = &c->song;
@@ -1531,6 +1620,7 @@ static void control(agar_core *c, int x) {
             break;
         case K_PREV: case K_NEXT: {
             int by = x == K_NEXT ? 1 : -1, last = 0;
+            if (s->view == AV_SOUND) { ctx y = context(c, s, 0, true); choose_sound(&y, next_sound(s, by)); break; }
             if (s->view == AV_PATTERNS) { agar_sheet_press(c, s->bank * 16 + mod((s->next_sheet >= 0 ? s->next_sheet : s->sheet) + by, 16)); break; }
             if (s->view == AV_KEYS) {
                 s->keys_octave = clamp(s->keys_octave + by, -2, 3);
@@ -1554,6 +1644,7 @@ static void choose_track(agar_song *s, int track) {
     go_to(s, track);
     if (s->view == AV_PAGE && s->par == P_PITCH) find_notes(s);
     if (s->view == AV_ROLL) agar_roll_find(s, true);
+    if (s->view == AV_SOUND) { say_sound(s); return; }
     const agar_track *t = &s->p.t[track];
     char scale[16], root[16];
     agar_format(AP_SCALE, t->v[AP_SCALE], scale, sizeof scale);
@@ -1565,6 +1656,7 @@ static void choose_track(agar_song *s, int track) {
 static void track_row(agar_core *c, int x) {  // tracks on the left, their mutes on the right
     agar_song *s = &c->song;
     int track = x % 8;
+    if (x == 7 && s->view != AV_ROLL && s->latch != LATCH_MUTE) { switch_sound(c); return; }
     if (s->view == AV_ROLL && x == 7) agar_roll_freeze(c, s->cur);
     if (s->view == AV_ROLL && x == 15) agar_roll_rows(c, 1);
     if (s->view == AV_KEYS && x == 15 && s->latch != LATCH_MUTE) change_layout(c, true);
@@ -1605,6 +1697,7 @@ static void tap(agar_core *c, int key) {
     if (s->view == AV_NOTE) { if (x.r == 6 && x.x > 7) track_row(c, x.x); else agar_note_press(c, key); return; }
     if (s->latch == LATCH_COPY) {
         int value;
+        if (s->view == AV_SOUND && x.r < 5) { say(s, "Copy", "Tap a parameter or a track"); return; }
         if (s->view == AV_PATTERNS && x.r < 4) { if (!x.r) top(&x); return; }
         if (x.r != 4 || x.r < agar_view_rows(s) || key_value(&x, PARS[s->par].first, x.x, &value)) copy_key(s, x.r, x.x);
         return;
@@ -1841,6 +1934,17 @@ static bool screen_only(agar_core *c, int command, int value) {
         return true;
     }
     if (command == AGAR_DO_ROUND) { pick_round(s, value); return true; }
+    if (command == AGAR_DO_SOUND || command == AGAR_DO_SHAPE) {
+        bool shape = command == AGAR_DO_SHAPE, goes_on = shape && c->slid == value >> 7 && c->slid_at == c->changes;
+        int i = value >> (shape ? 10 : 8), v = value & (shape ? 127 : 255);
+        if (i < 0 || i >= AGAR_TRACKS || (!shape && !agar_sound_here(s->plays, v))) return true;
+        if (!c->knob_open && !goes_on) agar_keep(c);
+        if (shape) agar_set(&s->p.t[i], AP_HARMONICS + (value >> 7 & 7), -1, v); else agar_set_sound(&s->p.t[i], v);
+        if (!c->knob_open && !goes_on) agar_remember(c);
+        c->slid = shape ? value >> 7 : -1;
+        c->slid_at = c->changes;
+        return true;
+    }
     if (command != AGAR_DO_POINT) return false;
     if (value < 0 || value >= AGAR_INTERVALS) return true;
     agar_practice_loaded(c);
@@ -1963,6 +2067,7 @@ void agar_pages_turn(agar_core *c, int param, int phase, int value) {  // a knob
         if (alone) agar_remember(c);
         return;
     }
+    if (phase == AGAR_KNOB_START && param >= AP_HARMONICS && param <= AP_LEVEL) s->shape = param - AP_HARMONICS;
     for (int i = 0; i < 16 && phase == AGAR_KNOB_START && (s->view == AV_STEPS || s->view == AV_MIX); i++)
         if (PARS[i].first == param || PARS[i].second == param) s->par = i;
     agar_pages_knob(c, 0, phase, value);
@@ -1990,7 +2095,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
             if (k.on > .9) k.on = .85;
             if (not_for_steps(s, s->par) || agar_values_above(s)) k = dark();
         } else if (x.r == 5) {
-            k = lit(PARS[x.x].label, PARS[x.x].first < 0 || not_for_steps(s, x.x) ? 0 : x.x == s->par && !(s->step >= 0 && on_off) ? 1 : .4, PARS[x.x].hue);
+            k = lit(PARS[x.x].label, PARS[x.x].first < 0 || not_for_steps(s, x.x) ? 0 : x.x == s->par && s->view != AV_SOUND && !(s->step >= 0 && on_off) ? 1 : .4, PARS[x.x].hue);
             if (x.x == P_CYCLES && s->cycle >= 0) { k = lit(NULL, on_off ? 1 : .27, 14); snprintf(k.own, sizeof k.own, "Round %d", s->cycle + 1); }
         } else if (x.r == 6) {
             int i = x.x % 8;
@@ -2009,6 +2114,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 }
                 if (s->staged >> i & 1 && on_off) { k.hue = t->mute ? 6 : 1; k.on = t->mute ? 1 : .7; }
             }
+            if (x.x == 7) k = lit("Sound", s->view == AV_SOUND ? 1 : .42, 11);
             if (s->view == AV_KEYS && x.x == 15) k = lit("Move", s->lights > LIGHTS_POSITION ? 0 : .42, 13);
         } else {
             static const int HUES[16] = {6, 3, 15, 14, 1, 2, 4, 3, 7, 10, 8, 13, 11, 5, 5, 13};
@@ -2027,8 +2133,8 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                 case K_HELP: on = true; white = s->help && on_off; break;
                 case K_PATTERN: on = s->view == AV_PATTERNS; rest = s->next_sheet >= 0 && on_off ? .8 : .42; break;
                 case K_TEMPO: on = s->view == AV_TEMPO; rest = .42; break;
-                case K_EUCLID: on = s->view != AV_KEYS && s->view != AV_ROLL && s->view != AV_PATTERNS && s->view != AV_TEMPO && !(s->view == AV_NOTE && s->note.from == AV_ROLL); rest = .42; break;
-                case K_PETRI: on = s->view == AV_KEYS; rest = .42; break;
+                case K_EUCLID: on = !(s->view == AV_SOUND && s->sound_from == AV_KEYS) && s->view != AV_KEYS && s->view != AV_ROLL && s->view != AV_PATTERNS && s->view != AV_TEMPO && !(s->view == AV_NOTE && s->note.from == AV_ROLL); rest = .42; break;
+                case K_PETRI: on = s->view == AV_KEYS || (s->view == AV_SOUND && s->sound_from == AV_KEYS); rest = .42; break;
                 case K_BIBLION: on = s->view == AV_ROLL || (s->view == AV_NOTE && s->note.from == AV_ROLL); rest = .42; if (s->recording) { name = "Rec"; on = on_off; if (s->count) { static const char *const LEFT[17] = {"", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"}; name = LEFT[clamp(s->count, 0, 16)]; on = true; } } break;
                 case K_OURS:
                     rest = .42;
@@ -2037,7 +2143,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
                     break;
                 case K_PREV: case K_NEXT: {
                     bool keys = s->view == AV_KEYS, up = x.x == K_NEXT;
-                    if (s->view == AV_PATTERNS) { rest = .42; break; }
+                    if (s->view == AV_PATTERNS || s->view == AV_SOUND) { rest = .42; break; }
                     int last = 0;
                     for (int i = 0; i < AGAR_TRACKS; i++) if (i == s->cur || s->view == AV_TRACKS) last = clamp((s->p.t[i].v[AP_STEPS] - 1) / 16, last, 3);
                     int at = keys ? s->keys_octave : clamp(s->window, 0, last);

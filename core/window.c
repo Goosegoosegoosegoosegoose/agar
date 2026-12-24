@@ -415,7 +415,7 @@ static void panel(pen *d, double y, double h, bool turning) {
     int view = w->song.view, par = w->song.par;
     bool alone = w->song.step >= 0 && view == AV_STEPS && COLUMNS[par].param[0] != AP_PITCH && AGAR_PARAMS[COLUMNS[par].param[0]].lock < 0;  // a picked step can't have this one
     bool one = !alone && (view == AV_STEPS || view == AV_MIX || view == AV_PAGE), scale = (view == AV_PAGE || view == AV_STEPS) && par == 13;
-    int hue = one ? COLUMNS[par].hue : view == AV_PATTERNS ? 15 : HUE_RHYTHM;
+    int hue = one ? COLUMNS[par].hue : view == AV_PATTERNS ? 15 : view == AV_SOUND ? 13 : HUE_RHYTHM;
     double wide = w->width, x = 14, in = h - 12;
     char title[96], about[260];
     if (h < 44) return;
@@ -433,6 +433,17 @@ static void panel(pen *d, double y, double h, bool turning) {
         const column *c = &COLUMNS[par];
         double each = limit(h * .8, 66, 118), high = fmin(in, each * 1.16);
         for (int i = 0; i < c->count && right - x > each + 200; i++) { right -= each; knob(d, c->param[c->count - 1 - i], hue_of(c->hue), FAINT, 0xF5EAD4FF, right, y + (h - high) / 2, each, high); }
+        right -= 10;
+    }
+    if (view == AV_SOUND) {  // every setting of the sound
+        int sound = track(w)->v[AP_SOUND], many = 0;
+        for (int i = 0; i < AGAR_SETTINGS; i++) many += agar_shape_here(sound, i);
+        double each = limit(fmin((wide - 30) * .66 / (many ? many : 1), h * .8), 0, 112), high = fmin(in, each * 1.16);
+        for (int i = AGAR_SETTINGS - 1; i >= 0 && each > 58; i--) {
+            if (!agar_shape_here(sound, i)) continue;
+            right -= each;
+            knob(d, AP_HARMONICS + i, hue_of(13), FAINT, 0xF5EAD4FF, right, y + (h - high) / 2, each, high);
+        }
         right -= 10;
     }
     double room = right - x, big = limit(h * .17, 17, 30), small = limit(h * .125, 14, 21), notes = scale ? limit(h - 24 - big * 1.3 - small * 1.4, 0, 112) : 0;
@@ -474,6 +485,10 @@ static double named_rows(pen *d, double room, double least) {
     if (w->song.view != AV_NOTE && w->song.step >= 0) snprintf(values, sizeof values, "%s of %s", AGAR_PARAMS[now].name, w->song.more_steps & (w->song.more_steps - 1) ? "the picked steps" : "the picked step");
     else if (w->song.view == AV_MIX) snprintf(values, sizeof values, "%s of track %d", AGAR_PARAMS[now].name, w->song.cur + 1);
     else snprintf(values, sizeof values, "%s", AGAR_PARAMS[now].name);
+    if (w->song.view == AV_SOUND) {
+        const char *is = agar_shape_words(track(w)->v[AP_SOUND], w->song.shape);
+        snprintf(values, sizeof values, "%s: %s", AGAR_PARAMS[AP_HARMONICS + w->song.shape].name, is && !strcmp(is, "chord") ? agar_chord_name(track(w)->v[AP_HARMONICS]) : is ? is : "");
+    }
     double y = 0;
     for (int r = 0; r < 5; r++) {
         if (!has[r]) continue;
@@ -481,7 +496,7 @@ static double named_rows(pen *d, double room, double least) {
             for (int i = 0; i < items; i++) {
                 if (list[i].row != r + 1) continue;
                 double left = (list[i].from - 1) * column_wide(w), wide = (list[i].to - list[i].from + 1) * column_wide(w) - GAP;
-                const char *name = list[i].common ? values : list[i].name;
+                const char *name = list[i].common || (w->song.view == AV_SOUND && r == 4) ? values : list[i].name;
                 if (strlen(name) * head * .4 > wide * 1.15) continue;  // no room for its name. Its keys have theirs
                 text(d, left + 2, y, wide - 2, head, name, FONT_BOLD, head * .84, THEME(T_TITLE))->align = 0;
             }

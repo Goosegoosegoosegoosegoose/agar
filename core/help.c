@@ -160,6 +160,11 @@ static const block NOTE[] = {
     {7, 1, 1, 7, "How far it goes", "This note, its beat, its bar, on to the end of the next bar or the next three, the same place in every bar, or the whole track."},
     {7, 1, 8, 8, "Same pitch", "Changes only notes that are as high as the one you held."}, END};
 
+static const block SOUND[] = {
+    {1, 2, 1, 16, "Sounds", "Tap one: the track plays it from now on, and you hear a note. The same one again brings back the settings it came with."},
+    {3, 1, 1, 8, "Settings", "Tap one, then a value in row 5. The first three mean something else for every sound, and the window says what."},
+    {5, 1, 1, 16, "Value", "How much of it, from 0 to 100%."}, END};
+
 static const char *const TITLES[16] = {"Steps", "Pulses", "Division", "Cycles", "Repeats", "Time", "Voicing", "Range", "Velocity", "Sustain", "Random", "Timing", "Pitch", "Scale", "Channel", "When"};
 
 static const block *blocks_of(const agar_song *s, const char **title) {
@@ -171,6 +176,7 @@ static const block *blocks_of(const agar_song *s, const char **title) {
         case AV_PATTERNS: *title = "Patterns"; return PATTERNS;
         case AV_TEMPO: *title = "Tempo"; return TEMPO;
         case AV_NOTE: *title = "The note menu"; return NOTE;
+        case AV_SOUND: *title = "Sound"; return SOUND;
         case AV_KEYS: *title = s->learn.mode == LEARN_LIST ? "Learn" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
             return s->learn.mode == LEARN_LIST ? LIST : s->learn.mode == LEARN_PAGE ? LESSON : s->learn.mode ? GAME : KEYS;
         default: *title = "Euclid, the steps"; return STEPS;
@@ -214,17 +220,19 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
     if (s->view != AV_KEYS && s->view != AV_ROLL && s->view != AV_TRACKS) {
         char text[200];
         snprintf(text, sizeof text, "16 values for %s. Tap one to set it on the chosen track.", TITLES[s->par]);
-        if (!agar_values_above(s)) add(out, &count, 5, 1, 1, 16, "Values", text)->common = true;
+        if (!agar_values_above(s) && s->view != AV_SOUND) add(out, &count, 5, 1, 1, 16, "Values", text)->common = true;
         add(out, &count, 6, 1, 1, 16, "Parameters", "Tap one to open its page. Tap it again to go back to the steps. Hold it to see it on all tracks. Teal is rhythm, violet notes, orange feel, gray output.")->common = true;
     }
     if (s->view == AV_KEYS && s->learn.mode) add(out, &count, 7, 1, 16, 16, "Move", "Puts the hand position somewhere else, for when you go back to the keys.");
     if (s->view == AV_TRACKS) return count;
+    if (s->view != AV_ROLL) add(out, &count, 7, 1, 8, 8, "Sound", s->view == AV_SOUND ? "Goes back to where you were." : "Opens the sounds: which one the track plays, and how it is set.")->common = true;
     add(out, &count, 7, 1, 1, 7, "Tracks", "Tap one to work on it. Hold one and tap others to change them together. Orange is the chosen one, gray is muted.")->common = true;
     add(out, &count, 7, 1, 9, 15, "Mutes", "One for each track. Tap to silence it, tap again to bring it back.")->common = true;
     return count;
 }
 
 const char *agar_help_control(const char *label, int view) {  // a key of row 8. "" if there is nothing on it
+    if (view == AV_SOUND && (!strcmp(label, "Next") || !strcmp(label, "Prev"))) return label[0] == 'N' ? "The next sound of the list." : "The sound before this one in the list.";
     if (view == AV_KEYS && !strcmp(label, "Next")) return "Goes on to the next page, or the next question.";
     for (size_t i = 0; i < sizeof CONTROLS / sizeof *CONTROLS; i++) if (!strcmp(CONTROLS[i].label, label)) return CONTROLS[i].text;
     return label[0] >= '1' && label[0] <= '9' ? "It counts before it records. Hold it to stop." : "";

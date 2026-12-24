@@ -140,7 +140,7 @@ static int undos(void) { return c->song.undos; }
 static void gestures(void) {
     // open where the notes are, close again; other pages keep their keys
     reset(); empty(16); T(0).notes[0] = 67; tap(BIB); CHECK(c->song.view == AV_ROLL); int g = row_of(67); CHECK(g >= 0 && agar_view_rows(&c->song) == 6); look(); CHECK(!strcmp(seen[BIB].label, "Biblion") && seen[BIB].color % 8 == 7 && !strcmp(seen[UP].label, "Up") && !strcmp(seen[TRK].label, "1") && !strcmp(seen[TRK + 8].label, "Mute 1"));
-    tap(BIB); CHECK(c->song.view == AV_ROLL); tap(CTL + 10); CHECK(c->song.view == AV_STEPS); look(); CHECK(!seen[UP].color && !seen[FREEZE].color && !strcmp(seen[DOWN].label, "Fill")); tap(CTL + 12); CHECK(c->song.view == AV_KEYS); tap(BIB); CHECK(c->song.view == AV_ROLL);
+    tap(BIB); CHECK(c->song.view == AV_ROLL); tap(CTL + 10); CHECK(c->song.view == AV_STEPS); look(); CHECK(!seen[UP].color && !strcmp(seen[FREEZE].label, "Sound") && !strcmp(seen[DOWN].label, "Fill")); tap(CTL + 12); CHECK(c->song.view == AV_KEYS); tap(BIB); CHECK(c->song.view == AV_ROLL);
     // tap: heard while stopped, a hit by hand, one Undo. Tap again: gone
     run(8); n_got = 0; int u = undos(); tap(g + 4); CHECK(has(0, 4, 67, 1) && undos() == u + 1); run(8); collect(); CHECK(n_out == 1 && out[0].pitch == 67 && !hanging()); look(); CHECK(hue(g + 4) == 2 && hue(g + 5) != 2);
     tap(g + 4); CHECK(!hits(0) && undos() == u + 2); tap(UNDO); CHECK(has(0, 4, 67, 1)); tap(UNDO); CHECK(!hits(0) && undos() == u);

@@ -160,7 +160,7 @@ static void anything(void) {  // every key at any moment
             if (rand() % 6 == 0) agar_roll(&c->from_screen, rand() % 10, rand() % 7, rand() % 16, 50 + rand() % 24, rand() % 20); if (rand() % 25 == 0) { agar_curve q = {0}; float v[2] = {3, 99}; agar_curve_draw(&q, 1, 0, 2, v, 2); agar_curve_send(c, rand() % 7, rand() % 16, 60, &q); }
             if (rand() % 3 == 0) { const uint8_t m[3] = {(uint8_t)(rand() % 2 ? 0x90 : 0x80), (uint8_t)(50 + rand() % 20), (uint8_t)(1 + rand() % 126)}; agar_instrument(c, 0, m); }
             if (rand() % 200 == 0) host = !host; if (rand() % 300 == 0) beat = rand() % 64; block((uint32_t)(1 + rand() % 2000));
-            CHECK(S->sheet >= 0 && S->sheet < 256 && S->cycle < T(S->cur).v[AP_CYCLES] && S->view <= AV_NOTE);
+            CHECK(S->sheet >= 0 && S->sheet < 256 && S->cycle < T(S->cur).v[AP_CYCLES] && S->view <= AV_SOUND);
             for (int t = 0; t < AGAR_TRACKS; t++) for (int p = 0; p < AP_COUNT; p++) CHECK(T(t).v[p] >= AGAR_PARAMS[p].lo && T(t).v[p] <= AGAR_PARAMS[p].hi);
             if (i % 40 == 0) { static agar_song s; agar_cell v[128]; agar_look(c, &s); agar_view(c, &s, v); for (int q = 0; q < 128; q++) CHECK(v[q].color < 128 && strlen(v[q].label) < 11); }
             if (i % 1500 == 1499) { int n = agar_store(c, text, sizeof text); CHECK(n > 0 && agar_restore(c, text, n)); int m = agar_store(c, text2, sizeof text2); CHECK(m == n && !memcmp(text, text2, (size_t)n)); memset(down, 0, sizeof down); for (int q = 0; q < 128; q++) agar_key(&c->from_link, q, 0); block(256); }

@@ -110,6 +110,15 @@ void agar_about(const agar_song *s, char title[96], char text[260]) {
         if (play == AGAR_TRACKS) TEXT("All its tracks play. All you do in a pattern stays in it."); else if (play) TEXT("%d of its %d tracks play. All you do in a pattern stays in it.", play, AGAR_TRACKS); else TEXT("It is empty. All you do in a pattern stays in it.");
         return;
     }
+    if (s->view == AV_SOUND) {
+        int sound = t->v[AP_SOUND];
+        const agar_sound *q = &AGAR_SOUND[sound];
+        TITLE("Track %d: %s", s->cur + 1, agar_sound_name(s->plays, sound));
+        if (!s->plays) TEXT("This Petri only sends notes, so it can't play these. Petri with sounds can: in AUM, add it as an instrument.");
+        else if (q->model >= 0) TEXT("%s Harmonics is its %s, Timbre its %s, Morph its %s.", q->about, q->words[0], q->words[1], q->words[2]);
+        else TEXT("%s", !sound && s->plays == AGAR_PLAYS_ALL ? "The sound that goes with the track's MIDI channel. Tap another one above." : q->about);
+        return;
+    }
     if (s->view == AV_TEMPO) {
         if (s->count_in) TITLE("It counts %d bar%s before it records", s->count_in, plural(s->count_in)); else TITLE("It records right away");
         TEXT("The tempo comes from AUM. Hold Biblion to start or stop recording.");

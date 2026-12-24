@@ -108,7 +108,7 @@ static bool plays(agar_core *c, int track, const spot *p) {
 
 // ---------------------------------------------------------------- notes going out
 
-typedef struct { agar_emit emit; void *ctx; double start, per_frame; uint32_t frames; } sink;
+typedef struct { agar_emit emit; void *ctx; double start, per_frame; uint32_t frames; int *from; } sink;  // from: whose message it is
 
 static void send_midi(sink *o, double at, bool mpe, int status, int a, int b) {
     double f = (at - o->start) / o->per_frame + 1e-3;
@@ -121,6 +121,7 @@ static void send_note(sink *o, double at, bool mpe, int channel, int note, int v
 
 // Bend, pressure and slide of one note: only what changed, or all of it before the note starts.
 static void send_curve(sink *o, double at, agar_voice *v, agar_point p, bool all) {
+    *o->from = v->track;
     if (all || p.bend != v->sent.bend) send_midi(o, at, true, 0xE0 | v->channel, p.bend & 127, p.bend >> 7);
     if (all || p.press != v->sent.press) send_midi(o, at, true, 0xD0 | v->channel, p.press, 0);
     if (all || p.slide != v->sent.slide) send_midi(o, at, true, 0xB0 | v->channel, 74, p.slide);
@@ -129,6 +130,7 @@ static void send_curve(sink *o, double at, agar_voice *v, agar_point p, bool all
 
 static void voice_end(agar_core *c, sink *o, int i, double at) {
     agar_voice v = c->voices[i];
+    c->from = v.track;
     send_note(o, at, v.mpe, v.channel, v.note, 0);
     c->voice_at[v.mpe][v.channel][v.note] = -1;
     if (v.mpe) c->member_at[v.channel] = at;
@@ -183,6 +185,7 @@ static void voice_start(agar_core *c, sink *o, int track, int channel, int note,
     c->voices[c->voice_count++] = v;
     atomic_fetch_or(&c->sounding[note], (uint16_t)(1u << track));
     atomic_fetch_add(&c->notes, 1);
+    c->from = track;
     send_note(o, at, v.mpe, channel, note, velocity);
 }
 
@@ -625,7 +628,9 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     if (!(tempo > 0) || tempo > 2000) tempo = 120;
     if (!isfinite(beat)) { beat = 0; playing = false; }
     double per_frame = tempo * 4 / 60 / sr;
-    sink o = {emit, ctx, c->clock, per_frame, frames};
+    sink o = {emit, ctx, c->clock, per_frame, frames, &c->from};
+    c->from = -1;
+    if (c->song.plays != atomic_load(&c->plays)) { c->song.plays = atomic_load(&c->plays); c->dirty = true; }
     atomic_fetch_add(&c->blocks, 1);
     atomic_store(&c->tempo_x100, (uint32_t)(tempo * 100 + .5));
     atomic_store(&c->host_playing, playing);
@@ -832,7 +837,8 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
 }
 
 void agar_silence(agar_core *c, agar_emit emit, void *ctx) {
-    sink o = {emit, ctx, c->clock, 1, 1};
+    sink o = {emit, ctx, c->clock, 1, 1, &c->from};
+    c->from = -1;
     all_off(c, &o, true);
 }
 

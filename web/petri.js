@@ -50,7 +50,7 @@ async function load() {
   P = (await WebAssembly.instantiate(m, imports)).exports;
   if (P._initialize) P._initialize();
   P.web_init();
-  offsets = Array.from(new Int32Array(P.memory.buffer, P.web_offsets(), 24));
+  offsets = Array.from(new Int32Array(P.memory.buffer, P.web_offsets(), 25));
 }
 
 // ---------------------------------------------------------------- time and notes
@@ -58,18 +58,21 @@ async function load() {
 const sound = new Sound();
 let tempo = keep.get("tempo", 104), done = 0, midiOut = null;
 const clock = () => sound.running ? sound.ctx.currentTime : performance.now() / 1000;
+function hearSounds() { if (sound.update(new Int16Array(P.memory.buffer, P.web_sounds(), 63)) && panel === "sound") setTimeout(showPanel, 0); }  // chosen in the window? The panel shows it too
 function play(n, from, rate) {
-  const at = P.web_events(), [size, frame, cable, b] = offsets.slice(20);
+  if (n) hearSounds();  // a sound that was chosen just now is there before its first note
+  const at = P.web_events(), [size, frame, cable, b, track] = offsets.slice(20);
   memory();
   for (let i = 0; i < n; i++) {
     const q = at + i * size, t = from + view.getUint32(q + frame, true) / rate, port = bytes[q + cable], m = [bytes[q + b], bytes[q + b + 1], bytes[q + b + 2]];
     if (port === 1) continue;  // for a grid behind a host
-    sound.midi(t, port, m[0], m[1], m[2]);
+    sound.midi(t, port, view.getInt8(q + track), m[0], m[1], m[2]);
     if (midiOut) try { midiOut.send(m[0] >> 4 === 13 ? m.slice(0, 2) : m, performance.now() + Math.max(0, t - clock()) * 1000); } catch (e) {}
   }
 }
 let wasRunning = false;
 function tick() {
+  hearSounds();
   const now = clock(), rate = sound.ctx ? sound.ctx.sampleRate : 48000, ahead = document.hidden ? 1.6 : .05, block = 128;
   if (sound.running !== wasRunning) { wasRunning = sound.running; done = now; }  // another clock
   if (done < now - .4 || done > now + 3) done = now;
@@ -330,7 +333,7 @@ function press(b, on) { if (isLit(b) === !!on && b.hasAttribute("aria-pressed"))
 
 let index, chapter = -1, learnt = "", state = {}, listed = "";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const DO = {LEARN: 32, SHOW: 33, NEXT: 34, ROOT: 2}, MODE = {LIST: 1, PAGE: 2, FADE: 3, FIND: 4, ECHO: 5, FOLLOW: 6};
+const DO = {LEARN: 32, SHOW: 33, NEXT: 34, ROOT: 2, SOUND: 108, SHAPE: 109}, MODE = {LIST: 1, PAGE: 2, FADE: 3, FIND: 4, ECHO: 5, FOLLOW: 6};
 const open = (mode, item) => { P.web_do(DO.LEARN, mode << 8 | item); };
 function heading(e, text) { e.textContent = text; return e; }
 function bar(h, level) { const b = el("i", "bar"); boxed(b, () => hue(h, level), undefined, h * 7 + level); return b; }
@@ -650,7 +653,7 @@ async function openMidi() {
 // While Rec is on the core plays and records it. Otherwise it plays the sound of the chosen track, as a host would do it.
 const playing = new Map();
 function instrument(each, a, b, v = 0) {  // each: every note has a channel of its own
-  const kind = a >> 4, id = (a & 15) << 7 | b, own = P.web_channel(P.web_track()) - 1, mpe = P.web_mpe(P.web_track()), now = (m, live) => { sound.live = mpe ? MPE : own; if (live || mpe) sound.range[2] = live ? pads.set[19] : 2; sound.midi(clock(), live || mpe ? 3 : 0, ...m); if (midiOut) try { midiOut.send(m); } catch (e) {} };
+  const kind = a >> 4, id = (a & 15) << 7 | b, track = P.web_track(), own = P.web_channel(track) - 1, apart = each || P.web_mpe(track), now = (m, live) => { if (apart) sound.setRange(live ? pads.set[19] : 2); sound.midi(clock(), apart ? 3 : 0, track, ...m); if (midiOut) try { midiOut.send(m); } catch (e) {} };
   P.web_instrument(0, a, b, v);
   if (kind === 8 || kind === 9) {
     const was = playing.get(id);
@@ -722,6 +725,7 @@ const field = (name, ...e) => { const l = el("label", "field"); l.append(el("spa
 function range(value, change, label) { const r = el("input"); r.type = "range"; r.min = 0; r.max = 100; r.value = value * 100; r.setAttribute("aria-label", label); r.addEventListener("input", () => change(r.value / 100)); return r; }
 const framed = window.top !== window;  // shown inside another page, where nothing can be downloaded
 let shaping = -1;  // the track whose sound is open
+const SETTINGS = ["Harmonics", "Timbre", "Morph", "Decay", "Hold", "Color", "Blend"];
 const PANELS = {
   songs() {
     const row = el("div", "keys");
@@ -740,35 +744,35 @@ const PANELS = {
     press(on, sound.on);
     const top = el("div", "keys"), list = el("div", "fields");
     top.append(on, field("Volume", range(sound.volume, v => { sound.setVolume(v); keep.set("volume", v); }, "Volume")));
-    const all = Object.keys(MODELS), pairs = l => l.map(k => [k, k]), from = all.indexOf("Kick"), keepShapes = () => keep.set("shapes", sound.shapes);
-    const choice = [["Instruments", pairs(Object.keys(KITS).filter(k => k !== "Off"))], ["Models", pairs(all.slice(0, from))], ["Drum models", pairs(all.slice(from))], ["Off", "Off"]];
+    const names = sound.list.map(q => q.name), pairs = (from, to) => names.slice(from, to).map((n, i) => [String(from + i), n]), drums = names.indexOf("Kick"), kits = names.indexOf("Lyre");
+    const command = (what, value) => P.web_do(what, value), hear = i => { if (!P.web_running()) setTimeout(() => sound.sample(i, P.web_channel(i) - 1), 60); };
     for (let i = 0; i < 7; i++) {
-      const at = P.web_mpe(i) ? MPE : P.web_channel(i) - 1, name = `Track ${i + 1}`, more = MODELS[sound.kit[at]], row = el("div", "sound");
-      const pick = v => { sound.open(); sound.choose(at, v); keep.set("kit", sound.kit); shaping = MODELS[v] ? i : -1; showPanel(); if (!P.web_running()) sound.sample(at); };
-      row.append(field(name, select(choice, sound.kit[at], pick, `Sound of track ${i + 1}`)), range(sound.level[at], v => { sound.level[at] = v; sound.shapeOf(at); keep.set("level", sound.level); }, `Volume of track ${i + 1}`));
-      if (more) {
+      const now = sound.tracks[i].slice(), is = sound.list[now[0]], usual = sound.kit(i, P.web_channel(i) - 1, P.web_mpe(i)), row = el("div", "sound");
+      const choice = [["0", now[0] ? "Usual" : `Usual: ${usual}`], ["Models", pairs(1, drums)], ["Drum models", pairs(drums, kits)], ["Instruments", pairs(kits, names.length - 1)], [String(names.length - 1), "Off"]];
+      const pick = v => { sound.open(); command(DO.SOUND, i << 8 | v); shaping = sound.list[v].model >= 0 ? i : -1; hear(i); };
+      const slide = (k, act) => range(now[k + 1] / 100, v => { now[k + 1] = Math.round(v * 100); command(DO.SHAPE, i << 10 | k << 7 | now[k + 1]); if (act) act(); }, `${k === 7 ? "Volume" : SETTINGS[k]} of track ${i + 1}`);
+      row.append(field(`Track ${i + 1}`, select(choice, String(now[0]), pick, `Sound of track ${i + 1}`)), slide(7));
+      if (is.model >= 0) {
         const b = button("Shape", () => { shaping = shaping === i ? -1 : i; showPanel(); });
         b.setAttribute("aria-label", `Shape the sound of track ${i + 1}`);
         press(b, shaping === i);
         row.append(b);
       }
       list.append(row);
-      if (!more || shaping !== i) continue;
-      const now = sound.settings(at).slice(), what = [...more[1].split(", "), "how fast it fades", "kept while held", "soft or bright end", "its second sound"], box = el("div", "shaper");
-      ["Harmonics", "Timbre", "Morph", "Decay", "Hold", "Color", "Blend"].forEach((word, k) => {
-        if (k > 2 && k < 6 && more[0] > 18) return;  // these end by themselves
-        const line = el("div", "sound"), note = el("span", "soft", ""), tell = () => { note.textContent = what[k] === "chord" ? `chord: ${CHORDS[Math.min(10, now[k] * 11.22 | 0)]}` : what[k]; };
-        const r = range(now[k], v => { now[k] = v; sound.shapes[at][sound.kit[at]] = now; sound.shapeOf(at); tell(); keepShapes(); }, `${word} of track ${i + 1}`);
-        r.addEventListener("change", () => { if (!P.web_running()) sound.sample(at); });
+      if (is.model < 0 || shaping !== i) continue;
+      const box = el("div", "shaper");
+      SETTINGS.forEach((word, k) => {
+        if (!is.settings[k]) return;
+        const line = el("div", "sound"), note = el("span", "soft", ""), tell = () => { note.textContent = is.settings[k] === "chord" ? `chord: ${textAt(P.web_chord(now[k + 1]))}` : is.settings[k]; }, r = slide(k, tell);
+        r.addEventListener("change", () => hear(i));
         tell();
         line.append(field(word, r), note);
         box.append(line);
       });
-      box.append(button("As it was", () => { delete sound.shapes[at][sound.kit[at]]; sound.shapeOf(at); keepShapes(); showPanel(); }));
+      box.append(button("As it was", () => { command(DO.SOUND, i << 8 | now[0]); setTimeout(showPanel, 60); hear(i); }));
       list.append(box);
     }
-    return [top, list, el("p", "soft", "A sound belongs to a MIDI channel, so tracks on the same channel share it. MPE tracks have one together."),
-      el("p", "soft", "The models are open code by Emilie Gillet, under the MIT license.")];
+    return [top, list, el("p", "soft", "The Sound key in the window does the same for the track you work on. The models are open code by Emilie Gillet, under the MIT license.")];
   },
   midi() {
     if (!navigator.requestMIDIAccess) return [el("p", "", "This browser has no MIDI. Chrome and Edge on a computer or an Android device do.")];
@@ -839,13 +843,10 @@ async function start() {
   night = keep.get("night", false);
   sound.on = keep.get("sound", true);
   sound.volume = keep.get("volume", .8);
-  const kit = keep.get("kit", null), level = keep.get("level", null), shapes = keep.get("shapes", null);
-  if (Array.isArray(kit)) sound.kit = USUAL.map((k, i) => KITS[kit[i]] || MODELS[kit[i]] ? kit[i] : k);
-  if (Array.isArray(level)) sound.level = USUAL.map((k, i) => level[i] >= 0 ? level[i] : 1);
-  if (Array.isArray(shapes)) sound.shapes = USUAL.map((k, i) => shapes[i] || {});
   await Promise.all([load(), ...["400 20px 'GFS Neohellenic'", "700 20px 'GFS Neohellenic'"].map(f => document.fonts.load(f).catch(() => {}))]);
   forgetWidths();
   index = said("web_index");
+  sound.list = said("web_sound_list");
   boxed($("help"), e => color(isLit(e) ? "Chosen" : "Plate"));
   buildBar();
   touches();

@@ -73,6 +73,10 @@ const agar_param AGAR_PARAMS[AP_COUNT] = {
     [AP_ROUNDS] = {"rounds", "Rounds", AGAR_CHOICE, 0, 35, 0, AL_ROUNDS, 16, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 20, 28, 31, 33, 35}, ROUND_NAMES, ""},
     [AP_FILL] = CHOICE("fill", "Fill", FILL_NAMES, 0, AL_FILL),
     [AP_TIE] = CHOICE("tie", "Tie", TIE_NAMES, 0, AL_TIE),  // only ever for single steps
+    [AP_SOUND] = PLAIN("sound", "Sound", 0, AGAR_SOUNDS - 1, 0, -1, "", UPTO16),
+#define SHAPE(id, name, normal) PLAIN(id, name, 0, 100, normal, -1, "%", {0, 7, 13, 20, 27, 33, 40, 47, 53, 60, 67, 73, 80, 87, 93, 100})
+    [AP_HARMONICS] = SHAPE("harmonics", "Harmonics", 50), [AP_TIMBRE] = SHAPE("timbre", "Timbre", 50), [AP_MORPH] = SHAPE("morph", "Morph", 50), [AP_DECAY] = SHAPE("decay", "Decay", 50),
+    [AP_HOLD] = SHAPE("hold", "Hold", 50), [AP_COLOR] = SHAPE("color", "Color", 50), [AP_BLEND] = SHAPE("blend", "Blend", 50), [AP_LEVEL] = SHAPE("level", "Level", 100),
 };
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -91,6 +95,8 @@ void agar_format(int param, int value, char *out, size_t size) {
         for (int i = 0; i < 6; i++) if (NAMES[i].is == abs(value)) name = NAMES[i].name;
         if (name) snprintf(out, size, "%c%s", value < 0 ? '-' : '+', name);
         else snprintf(out, size, "%+d%%", (int)lround(value * 100 / 24.));
+    } else if (param == AP_SOUND) {
+        snprintf(out, size, "%s", AGAR_SOUND[clamp(value, 0, AGAR_SOUNDS - 1)].name);
     } else if (p->kind == AGAR_CHOICE) {
         snprintf(out, size, "%s", p->choices[clamp(value, 0, p->hi)]);
     } else {

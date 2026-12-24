@@ -19,7 +19,7 @@
 
 // What makes up the grid of time belongs to the whole track, and so does its synth.
 bool agar_cycled(int param) {
-    return param != AP_STEPS && param != AP_DIVISION && param != AP_LENGTH && param != AP_CYCLES && param != AP_CHANNEL && param != AP_DRIFT && param != AP_ROUNDS && param != AP_TIE;
+    return param != AP_STEPS && param != AP_DIVISION && param != AP_LENGTH && param != AP_CYCLES && param != AP_CHANNEL && param != AP_DRIFT && param != AP_ROUNDS && param != AP_TIE && !agar_is_sound(param);
 }
 
 void agar_as_round(agar_track *t, int round) {
@@ -99,6 +99,7 @@ static void fresh(agar_pattern *p) {  // empty, but on the same synths and in th
         t->more_channels = was.more_channels;
         t->input = was.input;
         t->mpe = was.mpe;
+        agar_keep_sound(t, &was);
         t->notes[0] = (uint8_t)agar_home(t);
     }
 }
@@ -109,7 +110,7 @@ bool agar_nothing(const agar_pattern *p) {  // nothing in it that would be misse
         if (t->v[AP_PULSES] || t->note_count > 1) return false;
         for (int j = 0; j < AGAR_STEPS; j++) if (t->hand[j] > 0 || t->locked[j]) return false;
         for (int k = 0; k < 16; k++) if (t->cycle_has[k]) return false;
-        for (int k = 0; k < AP_COUNT; k++) if (k != AP_CHANNEL && k != AP_SCALE && k != AP_ROOT && t->v[k] != AGAR_PARAMS[k].normal) return false;
+        for (int k = 0; k < AP_COUNT; k++) if (k != AP_CHANNEL && k != AP_SCALE && k != AP_ROOT && !agar_is_sound(k) && t->v[k] != AGAR_PARAMS[k].normal) return false;
     }
     return true;
 }
@@ -167,7 +168,7 @@ void agar_sheet_go(agar_core *c) {  // the engine calls it when the time has com
     else fresh(&s->p);
     arrive(c, to);
     name(to, what);
-    SAY(s, full(s, to) ? "" : "It is empty, with the same channels and scale", "Playing %s", what);
+    SAY(s, full(s, to) ? "" : "It is empty, with the same channels, sounds and scale", "Playing %s", what);
 }
 
 static void set_aside(agar_core *c, int sheet) {  // one Undo brings back a pattern that isn't playing
