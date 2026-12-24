@@ -456,7 +456,7 @@ typedef struct agar_core {
     char said[2][128];                       // title and detail when we last looked
     int acted;                               // the key that did something, or should have. -1: none
     uint32_t was_changes;
-    uint8_t on_view;                         // the page these keys belong to
+    uint32_t on_view;                        // the page these keys belong to
     bool in_run;                             // a knob is held, or a note on the screen
     struct { char name[48], was[24], now[24], who[64]; uint8_t hue; bool there; } label[AGAR_UNDO];  // what each step of Undo takes back
 

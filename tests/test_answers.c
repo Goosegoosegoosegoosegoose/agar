@@ -168,6 +168,12 @@ int main(int argc, char **argv) {
     back(); tap(CTL); run(.3); tap(CTL + 2); tap(2); answer("Next: pattern 3", NULL, AGAR_WAITS); run(2.6); look(&b, -1); CHECK(b.h.kind == AGAR_CHANGED && strstr(b.h.what, "attern 3"));
     // Temp: what goes back answers once more.
     back(); tap(PAR + 8); tap(CTL + 3); run(1.1); tap(VAL + 15); run(1.1); tap(CTL + 3); look(&b, -1); CHECK(b.h.kind == AGAR_CHANGED && b.lit);
+    // What flashed on one page doesn't go on in the next one: the keys have their own colors there at once.
+    page_ = "another page"; for (int to = 0; to < 6; to++) for (int wait = 1; wait < 40; wait += 6) {
+        back(); tap(PET); if (to > 3) { tap(EUC); tap(PAR + 13); } run(1.2); if (to > 3) tap(16 + 2); else { agar_do(&c->from_screen, AGAR_DO_ROOT, 2); agar_do(&c->from_screen, AGAR_DO_SCALE, 1); } run(wait * .01);
+        if (to == 5) tap(PET); else if (to == 4) tap(PAR + 12); else agar_do(&c->from_screen, AGAR_DO_LEARN, (int[]){AGAR_OPEN(LEARN_LIST, LIST_MAP), AGAR_OPEN(LEARN_LIST, LIST_TRAIN), AGAR_OPEN(LEARN_NAME, ABOUT_CHORDS), AGAR_OPEN(LEARN_FIND, 0)}[to]);
+        for (int i = 0; i < 30; i++) { run(.02); agar_cell v[AGAR_KEYS], u[AGAR_KEYS]; agar_look(c, &b.s); agar_show(c, &b.s, v); agar_view(c, &b.s, u); for (int k = 0; k < 80; k++) { if (atomic_load(&c->touched_ms[k])) continue; key_ = k; CHECK(v[k].color == u[k].color); } }
+    }
     // The music is no answer: nothing flashes by itself.
     back(); tap(CTL); run(1.2); for (int i = 0; i < 300; i++) { run(.02); look(&b, -1); CHECK(!b.lit && !b.h.kind); }
 

@@ -276,8 +276,11 @@ static void calm(agar_core *c) {  // under the card is what is open now
 }
 
 static void new_page(agar_core *c) {  // its keys are others, so they don't go on flashing
-    if (c->on_view == c->song.view) return;
-    c->on_view = (uint8_t)c->song.view;
+    const agar_song *s = &c->song;
+    const agar_learn *l = &s->learn;
+    uint32_t page = (uint32_t)(s->view | (s->view == AV_PAGE || s->view == AV_MIX ? s->par + 1 : 0) << 5 | l->mode << 10 | l->kind << 15 | l->item << 20 | l->race << 28);  // Petri has many pages of its own
+    if (c->on_view == page) return;
+    c->on_view = page;
     for (int k = 0; k < AGAR_KEYS; k++) if (atomic_load(&c->flash[k]) >> 8 == FLASH_CHANGE) atomic_store(&c->flash_ms[k], 0);
 }
 
@@ -348,7 +351,7 @@ void agar_answer_after(agar_core *c, int phase) {
 
 void agar_answer_sync(agar_core *c) {
     agar_song *s = &c->song;
-    bool same = c->on_view == s->view;
+    bool same = (int)(c->on_view & 31) == s->view;
     int kind = s->answer.kind;
     new_page(c);
     if (!strcmp(s->title, c->said[0]) && !strcmp(s->detail, c->said[1])) return;
