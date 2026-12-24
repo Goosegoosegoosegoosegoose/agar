@@ -289,8 +289,8 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     XCTAssertEqualObjects(AgarGreek(20).familyName, @"Cinzel");
     XCTAssertEqualObjects(AgarHand(20).familyName, @"Patrick Hand");
     AgarBoard *board = [controller valueForKey:@"board"];
-    // Euclid, a parameter's page, all tracks, Petri with a chord, the full scale in D major, an interval, every interval, every degree
-    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 12, 112 + 15, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS};
+    // Euclid, a parameter's page, all tracks, Petri with a chord, the full scale in D major, an interval, every interval, Train
+    static const int KEYS[] = {0, 80 + 13, 112 + 10, 112 + 12, 112 + 15, 0, 0, 0}, PAGES[] = {PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_KEYS, PAGE_KEYS, PAGE_KEYS, PAGE_FACTS, PAGE_MAP};
     for (int i = 0; i < 8; i++) {
         agar_ring *screen = &unit.state->core.from_screen;
         if (KEYS[i]) [self tap:KEYS[i] on:unit for:i == 1 ? .5 : .05];
@@ -304,7 +304,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
             [self tap:112 on:unit for:.05];
         }
         if (i == 5) agar_do(screen, AGAR_DO_POINT, 8);
-        if (i > 5) [controller performSelector:NSSelectorFromString(@"pickTab:") withObject:[controller valueForKey:@"tabs"][(NSUInteger)i - 5]];
+        if (i > 5) [controller performSelector:NSSelectorFromString(@"pickTab:") withObject:[controller valueForKey:@"tabs"][i == 6 ? 3 : 2]];
         [self render:unit seconds:.05];
         NSString *name = [NSString stringWithFormat:@"window%d", i];
         [self picture:window named:name];
@@ -480,6 +480,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
         if (SHOTS[i].mode == LEARN_PAGE) agar_do(&unit.state->core.from_screen, AGAR_DO_SHOW, 0);
         [self render:unit seconds:SHOTS[i].wait];
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]];
+        for (int k = 0; k < 40 && board.window_->page != PAGE_LEARN; k++) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.25]];  // some of the Macs it runs on are slow
         XCTAssertEqual(board.window_->page, PAGE_LEARN, @"opened on the grid, it comes to the front");
         XCTAssertFalse(board.lessons.hidden);
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
@@ -597,7 +598,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
             [window fulfill];
         }];
     }];
-    [self waitForExpectations:@[ opened, window ] timeout:60];
+    [self waitForExpectations:@[ opened, window ] timeout:240];
     NSError *error = nil;
     XCTAssertTrue([plugin allocateRenderResourcesAndReturnError:&error], @"%@", error);
     [plugin deallocateRenderResources];

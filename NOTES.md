@@ -84,17 +84,16 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 ## Working on it
 
 - **Every push to `main` is a release.** GitHub tests it, builds it on a Mac, tries it in the iPad simulator and publishes version 0.1.(run number), which AltStore offers as an update. Changes to `.md` files alone don't start a build.
-- It takes about 20 minutes on one of GitHub's Intel Macs. In December 2026 the others were so short that jobs were cancelled before they started. If that happens ("not acquired by Runner"), run the failed job again.
+- It takes about 30 minutes on one of GitHub's Intel Macs. Push to a side branch first when the plugin's own files changed: it is built and tried there too, but not published. In December 2026 the others were so short that jobs were cancelled before they started. If that happens ("not acquired by Runner"), run the failed job again.
 - **Look at the window** before trusting a change to it. The job log holds pictures of four pages as base64 JPEG, between `PICTURE window0.png` and `PICTURE END`, each line starting with `PIC:`.
-- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c`, `test_record.c`, `test_patterns.c`, `test_window.c` and the others in `tests/`):
+- **Tests without an iPad:** `tests/run.sh` runs all of them, as GitHub does, or only the ones you name (`tests/run.sh test_core test_train`).
 
   ```
-  gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror \
-    -fsanitize=address,undefined core/*.c tests/test_core.c -lm -o /tmp/test_core && /tmp/test_core
+  tests/run.sh
   python3 tests/test_link.py        # needs: pip install lupa
   ```
 
-  `SEED=5 /tmp/test_core` tries other random key presses. They have found real bugs, so run a few seeds after changing `pages.c`.
+  `SEED=5 tests/run.sh test_core` tries other random key presses. They have found real bugs, so run a few seeds after changing `pages.c`.
 - `tools/pictures.py FOLDER` draws the manual's pictures from the real core. Run it again when keys or colors change.
 - **Threads:** keys and knobs go into queues, the audio thread empties them, changes the song and plays it, and everyone else reads a published copy. Nothing may change the song from outside the audio thread. The top of `core/agar.h` has the details.
 - **Saved songs** are plain text (`agar_save` in `core/song.c`). Unknown words are skipped and missing ones get their normal value, so old and new versions can open each other's songs. The patterns that don't play come after the first `end`, where older versions stop reading: they open the pattern that played. Never change the `id` of a parameter.

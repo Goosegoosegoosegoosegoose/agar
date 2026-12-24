@@ -12,21 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_core.c -lm -o /tmp/test_core && /tmp/test_core
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_learn.c -lm -o /tmp/test_learn && /tmp/test_learn
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_roll.c -lm -o /tmp/test_roll && /tmp/test_roll
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_record.c -lm -o /tmp/test_record && /tmp/test_record
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_window.c -lm -o /tmp/test_window && /tmp/test_window
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_patterns.c -lm -o /tmp/test_patterns && /tmp/test_patterns
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_when.c -lm -o /tmp/test_when && /tmp/test_when
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_note.c -lm -o /tmp/test_note && /tmp/test_note
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_help.c -lm -o /tmp/test_help && /tmp/test_help
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_sound.c -lm -o /tmp/test_sound && /tmp/test_sound
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_answers.c -lm -o /tmp/test_answers && /tmp/test_answers
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_ear.c -lm -o /tmp/test_ear && /tmp/test_ear
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_play.c -lm -o /tmp/test_play && /tmp/test_play
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_see.c -lm -o /tmp/test_see && /tmp/test_see
-      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_train.c -lm -o /tmp/test_train && /tmp/test_train
+      - run: tests/run.sh
       - run: pip install --break-system-packages lupa && python3 tests/test_link.py
   ipad:
     needs: core
@@ -40,7 +26,7 @@ jobs:
       - name: Make the Xcode project
         run: |
           xcodebuild -version
-          brew install xcodegen
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen || brew install xcodegen
           xcodegen generate
       - name: Build for the iPad
         run: |

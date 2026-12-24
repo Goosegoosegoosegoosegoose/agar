@@ -200,6 +200,19 @@ Row 3 of the **Division** page: **Forward**, **Reverse** from the last step to t
 
 Tap **Random** for its page. Row 1 moves the notes along the scale, row 2 changes the velocity, row 3 the length. Every step gets its own amount and keeps it, so it is a part of the pattern: the roll shows it, and Freeze turns it into notes. **Drift** (row 4) says how often a step gets a new one. **New** (row 4, key 16) throws all of them again.
 
+### Every key answers
+
+You always see what a press did, on the grid and in the window:
+
+| Answer | On the grid | In the window |
+| --- | --- | --- |
+| Changed | The keys that look different go back to their old look once, and then stay new | A card in the color of what you changed, with the old value and the new one |
+| It was like that already | Only the white flash of the touch | A plain card says so |
+| Not possible now | The key blinks red twice | A card with a red edge says what is in the way |
+| It waits | What waits blinks slowly until it happens | A card stays that long |
+
+If the change can't be seen on the open page, its parameter in row 6 and its track in row 7 blink instead.
+
 ### The map
 
 The **Map**, in Petri mode, is where everything to learn and practice is. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
