@@ -37,6 +37,7 @@
         @"2.  Open AUM, add a MIDI track and pick Petri.\n\n"
         @"3.  In AUM's MIDI routing, connect \"Agar notes\" to a synth.\n\n"
         @"4.  Press play in AUM.\n\n"
+        @"Without a synth: add an audio channel, and pick Petri with sounds as its instrument.\n\n"
         @"The grid lights up by itself. If it stays dark, open Petri in AUM and read its last line.\n\n"
         @"For a heading font of your own, hold the word Petri at the top of its window in AUM.\n\n"
         @"Version %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
