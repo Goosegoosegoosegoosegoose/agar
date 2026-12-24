@@ -6,7 +6,10 @@ const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required
 await c.addInitScript(()=>{ // a grid with Petri's script, a synth, a keyboard
   const sent=window.sent={grid:[],synth:[]}; const port=(name,to)=>({name,manufacturer:'',send(m){ to.push([...m]); if(name.startsWith('iii')) for(let i=0;i<m.length;i+=3){ if(m[i]===0xAE&&m[i+1]===3) !window.unplugged&&setTimeout(()=>window.fromGrid([0xAE,3,66]),5); if(m[i]===0xAE&&m[i+1]===4&&!window.unplugged) setTimeout(()=>window.fromGrid([0xAE,4,m[i+2]]),5);} }});
   const inGrid={name:'iii grid',manufacturer:'x'}, inKeys={name:'Keyboard',manufacturer:''}; window.fromGrid=d=>inGrid.onmidimessage&&inGrid.onmidimessage({data:new Uint8Array(d)}); window.fromKeys=d=>inKeys.onmidimessage&&inKeys.onmidimessage({data:new Uint8Array(d)});
-  navigator.requestMIDIAccess=async()=>({inputs:new Map([['a',inGrid],['b',inKeys]]),outputs:new Map([['c',port('iii grid',sent.grid)],['d',port('Synth',sent.synth)]])});
+  // an instrument with lights: CC 20 column, 21 row, 22 color, and it answers when it is asked for a setting (NRPN 299)
+  const inPads={name:'LinnStrument MIDI',manufacturer:''}, cc={}; window.board={}; window.settings={36:5,136:5,272:200}; const pads={name:'LinnStrument MIDI',manufacturer:'',send(m){ for(let i=0;i<m.length;i+=3){ cc[m[i+1]]=m[i+2]; if(m[i+1]===22) board[cc[21]*25+cc[20]-1]=m[i+2];
+    if(m[i+1]===38&&cc[99]===2&&cc[98]===43){ const k=cc[6]<<7|cc[38], v=settings[k]; if(v!==undefined) setTimeout(()=>{ for(const d of [[99,k>>7],[98,k&127],[6,v>>7],[38,v&127],[101,127],[100,127]]) inPads.onmidimessage&&inPads.onmidimessage({data:new Uint8Array([0xB0,...d])}); },3); } } }};
+  navigator.requestMIDIAccess=async()=>({inputs:new Map([['a',inGrid],['b',inKeys],['e',inPads]]),outputs:new Map([['c',port('iii grid',sent.grid)],['d',port('Synth',sent.synth)],['f',pads]])});
 });
 const p=await c.newPage(); p.on('pageerror',e=>console.log('ERROR',e.stack||e)); p.on('console',m=>m.type()==='error'&&console.log('console',m.text()));
 const ok=(what,is,more='')=>{ if(!is) bad++; console.log(is?'ok  ':'FAIL',what,more); };
@@ -32,6 +35,10 @@ await p.getByLabel('Notes to').selectOption('Synth'); await p.getByLabel('Record
 await p.keyboard.press('Space'); await wait(1500); ok('synth gets notes', await ev(()=>sent.synth.filter(m=>m[0]>>4===9).length>5), await ev(()=>sent.synth.length)); await p.keyboard.press('Space'); await wait(200);
 await ev(()=>sent.synth.length=0); await ev(()=>fromKeys([0x90,64,100])); await wait(150); await ev(()=>fromKeys([0x80,64,0])); await wait(150); ok('keyboard plays the track', await ev(()=>sent.synth.some(m=>m[0]>>4===9&&m[1]===64)), JSON.stringify(await ev(()=>sent.synth)));
 ok('and ends', await ev(()=>sent.synth.some(m=>m[0]>>4===8&&m[1]===64)));
+// the lights of the pads: every pad has the color of its note, also an octave higher, and gives it back
+const right=octave=>p.evaluate(o=>{ const a=petri.P.web_pads(), all=new Uint8Array(petri.P.memory.buffer,a,128); let n=0; for(let r=0;r<8;r++) for(let c=0;c<25;c++) if(board[r*25+c]!==all[30+5*r+c+12*o]) n++; return n; },octave);
+ok('pads stay as they are until asked', await ev(()=>Object.keys(board).length===0)); await p.getByRole('button',{name:'Light up its pads'}).click(); await wait(1500); ok('pads have the scale', await right(0)===0, await right(0)); await ev(()=>{settings[36]=6}); await wait(2500); ok('an octave higher too', await right(1)===0, await right(1));
+await ev(()=>sent.synth.length=0); await wait(600); ok('its answers never reach the synth', await ev(()=>sent.synth.length===0)); await p.getByRole('button',{name:'Light up its pads'}).click(); await wait(300); ok('pads have their own lights again', await ev(()=>Object.values(board).every(v=>v===0)));
 await p.locator('#tabs button').nth(2).click(); await p.keyboard.press('Space'); await wait(3400); await ev(()=>fromKeys([0x90,65,100])); await wait(300); await ev(()=>fromKeys([0x80,65,0])); await wait(200); await p.locator('#tabs button').nth(2).click(); await p.keyboard.press('Space'); await wait(300); ok('recorded into Biblion', /notes 1 65|notes \d .*\b65\b/.test(await ev(()=>petri.store().split('track 5')[1].split('track 6')[0])), await ev(()=>petri.words.title));
 await ev(()=>window.unplugged=true); await wait(4600); ok('grid unplugged is noticed', !(await ev(()=>document.getElementById('status').textContent)).includes('Grid connected'));
 // save, open, come back

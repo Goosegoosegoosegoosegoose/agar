@@ -215,6 +215,7 @@ function look() {
   const help = !!P.web_help();
   if (help !== helpLit) { helpLit = help; press($("help"), help); }
   grid.lights();
+  pads.paint();
   repaint = false;
 }
 
@@ -551,25 +552,111 @@ const grid = {
     const at = P.web_light_bytes(), all = bytes.slice(at, at + n);
     for (let i = 0; i < n; i += 192) this.send(all.slice(i, i + 192));
   }};
+// An instrument whose pads have lights, in 8 rows. Its layout is read from it, so the colors are on the right pads after a
+// change of octave, tuning or split too. Messages: CC 20 column, 21 row, 22 color. Settings are NRPNs, and NRPN 299 asks for one.
+const pads = {
+  out: null, input: null, on: keep.get("pads", false), shows: false, columns: 25, now: new Uint8Array(200).fill(255), turn: 0, asking: 0, touched: 0, part: {}, waiting: [],
+  // split on, the chosen side, where it begins, row offset, custom offset, left-handed, light preset, channel per note, bend range, octave, transpose, transposed lights. Plus 100: the right split
+  set: {200: 0, 201: 0, 202: 12, 227: 5, 253: 28, 246: 0, 247: 0, 0: 0, 19: 48, 36: 5, 37: 7, 38: 7, 100: 0, 119: 48, 136: 5, 137: 7, 138: 7, 272: 200},
+  find() {
+    const is = p => /linnstrument/i.test(p.name), out = [...access.outputs.values()].find(is) || null;
+    if (out === this.out) return;
+    this.out = out;
+    this.input = [...access.inputs.values()].find(is) || null;
+    this.shows = false;
+    if (out && this.on) this.start();
+  },
+  start() {
+    if (!this.out) return;
+    this.shows = true;
+    this.now.fill(255);  // unknown
+    this.waiting = Object.keys(this.set).map(Number);
+    if (!midiIn && this.input) { keep.set("in", this.input.name); chooseMidi(); }
+  },
+  stop() {  // color 0 is the pad's own light again. A pattern that was made on the instrument is opened anew
+    if (!this.shows) return;
+    this.shows = false;
+    for (let r = 0; r < 8; r++) { const m = [0xB0, 21, r]; for (let c = this.columns; c; c--) m.push(0xB0, 20, c, 0xB0, 22, 0); this.send(m); }
+    if (this.set[247] > 8) this.send(this.nrpn(247, this.set[247]));
+  },
+  send(m) { try { this.out.send(m); } catch (e) { this.shows = false; } },
+  nrpn: (which, value) => [0xB0, 99, which >> 7, 0xB0, 98, which & 127, 0xB0, 6, value >> 7, 0xB0, 38, value & 127, 0xB0, 101, 127, 0xB0, 100, 127],
+  ask() {  // four times a second, and never while it is played: every setting once in a second and a half
+    if (!this.shows || performance.now() - this.touched < 500) return;
+    const all = Object.keys(this.set).map(Number).filter(k => k < 263 || k > 272);
+    const now = this.waiting.length ? this.waiting.splice(0, 6) : [0, 1, 2].map(i => all[(this.asking * 3 + i) % all.length]);
+    if (this.set[227] === 13 && this.set[263] === undefined) for (let r = 0; r < 8; r++) now.push(263 + r);  // the notes of a guitar tuning
+    this.asking++;
+    for (const k of now) this.send(this.nrpn(299, k));
+    if (this.asking % 2) { const r = this.turn++ % 8; this.now.fill(255, r * 25, r * 25 + 25); }  // a row again: it may have shown its settings meanwhile
+  },
+  heard(a, b, v) {  // an answer, or part of one? Then it isn't music
+    if (a >> 4 === 9 || a >> 4 === 8) this.touched = performance.now();
+    if (a >> 4 !== 11 || !(b === 6 || b === 38 || b >= 96 && b <= 101)) return false;
+    const p = this.part;
+    if (b === 99) { p.which = v << 7; p.value = undefined; } else if (b === 98) p.which = p.which & ~127 | v; else if (b === 101 || b === 100) p.which = undefined;
+    else if (b === 6) p.value = v << 7;
+    else if (b === 38 && p.which !== undefined && p.value !== undefined) {
+      const was = this.set[p.which];
+      this.set[p.which] = p.value | v;
+      if (was !== this.set[p.which] && !this.waiting.length && p.which < 263) this.waiting = Object.keys(this.set).map(Number).filter(k => k !== 272);  // one changed, so others may have too
+      if (p.which === 272) this.columns = this.set[272] === 128 ? 16 : 25;
+    }
+    return true;
+  },
+  note(c, r) {  // what this pad plays. c counts from 1 at the left, r from 0 at the bottom
+    const s = this.set, w = this.columns, right = s[200] && c >= s[202], q = right || (!s[200] && s[201]) ? 100 : 0;
+    let by = s[227], from = 30;
+    if (by === 127) by = 0;
+    else if (by === 13) { from = s[263 + r] ?? [30, 35, 40, 45, 50, 55, 59, 64][r]; by = 0; }
+    else if (by === 0) { by = right ? w + 1 - s[202] : s[200] ? s[202] - 1 : w; if (right) from -= s[202] - 1; }
+    else {
+      if (by === 12) by = s[253] === 33 ? -17 : s[253] - 16;
+      if (by === -17) { by = -5; from = r < 2 ? 64 : 65; } else if (by >= 12) from = 18; else if (by <= -12) from = 18 - 7 * by; else if (by < 0) from = 65;
+    }
+    return from + r * by + (s[246] ? w - c : c - 1) - s[q + 38] + s[q + 37] + (s[q + 36] - 5) * 12;
+  },
+  paint() {
+    if (!this.shows) return;
+    const at = P.web_pads(), s = this.set, w = this.columns;
+    memory();
+    const all = bytes.subarray(at, at + 226), exact = all[224], corner = all[225], like = s[227] === 5 && !s[246] && (!s[200] || [36, 37, 38].every(k => s[k] === s[k + 100]));
+    const by = this.note(1, 0) - corner, up = Math.round(by / 6), over = by - 5 * up, some = new Map(), m = [];
+    if (exact && !like) for (let k = 95; k >= 0; k--) if (all[128 + k] !== 7) some.set(corner + 5 * (7 - (k >> 4)) + k % 16, all[128 + k]);
+    let row = -1, sent = 0;
+    for (let r = 0; r < 8 && sent < 50; r++) for (let c = w; c; c--) {
+      const n = this.note(c, r), y = 7 - r - up, x = c - 1 + over;
+      const color = !exact ? (n >= 0 && n < 128 ? all[n] : 7) : like ? (y >= 0 && y < 6 && x >= 0 && x < 16 ? all[128 + y * 16 + x] : 7) : some.get(n) ?? 7;
+      if (this.now[r * 25 + c - 1] === color) continue;
+      this.now[r * 25 + c - 1] = color;
+      if (row !== r) m.push(0xB0, 21, row = r);
+      m.push(0xB0, 20, c, 0xB0, 22, color);
+      sent++;
+    }
+    if (m.length) this.send(m);
+  }};
 async function openMidi() {
   if (access || !navigator.requestMIDIAccess) return !!access;
   try { access = await navigator.requestMIDIAccess(); } catch (e) { return false; }
-  access.onstatechange = () => { chooseMidi(); if (panel === "midi") showPanel(); };
+  access.onstatechange = () => { chooseMidi(); pads.find(); if (panel === "midi") showPanel(); };
   chooseMidi();
+  pads.find();
   setInterval(() => grid.look(), 500);
+  setInterval(() => pads.ask(), 250);
   grid.look();
   keep.set("midi", true);
   return true;
 }
 // While Rec is on the core plays and records it. Otherwise it plays the sound of the chosen track, as a host would do it.
 const playing = new Map();
-function instrument(a, b, v = 0) {
-  const kind = a >> 4, id = (a & 15) << 7 | b, now = (m) => { sound.midi(clock(), 0, ...m); if (midiOut) try { midiOut.send(m); } catch (e) {} };
+function instrument(each, a, b, v = 0) {  // each: every note has a channel of its own
+  const kind = a >> 4, id = (a & 15) << 7 | b, own = P.web_channel(P.web_track()) - 1, now = (m, live) => { sound.live = own; if (live) sound.range[2] = pads.set[19]; sound.midi(clock(), live ? 3 : 0, ...m); if (midiOut) try { midiOut.send(m); } catch (e) {} };
   P.web_instrument(0, a, b, v);
   if (kind === 8 || kind === 9) {
-    if (playing.has(id)) { now([0x80 | playing.get(id), b, 0]); playing.delete(id); }
-    if (kind === 9 && v && !P.web_recording()) { const ch = P.web_channel(P.web_track()) - 1; playing.set(id, ch); now([0x90 | ch, b, v]); }
-  } else if ((kind === 14 || kind === 11) && !P.web_recording()) now([kind << 4 | P.web_channel(P.web_track()) - 1, b, v]);
+    const was = playing.get(id);
+    if (was) { now([0x80 | was.ch, b, 0], was.live); playing.delete(id); }
+    if (kind === 9 && v && !P.web_recording()) { const ch = each ? a & 15 : own; playing.set(id, {ch, live: each}); now([0x90 | ch, b, v], each); }
+  } else if (!P.web_recording() && (each || kind === 14 || kind === 11)) now([kind << 4 | (each ? a & 15 : own), b, v], each);
 }
 function chooseMidi() {
   const find = (ports, name) => [...ports.values()].find(p => p.name === name) || null;
@@ -577,7 +664,13 @@ function chooseMidi() {
   const i = find(access.inputs, keep.get("in", ""));
   if (midiIn && midiIn !== i) midiIn.onmidimessage = null;
   midiIn = i;
-  if (i) i.onmidimessage = e => { sound.open(); if (e.data[0] >= 0x80 && e.data[0] < 0xF0) instrument(...e.data); };
+  const listen = p => { if (p) p.onmidimessage = e => {
+    if (e.data[0] < 0x80 || e.data[0] >= 0xF0 || (p === pads.input && pads.heard(...e.data)) || p !== midiIn) return;
+    sound.open();
+    instrument(p === pads.input && pads.set[0] === 1, ...e.data);
+  }; };
+  listen(i);
+  if (pads.input !== i) listen(pads.input);
   status();
 }
 
@@ -657,8 +750,15 @@ const PANELS = {
     if (!access) { const p = el("p", "soft", "The browser asks you once if this page may use MIDI."); return [button("Connect MIDI", async () => { if (await openMidi()) showPanel(); else p.textContent = "The browser said no. MIDI may be switched off for this page."; }), p]; }
     const names = ports => [["", "None"], ...[...ports.values()].map(p => [p.name, p.name])], pick = (k, v) => { keep.set(k, v); chooseMidi(); };
     return [field("Notes to", select(names(access.outputs), midiOut ? midiOut.name : "", v => pick("out", v), "Notes to")), field("Record from", select(names(access.inputs), midiIn ? midiIn.name : "", v => pick("in", v), "Record from")),
+      ...pads.out ? [field(pads.out.name, padsKey()), el("p", "soft", "The scale of your track, the notes it plays and what Learn shows, on the pads. Switch it off and the usual lights are back.")] : [],
       el("p", "soft", grid.port ? "The grid is connected. Its lights follow this page." : "A grid with Petri's script is found by itself.")];
   }};
+function padsKey() {
+  const b = button("Light up its pads", () => { pads.on = !pads.on; keep.set("pads", pads.on); if (pads.on) pads.start(); else pads.stop(); showPanel(); });
+  b.setAttribute("aria-label", "Light up its pads");
+  press(b, pads.shows);
+  return b;
+}
 const say = s => { if ($("note")) $("note").textContent = s; };
 function showPanel(name = panel) {
   panel = name;
@@ -743,9 +843,10 @@ async function start() {
   const frame = t => { if (t - last > 30 || (page === ROLL && !$("playhead").hidden && t - last > 14)) { last = t; look(); } requestAnimationFrame(frame); };
   requestAnimationFrame(frame);
   setInterval(autosave, 2000);
-  addEventListener("pagehide", autosave);
+  addEventListener("pagehide", () => { autosave(); pads.stop(); });
+  addEventListener("pageshow", e => { if (e.persisted && pads.on && pads.out) pads.start(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) autosave(); tick(); });
   if (keep.get("midi", false) && navigator.requestMIDIAccess) openMidi();
-  window.petri = {P, sound, look, tick, restore, store, get state() { return state; }, get words() { return wordsNow; }, get page() { return NAMES[page]; }, get done() { return done; }};
+  window.petri = {P, sound, look, tick, restore, store, get state() { return state; }, get words() { return wordsNow; }, get page() { return NAMES[page]; }, get done() { return done; }, pads};
 }
 start().catch(e => { console.error(e); $("wait").textContent = "Petri could not start in this browser. It needs WebAssembly: try the newest version of Chrome, Safari, Edge or Firefox."; });

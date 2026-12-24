@@ -10,9 +10,12 @@ class Sound {
     this.kit = USUAL.slice();
     this.level = Array(16).fill(1);
     this.voices = [];
-    this.bend = [Array(16).fill(0), Array(16).fill(0)];    // in cents, [notes, MPE]
-    this.press = [Array(16).fill(0), Array(16).fill(0)];
-    this.slide = [Array(16).fill(.5), Array(16).fill(.5)];
+    const each = v => [0, 1, 2].map(() => Array(16).fill(v));  // plain notes, MPE, an instrument that is played live with a channel per note
+    this.bend = each(0);  // in cents
+    this.press = each(0);
+    this.slide = each(.5);
+    this.range = [2, 48, 48];  // how far they bend, in half steps
+    this.live = 0;  // the channel whose sound the live one has
     this.pedal = Array(16).fill(false);
   }
 
@@ -53,11 +56,11 @@ class Sound {
   get running() { return this.ctx && this.ctx.state === "running"; }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, .02); }
 
-  midi(at, cable, a, b, d) {  // cable 0: plain notes, 2: MPE
-    const ch = a & 15, mpe = cable === 2 ? 1 : 0, kind = a >> 4;
+  midi(at, cable, a, b, d) {  // cable 0: plain notes, 2: MPE, 3: live
+    const ch = a & 15, mpe = cable === 2 ? 1 : cable === 3 ? 2 : 0, kind = a >> 4;
     if (kind === 9 && d) return this.start(at, mpe, ch, b, d);
     if (kind === 8 || kind === 9) return this.end(at, mpe, ch, b);
-    if (kind === 14) this.bend[mpe][ch] = ((d << 7 | b) - 8192) / 8192 * (mpe ? 4800 : 200);
+    if (kind === 14) this.bend[mpe][ch] = ((d << 7 | b) - 8192) / 8192 * this.range[mpe] * 100;
     else if (kind === 13) this.press[mpe][ch] = b / 127;
     else if (kind === 11 && b === 74) this.slide[mpe][ch] = d / 127;
     else if (kind === 11 && b === 64) { this.pedal[ch] = d > 63; if (d < 64) for (const v of this.voices.slice()) if (v.waits && v.ch === ch) this.release(v, at); return; }
@@ -73,9 +76,9 @@ class Sound {
   }
   start(at, mpe, ch, note, velocity) {
     if (!this.running || !this.on) return;
-    const kit = mpe ? "Reed" : this.kit[ch];
+    const own = mpe === 2 ? this.live : ch, kit = mpe === 1 ? "Reed" : this.kit[own];
     if (kit === "Off") return;
-    const c = this.ctx, loud = (velocity / 127) ** 1.5 * this.level[ch], amp = c.createGain(), swell = c.createGain();
+    const c = this.ctx, loud = (velocity / 127) ** 1.5 * this.level[own], amp = c.createGain(), swell = c.createGain();
     at = Math.max(at, c.currentTime);
     swell.connect(this.dry);
     const v = {mpe, ch, note, amp, swell, tuned: [], from: at, all: [], kit};
