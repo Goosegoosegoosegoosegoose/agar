@@ -15,6 +15,7 @@ static NSString *const kKey = @"learn";
         NSString *text = [NSUserDefaults.standardUserDefaults stringForKey:kKey];
         NSData *bytes = [text dataUsingEncoding:NSUTF8StringEncoding];
         if (bytes.length) agar_memory_load(&state->core, bytes.bytes, (int)bytes.length);
+        agar_today(&state->core, Today());
         _saved = agar_memory_changes(&state->core) + (bytes.length ? 1 : 0);  // taking it over counts as a change
         _queue = dispatch_queue_create("agar.memory", DISPATCH_QUEUE_SERIAL);
         _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _queue);
@@ -26,7 +27,14 @@ static NSString *const kKey = @"learn";
     return self;
 }
 
+// Which day it is here, counted from 1970: Train makes a new plan every day.
+static int Today(void) {
+    NSDate *now = NSDate.date;
+    return (int)floor((now.timeIntervalSince1970 + [NSTimeZone.localTimeZone secondsFromGMTForDate:now]) / 86400);
+}
+
 - (void)save {
+    agar_today(&_state->core, Today());
     uint32_t changes = agar_memory_changes(&_state->core);
     if (changes == _saved) return;
     char text[AGAR_MEMORY_TEXT];

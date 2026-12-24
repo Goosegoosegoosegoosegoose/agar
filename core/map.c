@@ -64,7 +64,7 @@ bool agar_on_map(int thing, int subject, int *mode, int *item, const char **name
 
 int agar_learn_subject(const agar_learn *l) {
     switch (l->mode) {
-        case LEARN_LIST: return l->kind == LIST_CHORDS ? ABOUT_PROGRESSIONS : l->kind == LIST_FADE ? ABOUT_SCALES : l->kind == LIST_ECHO ? ABOUT_SOLOS : l->kind >= LIST_PAGES ? l->kind - LIST_PAGES : ABOUT_EVERYTHING;
+        case LEARN_LIST: return l->kind == LIST_TRAIN ? ABOUT_EVERYTHING : l->kind == LIST_CHORDS ? ABOUT_PROGRESSIONS : l->kind == LIST_FADE ? ABOUT_SCALES : l->kind == LIST_ECHO ? ABOUT_SOLOS : l->kind >= LIST_PAGES ? l->kind - LIST_PAGES : ABOUT_EVERYTHING;
         case LEARN_PAGE: return subject_of(agar_page_chapter(l->item));
         case LEARN_FADE: return ABOUT_SCALES;
         case LEARN_ECHO: return ABOUT_SOLOS;
@@ -121,6 +121,7 @@ static agar_field *add(agar_field *out, int *count, int key, int wide, int hue, 
 int agar_list_fields(const agar_song *s, const agar_memory *m, agar_field out[AGAR_FIELDS]) {
     const agar_learn *l = &s->learn;
     int count = 0;
+    if (l->kind == LIST_TRAIN) return agar_train_fields(s, m, out);
     if (l->kind == LIST_CHORDS) {
         for (int i = 0; i < AGAR_KINDS; i++) {
             char name[40];
@@ -187,6 +188,7 @@ int agar_learn_lines(const agar_song *s, agar_line out[AGAR_LINES]) {
     const agar_learn *l = &s->learn;
     int count = 0, subject = agar_learn_subject(l), hue = agar_subject_hue(subject), chapters = 0;
     say(out, &count, LINE_MAP, 9, LEARN_LIST, LIST_MAP, "Map");
+    say(out, &count, LINE_MAP, 9, LEARN_LIST, LIST_TRAIN, "Train");
     if (subject == ABOUT_EVERYTHING) {  // the same thing on every subject
         for (int x = 0; x < AGAR_SUBJECTS; x++) {
             int mode, item;

@@ -95,6 +95,13 @@ int agar_memory_save(agar_core *c, char *out, int size) {
     PUT("read %u %u %u %u\n", m.read[0] & 0xFFFF, m.read[0] >> 16, m.read[1] & 0xFFFF, m.read[1] >> 16);
     for (int t = 0; t <= LEARN_SEEK - LEARN_HEAR; t++) for (int i = 0; i < AGAR_SUBJECTS; i++) if (m.rank[t][i].level) PUT("rank %d %d %d %d %d %d\n", t, i, m.rank[t][i].level, m.rank[t][i].reached, m.rank[t][i].best, m.rank[t][i].slipped);
     if (m.staff) PUT("staff 1\n");
+    for (int i = 0; i < AGAR_COURSES; i++) if (m.days[i]) PUT("course %d %d\n", i, m.days[i]);
+    if (m.at.day) PUT("at %d %d\n", m.at.day, m.at.over);
+    if (m.today.count) PUT("today %d %d %d\n", m.today.date, m.today.count, m.today.over);
+    for (int i = 0; i < m.today.count && i < AGAR_TASKS; i++) PUT("part %d %d %d %d %d %d\n", i, m.today.task[i].mode, m.today.task[i].item, m.today.task[i].level, m.today.task[i].goal, m.today.task[i].staff);
+    for (int i = 0; i < AGAR_FIND_KINDS; i++) if (m.race[i]) PUT("race %d %d\n", i, m.race[i]);
+    if (m.last_date) PUT("row %d %d\n", m.last_date, m.in_a_row);
+    for (int t = 0; t < LEARN_MODES; t++) for (int i = 0; i < AGAR_SUBJECTS; i++) if (m.seen[t][i]) PUT("seen %d %d %d\n", t, i, m.seen[t][i]);
     for (int i = 0; i < MEM_ITEMS; i++)
         if (m.item[i].right || m.item[i].wrong) PUT("item %d %d %d %d %d\n", i, m.item[i].need, m.item[i].right, m.item[i].wrong, m.item[i].run);
     for (int i = 0; i < MEM_SCALES; i++) for (int k = 0; k < 12; k++)
@@ -139,6 +146,29 @@ bool agar_memory_load(agar_core *c, const char *text, int length) {
             for (int k = 0; k < 4; k++) v[k] = number(&p, end, k < 2 ? AGAR_LEVELS + 1 : k < 3 ? 60000 : 1);
             if (t > LEARN_SEEK - LEARN_HEAR || i == AGAR_SUBJECTS) continue;
             m.rank[t][i] = (agar_rank){(uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[3], (uint16_t)v[2]};
+        } else if (!strcmp(w, "course")) {
+            int i = number(&p, end, AGAR_COURSES), bits = number(&p, end, 0xFFFF);
+            if (i < AGAR_COURSES) m.days[i] = (uint16_t)bits;
+        } else if (!strcmp(w, "at")) {
+            m.at.day = (uint8_t)number(&p, end, AGAR_TODAY + 1);
+            m.at.over = (uint8_t)number(&p, end, 255);
+        } else if (!strcmp(w, "today")) {
+            m.today.date = (uint16_t)number(&p, end, 0xFFFF);
+            m.today.count = (uint8_t)number(&p, end, AGAR_TASKS);
+            m.today.over = (uint8_t)number(&p, end, 255);
+        } else if (!strcmp(w, "part")) {
+            int i = number(&p, end, AGAR_TASKS), v[5];
+            for (int k = 0; k < 5; k++) v[k] = number(&p, end, 255);
+            if (i < AGAR_TASKS) m.today.task[i] = (agar_task){(uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2], (uint8_t)v[3], v[4] > 0};
+        } else if (!strcmp(w, "race")) {
+            int i = number(&p, end, AGAR_FIND_KINDS), most = number(&p, end, 999);
+            if (i < AGAR_FIND_KINDS) m.race[i] = (uint16_t)most;
+        } else if (!strcmp(w, "row")) {
+            m.last_date = (uint16_t)number(&p, end, 0xFFFF);
+            m.in_a_row = (uint16_t)number(&p, end, 0xFFFF);
+        } else if (!strcmp(w, "seen")) {
+            int t = number(&p, end, LEARN_MODES), i = number(&p, end, AGAR_SUBJECTS), date = number(&p, end, 0xFFFF);
+            if (t < LEARN_MODES && i < AGAR_SUBJECTS) m.seen[t][i] = (uint16_t)date;
         } else if (!strcmp(w, "fade")) {
             int i = number(&p, end, MEM_SCALES), k = number(&p, end, 12), tenths = number(&p, end, 60000), dark = number(&p, end, 255);
             if (i == MEM_SCALES || k == 12) continue;
@@ -146,6 +176,12 @@ bool agar_memory_load(agar_core *c, const char *text, int length) {
             m.in_dark[i][k] = (uint8_t)dark;
         }
     }
+    for (int i = 0; i < m.today.count; i++) {  // a plan that can't be followed is made again
+        const agar_task *t = &m.today.task[i];
+        bool good = t->goal && t->goal < 100 && (agar_exercise(t->mode) ? t->item < AGAR_SUBJECTS && t->level && t->level <= agar_levels(t->mode, t->item) : t->mode == LEARN_FIND ? t->item < AGAR_FIND_KINDS : (t->mode == LEARN_FADE || t->mode == LEARN_ECHO) && t->item < AGAR_WAYS);
+        if (!good) memset(&m.today, 0, sizeof m.today);
+    }
+    m.today.over &= (uint8_t)((1 << m.today.count) - 1);
     int was = 1;  // take it back if it hasn't been picked up, wait if it is being copied right now
     while (!atomic_compare_exchange_weak(&c->practice.bringing, &was, 3) && was != 0) was = 1;
     memcpy(&c->practice.brought, &m, sizeof m);
@@ -394,6 +430,7 @@ static void fade_done(agar_core *c, int key) {
         l->turn = TURN_RIGHT;
     }
     int turn = l->turn;
+    if (agar_train_turn(c, turn == TURN_RIGHT)) return;
     fade_run(c, base);  // the last note is the first of the next run
     l->turn = (uint8_t)turn;
 }
@@ -467,9 +504,10 @@ static agar_name any_name(agar_core *c, int pc) {  // as the chosen key spells i
     return (agar_name){0, 0};
 }
 
+static int find_keys(const agar_learn *l) { return l->race ? 80 : LEARN_KEYS; }  // in a race row 6 is the time
 static int middle_key(agar_core *c, int pc, int up) {  // with room on the grid for an interval above it
     int best = NO_KEY, least = 1000;
-    for (int k = 0; k < LEARN_KEYS; k++) {
+    for (int k = 0; k < find_keys(open_now(c)); k++) {
         int away = abs(2 * (k % 16) - 15) + abs(k / 16 - 3) * 4 + (int)dice(&c->practice, 9);
         if (mod(agar_learn_note(&c->song, k), 12) != pc || agar_shape_key(k, up) < 0 || away >= least) continue;
         least = away;
@@ -494,7 +532,7 @@ static void ask(agar_core *c) {
     l->turn = TURN_YOURS;
     l->blink = l->from_key = NO_KEY;
     for (int tries = 0; tries < 6; tries++) {  // not the same one twice in a row
-        l->ask = KINDS[clamp(l->kind, 0, AGAR_FIND_KINDS - 1)][dice(p, 8)];
+        do l->ask = KINDS[clamp(l->kind, 0, AGAR_FIND_KINDS - 1)][dice(p, 8)]; while (l->race && l->ask == ASK_EVERY);  // that takes too long
         l->minor = k.minor;
         l->from = k.root;
         switch (l->ask) {
@@ -568,7 +606,7 @@ static int meant_key(agar_core *c, int from) {  // the shape from the white key,
     const agar_learn *l = open_now(c);
     if (l->ask == ASK_INTERVAL && l->from_key != NO_KEY) return agar_shape_key(l->from_key, ASKED[l->what].up);
     int best = NO_KEY, least = 1000;
-    for (int k = 0; k < LEARN_KEYS; k++) {
+    for (int k = 0; k < find_keys(l); k++) {
         int away = abs(k / 16 - from / 16) * 2 + abs(k % 16 - from % 16);
         if (!right_key(c, k) || found(l, k) || away >= least) continue;
         least = away;
@@ -589,10 +627,33 @@ static void find_miss(agar_core *c, int from) {
     l->misses = c->practice.memory.item[c->practice.thing].wrong;
 }
 
+static void start_race(agar_core *c) {
+    agar_learn *l = open_now(c);
+    l->race = RACE_WAITS;  // for the first answer
+    l->score = 0;
+    l->race_best = c->practice.memory.race[l->kind];
+    ask(c);
+}
+
+static void end_race(agar_core *c) {
+    agar_practice *p = &c->practice;
+    agar_learn *l = open_now(c);
+    agar_practice_stop(c);
+    l->race = RACE_OVER;
+    l->turn = TURN_WAIT;
+    l->blink = l->from_key = NO_KEY;
+    if (l->score > p->memory.race[l->kind]) p->memory.race[l->kind] = l->score;
+    agar_train_seen(c);
+    keep(c);
+    if (l->day) later(c, 4, THEN_ASK);
+    agar_practice_say(c);
+}
+
 static void find_key(agar_core *c, int key) {
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
-    if (l->turn == TURN_RIGHT) return;  // it was answered
+    if (l->turn == TURN_RIGHT || l->race == RACE_OVER) return;  // it was answered
+    if (l->race == RACE_WAITS) { l->race = RACE_ON; l->from_ms = atomic_load(&c->now_ms) | 1; }
     if (!right_key(c, key)) { shake(c, key); find_miss(c, key); return; }
     if (l->ask == ASK_EVERY) {
         if (!found(l, key)) l->found_count++;
@@ -610,8 +671,9 @@ static void find_key(agar_core *c, int key) {
         l->best = p->memory.find_best;
         note_right(c, p->thing);
         l->runs = p->memory.item[p->thing].run;
+        l->score++;
     }
-    later(c, PAUSE, THEN_ASK);
+    later(c, l->race ? .22 : PAUSE, THEN_ASK);
 }
 
 // ---------------------------------------------------------------- Echo
@@ -671,6 +733,7 @@ static void new_phrase(agar_core *c) {
     }
     l->known = l->kind != 4;
     p->tries = 0;
+    p->missed = false;
     play_phrase(c);
 }
 
@@ -686,6 +749,7 @@ static void echo_key(agar_core *c, int key, int note) {
         l->known |= (uint16_t)(1u << p->at);
         l->turn = TURN_WRONG;
         l->streak = 0;
+        p->missed = true;
         p->wins = 0;
         if (!p->tries && far) note_miss(c, MEM_INTERVAL + far - 1);
         if (++p->tries >= 3 && l->count > 2) l->count--;  // a shorter one is next
@@ -836,7 +900,7 @@ static void begin(agar_core *c) {
     if (l->mode != LEARN_FOLLOW) l->track = (uint8_t)c->song.cur;
     switch (l->mode) {
         case LEARN_FADE: begin_fade(c); break;
-        case LEARN_FIND: l->best = c->practice.memory.find_best; ask(c); break;
+        case LEARN_FIND: l->best = c->practice.memory.find_best; if (l->race) start_race(c); else ask(c); break;
         case LEARN_ECHO: l->best = c->practice.memory.echo_best; if (l->count < 2) l->count = 3; new_phrase(c); break;
         case LEARN_FOLLOW: l->best = c->practice.memory.follow_best; begin_follow(c); break;
         case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: case LEARN_GAME: case LEARN_SEEK: agar_ear_begin(c); break;
@@ -848,12 +912,18 @@ static void open_item(agar_core *c, int mode, int item) {
     agar_song *s = &c->song;
     agar_learn *l = open_now(c);
     agar_practice *p = &c->practice;
+    if (agar_train_open(c, mode, item)) return;
+    if (!p->day.steps) p->day.day = 0;  // something else was opened: the day waits
+    bool race = mode == LEARN_RACE;
+    if (race) mode = LEARN_FIND;
     agar_practice_stop(c);
     int back = l->mode ? l->back : s->view;
     memset(l, 0, sizeof *l);
     l->back = (uint8_t)back;
     l->now = -1;
     l->wave = l->shake = l->blink = l->from_key = l->line = NO_KEY;
+    l->race = race;
+    if (p->day.day) agar_train_copy(c);
     if (agar_exercise(mode) && !agar_levels(mode, item)) { mode = LEARN_LIST; item = LIST_MAP; }  // there is no such exercise
     if (mode <= LEARN_OFF || mode >= LEARN_MODES) {
         s->view = back;
@@ -873,7 +943,7 @@ static void open_item(agar_core *c, int mode, int item) {
     l->mode = (uint8_t)mode;
     l->track = (uint8_t)s->cur;
     l->item = (uint8_t)(mode == LEARN_PAGE ? mod(item, agar_pages()) : mode == LEARN_LIST ? p->memory.last_page : 0);
-    l->kind = (uint8_t)(mode == LEARN_FIND ? clamp(item, 0, AGAR_FIND_KINDS - 1) : mode == LEARN_FOLLOW ? mod(item, AGAR_KINDS) : mode == LEARN_FADE || mode == LEARN_ECHO ? mod(item, AGAR_WAYS) : agar_exercise(mode) ? clamp(item, 0, AGAR_SUBJECTS - 1) : mode == LEARN_LIST ? clamp(item, 0, LIST_ECHO) : 0);
+    l->kind = (uint8_t)(mode == LEARN_FIND ? clamp(item, 0, AGAR_FIND_KINDS - 1) : mode == LEARN_FOLLOW ? mod(item, AGAR_KINDS) : mode == LEARN_FADE || mode == LEARN_ECHO ? mod(item, AGAR_WAYS) : agar_exercise(mode) ? clamp(item, 0, AGAR_SUBJECTS - 1) : mode == LEARN_LIST ? clamp(item, 0, LIST_TRAIN) : 0);
     if (mode == LEARN_PAGE && (p->memory.last_page != l->item + 1 || !(p->memory.read[l->item / 32] >> l->item % 32 & 1))) {
         p->memory.last_page = (uint8_t)(l->item + 1);
         p->memory.read[l->item / 32] |= 1u << l->item % 32;
@@ -883,18 +953,38 @@ static void open_item(agar_core *c, int mode, int item) {
     agar_practice_say(c);
 }
 
+void agar_open_item(agar_core *c, int mode, int item) { open_item(c, mode, item); }
+
+static bool turn_over(agar_core *c) {  // true: the next question isn't asked here
+    const agar_learn *l = open_now(c);
+    if (l->race && l->race != RACE_OVER) return false;  // all of a race is one turn
+    return agar_train_turn(c, l->turn == TURN_RIGHT && !c->practice.missed);
+}
+
 static void go_on(agar_core *c) {  // Next
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
+    if (l->day && l->between) { agar_train_go_on(c); return; }
     switch (l->mode) {
-        case LEARN_LIST: open_item(c, LEARN_PAGE, p->memory.last_page ? p->memory.last_page - 1 : 0); break;  // where you were
+        case LEARN_LIST:
+            if (l->kind != LIST_TRAIN) open_item(c, LEARN_PAGE, p->memory.last_page ? p->memory.last_page - 1 : 0);  // where you were
+            else {
+                int at = p->memory.at.day - 1, course = clamp(at, 0, AGAR_TODAY - 1) / AGAR_DAYS;
+                bool goes_on = at >= 0 && at < AGAR_TODAY, done = goes_on && p->memory.days[course] >> at % AGAR_DAYS & 1;
+                if (done && agar_next_day(&p->memory, course) < AGAR_DAYS) at = course * AGAR_DAYS + agar_next_day(&p->memory, course);  // the next one of the same course
+                else if (!goes_on || done) at = AGAR_TODAY;
+                open_item(c, LEARN_DAY, at);
+            }
+            break;
         case LEARN_PAGE:
             if (l->example + 1 < agar_page_examples(&c->song, l->item)) l->example++;
+            else if (agar_train_turn(c, true)) return;
             else open_item(c, LEARN_PAGE, l->item + 1);
             show_example(c);
             break;
         case LEARN_FADE:
             agar_practice_stop(c);
+            if (agar_train_turn(c, false)) return;
             p->stage = clamp(p->stage + 1, 0, last_stage(c));
             put_out(c);
             p->at = 0;
@@ -903,9 +993,14 @@ static void go_on(agar_core *c) {  // Next
             l->back_on = 0;
             l->tenths = 0;
             break;
-        case LEARN_FIND: agar_practice_stop(c); ask(c); break;
-        case LEARN_ECHO: new_phrase(c); break;
-        case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: case LEARN_GAME: case LEARN_SEEK: agar_practice_stop(c); agar_ear_ask(c); break;
+        case LEARN_FIND:
+            if (l->race && (!l->day || l->race != RACE_OVER)) { agar_practice_stop(c); start_race(c); break; }  // once more
+            if (turn_over(c)) return;
+            agar_practice_stop(c);
+            ask(c);
+            break;
+        case LEARN_ECHO: if (turn_over(c)) return; new_phrase(c); break;
+        case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: case LEARN_GAME: case LEARN_SEEK: if (turn_over(c)) return; agar_practice_stop(c); agar_ear_ask(c); break;
         default: open_item(c, LEARN_FOLLOW, l->kind + 1); break;
     }
     agar_practice_say(c);
@@ -914,10 +1009,11 @@ static void go_on(agar_core *c) {  // Next
 static void show_me(agar_core *c) {
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
+    if (l->day && l->between) return;
     switch (l->mode) {
         case LEARN_PAGE: show_example(c); break;
         case LEARN_FADE: fade_show(c); break;
-        case LEARN_FIND: if (l->turn != TURN_RIGHT) find_miss(c, l->from_key == NO_KEY ? 55 : l->from_key); break;
+        case LEARN_FIND: if (l->turn != TURN_RIGHT && l->race != RACE_OVER) find_miss(c, l->from_key == NO_KEY ? 55 : l->from_key); break;
         case LEARN_ECHO: play_phrase(c); break;
         case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: case LEARN_GAME: case LEARN_SEEK: agar_ear_show(c); break;
         default:
@@ -947,6 +1043,11 @@ bool agar_practice_key(agar_core *c, int key, int note) {
         if (listed(c, key, &mode, &item)) open_item(c, mode, item);
         return true;
     }
+    if (open_now(c)->day && open_now(c)->between) {  // on the way to the next part. Keys that play still play
+        if (agar_exercise(open_now(c)->mode) && key >= 80 && key < EAR_AGAIN) agar_train_open(c, LEARN_PART, key - 80);
+        return agar_no_note(open_now(c), key);
+    }
+    if (open_now(c)->race && key >= 80) { if (open_now(c)->race == RACE_OVER) { agar_practice_stop(c); start_race(c); agar_practice_say(c); } return true; }
     if (!agar_exercise(open_now(c)->mode) && (note < 0 || note > 127)) return false;
     switch (open_now(c)->mode) {
         case LEARN_FADE: fade_key(c, key, note); break;
@@ -963,7 +1064,7 @@ bool agar_practice_key(agar_core *c, int key, int note) {
 bool agar_practice_control(agar_core *c, int x) {
     int mode = open_now(c)->mode;
     if (x == K_NEXT && mode) go_on(c);
-    else if (x == K_SHOW && mode == LEARN_LIST && !open_now(c)->kind) open_item(c, LEARN_FIND, AGAR_FIND_KINDS - 1);  // Mixed
+    else if (x == K_SHOW && mode == LEARN_LIST) open_item(c, LEARN_LIST, open_now(c)->kind ? LIST_MAP : LIST_TRAIN);
     else if (x == K_SHOW && mode > LEARN_LIST) show_me(c);
     else return false;
     return true;
@@ -982,6 +1083,7 @@ bool agar_practice_do(agar_core *c, int command, int value) {
 
 void agar_practice_loaded(agar_core *c) {
     agar_practice_stop(c);
+    c->practice.day.day = 0;
     memset(open_now(c), 0, sizeof(agar_learn));
 }
 
@@ -992,8 +1094,11 @@ void agar_practice_tick(agar_core *c) {
     if (atomic_compare_exchange_strong(&p->bringing, &ready, 2)) {
         memcpy(&p->memory, &p->brought, sizeof p->memory);
         atomic_store(&p->bringing, 0);
+        p->memory.date = 0;
         keep(c);
     }
+    int date = atomic_load(&p->date);
+    if (date != p->memory.date) { p->memory.date = (uint16_t)date; keep(c); c->dirty = true; }  // another day has begun
     if (!l->mode) return;
     if (c->song.view != AV_KEYS) { agar_practice_loaded(c); return; }  // the page was left
     if (c->panic) agar_practice_stop(c);
@@ -1004,6 +1109,7 @@ void agar_practice_tick(agar_core *c) {
         bool tune = memcmp(basis, p->basis, 4 * sizeof *basis) != 0, layout = basis[4] != p->basis[4], moved = basis[5] != p->basis[5] || basis[6] != p->basis[6];
         memcpy(p->basis, basis, sizeof basis);
         bool again = l->mode == LEARN_FADE ? tune || layout : l->mode == LEARN_ECHO ? tune || layout || moved : l->mode > LEARN_PAGE && (tune || (l->mode == LEARN_HEAR && l->kind == ABOUT_NOTES && moved));
+        if (l->between) again = false;  // the next part begins with the new key anyway
         if (again || (l->mode == LEARN_PAGE && (tune || moved))) agar_practice_stop(c);
         if (l->mode == LEARN_PAGE && l->example >= agar_page_examples(&c->song, l->item)) l->example = 0;
         l->blink = moved || again ? NO_KEY : l->blink;
@@ -1013,9 +1119,12 @@ void agar_practice_tick(agar_core *c) {
         c->dirty = true;
     }
 
+    if (l->race == RACE_ON && (int)(atomic_load(&c->now_ms) - l->from_ms) >= AGAR_RACE_MS) end_race(c);
     if (p->then && c->now >= p->after) {
         int then = p->then;
         p->then = THEN_NOTHING;
+        if (then == THEN_PART) { agar_train_go_on(c); return; }
+        if ((then == THEN_ASK || then == THEN_PHRASE || then == THEN_HEAR) && turn_over(c)) return;
         if (then == THEN_ASK) ask(c);
         if (then == THEN_PHRASE) new_phrase(c);
         if (then == THEN_LISTEN) play_phrase(c);
@@ -1149,6 +1258,10 @@ static void find_words(const agar_song *s, agar_words *w) {
     else TELL("%s", l->ask == ASK_EVERY ? about : "Any octave");
     if (l->turn == TURN_RIGHT && l->misses && l->runs > 1) FACTS("Right %d times in a row now. You missed it %d time%s before", l->runs, l->misses, l->misses > 1 ? "s" : "");
     else FACTS("In a row: %d. Most so far: %d", l->streak, l->best);
+    if (l->race != RACE_OVER) return;
+    ASK("%d right", l->score);
+    TELL("%s", l->score > l->race_best ? l->race_best ? "That is a new best" : "That is your first one" : l->score == l->race_best && l->score ? "As good as your best" : "Next is another race");
+    FACTS("In 60 seconds. Best: %d", l->score > l->race_best ? l->score : l->race_best);
 }
 
 static void echo_words(const agar_song *s, agar_words *w) {
@@ -1175,11 +1288,18 @@ static void follow_words(const agar_song *s, agar_words *w) {
 
 void agar_practice_words(const agar_song *s, agar_words *w) {
     const agar_learn *l = &s->learn;
-    char title[48], text[400], page[48];
+    char title[48], text[400], page[64];
     memset(w, 0, sizeof *w);
     switch (l->mode) {
         case LEARN_LIST:
-            if (l->kind == LIST_CHORDS) { ASK("Follow the chords, or land on them"); TELL("Tap the ones to play over. Or the game below them"); }
+            if (l->kind == LIST_TRAIN && l->between) {  // a day is done
+                agar_day_name(&(agar_learn){.day = l->between}, page);
+                ASK("%s is done", page);
+                int all = l->between - 1;
+                if (l->asked) TELL("%d of %d right at once", l->right, l->asked); else TELL("Every part of it");
+                if (all < AGAR_TODAY && all % AGAR_DAYS < AGAR_DAYS - 1) snprintf(w->tell + strlen(w->tell), sizeof w->tell - strlen(w->tell), ". Then day %d: %s", all % AGAR_DAYS + 2, agar_day(all / AGAR_DAYS, all % AGAR_DAYS + 1, NULL, NULL));
+            } else if (l->kind == LIST_TRAIN) { ASK("Train"); TELL("Today, or a day of a course. Next goes on where you stopped"); }
+            else if (l->kind == LIST_CHORDS) { ASK("Follow the chords, or land on them"); TELL("Tap the ones to play over. Or the game below them"); }
             else if (l->kind == LIST_FADE) { ASK("Fade"); TELL("Play the scale while its lights go out. Tap how you want to play it"); }
             else if (l->kind == LIST_ECHO) { ASK("Echo"); TELL("Petri plays a phrase, you play it back. Tap what it is made of"); }
             else if (l->kind) { ASK("%s, the pages", agar_subject(l->kind - LIST_PAGES)); TELL("Tap one. Bright ones you have read. Hold Petri for the map"); }
@@ -1197,6 +1317,15 @@ void agar_practice_words(const agar_song *s, agar_words *w) {
         case LEARN_FOLLOW: follow_words(s, w); break;
         case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: case LEARN_GAME: case LEARN_SEEK: agar_ear_words(s, w); break;
         default: break;
+    }
+    if (!l->day || !l->between) return;
+    for (int i = 1; i <= l->tasks; i++) {  // which one opens now
+        int next = (l->task + i) % l->tasks;
+        if (l->over >> next & 1) continue;
+        ASK("Part %d is done", l->task + 1);
+        agar_task_name(&l->plan[next], page);
+        TELL("Now %s", page);
+        break;
     }
 }
 
@@ -1244,7 +1373,7 @@ static void list_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell 
     for (int k = 0; k < LEARN_KEYS; k++) { blank(&out[k]); out[k].label[0] = 0; }
     for (int i = 0; i < n; i++) {
         const agar_field *f = &all[i];
-        bool last = f->mode == LEARN_PAGE ? f->item + 1 == s->learn.item : f->mode == LEARN_LIST && s->learn.item && f->item == LIST_PAGES + agar_learn_subject(&(agar_learn){.mode = LEARN_PAGE, .item = (uint8_t)(s->learn.item - 1)});
+        bool last = s->learn.kind == LIST_TRAIN ? f->mode == LEARN_DAY && f->item + 1 == (s->learn.between ? s->learn.between : m.at.day) : f->mode == LEARN_PAGE ? f->item + 1 == s->learn.item : f->mode == LEARN_LIST && s->learn.item && f->item == LIST_PAGES + agar_learn_subject(&(agar_learn){.mode = LEARN_PAGE, .item = (uint8_t)(s->learn.item - 1)});
         for (int x = 0; x < f->wide; x++) {
             int far = f->mode == LEARN_PAGE || s->learn.kind ? 0 : agar_progress(&m, f->key / 16, f->key % 16 / 2) - x * 50, level = f->color % 8 + clamp((far + 12) * 4 / 50, 0, 4);
             put_cell(&out[f->key + x], last && now / 400 % 2 ? WHITE : AGAR_COLOR(f->color / 8, level), x < 2 ? f->label[x] : "", "");
@@ -1370,11 +1499,11 @@ void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
     put_cell(&out[112 + K_NEXT], AGAR_COLOR(HUE_KEYS, 4), "Next", "");
     if (l->mode > LEARN_LIST) put_cell(&out[112 + K_SHOW], AGAR_COLOR(HUE_KEYS, (l->turn == TURN_LISTEN && !agar_exercise(l->mode)) || (l->mode == LEARN_PAGE && l->now >= 0) ? 7 : 4), "Show me", "");
     switch (l->mode) {
-        case LEARN_LIST: list_view(c, s, now, out); if (!l->kind) put_cell(&out[112 + K_SHOW], AGAR_COLOR(HUE_KEYS, 4), "Mixed", ""); return;
+        case LEARN_LIST: list_view(c, s, now, out); put_cell(&out[112 + K_SHOW], AGAR_COLOR(3, 5), l->kind ? "Map" : "Train", ""); return;
         case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: case LEARN_GAME: case LEARN_SEEK: if (agar_ear_chooses(l)) { agar_ear_view(c, s, now, out); return; } agar_ear_view(c, s, now, out); break;
         case LEARN_PAGE: page_view(c, s, now, out); break;
         case LEARN_FADE: fade_view(s, t, now, out); break;
-        case LEARN_FIND: find_view(s, out); break;
+        case LEARN_FIND: find_view(s, out); if (l->race) agar_train_view(s, now, out); break;
         case LEARN_ECHO: echo_view(s, t, now, out); break;
         default: follow_view(c, s, t, now, out); break;
     }
@@ -1383,7 +1512,7 @@ void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
     uint32_t since = now - l->wave_ms;
     for (int k = 0; k < LEARN_KEYS; k++) {
         int n = agar_learn_note(s, k);
-        if (agar_exercise(l->mode) && !agar_ear_plays(l, k)) continue;  // the time, the levels
+        if (agar_no_note(l, k)) continue;  // the time, the levels
         if (n >= 0 && n < 128 && down[n]) out[k].color = WHITE;
         if (l->wave == NO_KEY || since > WAVE_MS) continue;
         float far = hypotf((float)(k % 16 - l->wave % 16), (float)(k / 16 - l->wave / 16)), ring = (float)since * 9 / WAVE_MS;

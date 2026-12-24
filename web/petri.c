@@ -88,6 +88,7 @@ void OUT(web_key)(int key, int is_down) { agar_key(&c->from_screen, key, is_down
 void OUT(web_do)(int command, int value) { agar_do(&c->from_screen, command, value); }
 void OUT(web_tab)(int tab) { agar_window_tab(&window_, c, tab); }
 int OUT(web_page)(void) { return window_.page; }
+void OUT(web_today)(int date) { agar_today(c, date); }
 int OUT(web_help)(void) { return song.help; }
 int OUT(web_recording)(void) { return song.recording; }
 int OUT(web_track)(void) { return song.cur; }

@@ -3,7 +3,7 @@
 #define AGAR_PRACTICE_H
 #include "agar.h"
 
-enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN, THEN_HEAR, THEN_AGAIN, THEN_GONE, THEN_LATE, THEN_SHUT };
+enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN, THEN_HEAR, THEN_AGAIN, THEN_GONE, THEN_LATE, THEN_SHUT, THEN_PART };
 
 uint32_t agar_dice(agar_core *c, uint32_t sides);
 int agar_choose(agar_core *c, int first, int count, unsigned allowed);  // of the memory's items: what was missed comes up most
@@ -68,6 +68,18 @@ void agar_start_clock(agar_core *c, int how);
 void agar_view_clock(const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]);  // row 5
 agar_name agar_usual_name(int pitch_class, bool flat);
 void agar_chord_tune(agar_tune *t, double at, const agar_chord *h, double length);
+
+// train.c
+bool agar_train_open(agar_core *c, int what, int item);                 // LEARN_DAY, LEARN_PART. false: it is something else
+bool agar_train_turn(agar_core *c, bool right);                         // a question is over. true: something else comes now, don't ask the next one
+void agar_train_go_on(agar_core *c);                                    // to the next part
+void agar_train_copy(agar_core *c);                                     // for the lights and the screen
+void agar_train_seen(agar_core *c);
+const agar_task *agar_task_now(const agar_core *c);                     // NULL if no day is open
+void agar_open_item(agar_core *c, int mode, int item);
+int agar_train_fields(const agar_song *s, const agar_memory *m, agar_field out[AGAR_FIELDS]);
+void agar_train_view(const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]);  // row 6 while a day or a race is on
+int agar_memory_first(int mode, int subject, int *count);               // which items of the memory this exercise is about
 
 // play.c
 bool agar_in_play(const agar_learn *l);                                 // it is one of the games there

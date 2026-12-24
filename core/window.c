@@ -13,7 +13,7 @@ enum { T_PAGE, T_PLATE, T_INK, T_SOFT, T_TITLE, T_BORDER, T_LEAF, T_CHOSEN, T_ON
 #define FAINT 0x57504AFFu  // lines that matter less, on the dark plates
 #define GAP 4.
 #define SLOP 9.
-enum { Z_NONE, Z_KEY, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE, Z_HELP };
+enum { Z_NONE, Z_KEY, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE, Z_HELP, Z_LOOK, Z_PART };
 #define HELP_LISTS 200  // Z_HELP: a key of the picture, or which list
 enum { KEY_EUCLID = 112 + 10, KEY_BIBLION = 112 + 11, KEY_PETRI = 112 + 12, ROW_PARAMETERS = 80, ROW_TRACKS = 96, ROW_CONTROL = 112 };
 enum { PICK_UP, PICK_DOWN, PICK_SHORTER, PICK_LONGER, PICK_REMOVE, PICK_CURVE };
@@ -22,6 +22,9 @@ enum { CURVE_FLAT, CURVE_WIDER, CURVE_DONE };
 static double limit(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int mod(int a, int n) { return ((a % n) + n) % n; }
 static const agar_track *track(const agar_window *w) { return &w->song.p.t[w->song.cur]; }
+
+typedef struct { agar_window *w; agar_picture *p; } pen;
+static double day_bar(agar_window *w, pen *d);
 
 // ---------------------------------------------------------------- colors
 
@@ -72,7 +75,6 @@ static void span(const agar_window *w, int param, int *lo, int *hi) {
 
 // ---------------------------------------------------------------- drawing
 
-typedef struct { agar_window *w; agar_picture *p; } pen;
 
 static agar_ink *ink(pen *d, int kind, double x, double y, double w, double h, uint32_t fill) {
     static agar_ink spare;
@@ -549,6 +551,24 @@ static int fact_of(const agar_degree *n) {  // its number in AGAR_FACTS
     return 0;
 }
 
+static void lower(pen *d, int inks, int points, int zones, double by) {  // everything that was drawn since, further down
+    for (int i = inks; i < d->p->count; i++) { d->p->ink[i].y += (float)by; if (d->p->ink[i].kind == INK_LINE) d->p->ink[i].h += (float)by; }
+    for (int i = points; i < d->p->points; i++) d->p->point[i][1] += (float)by;
+    for (int i = zones; i < d->w->zones; i++) d->w->zone[i].y += (float)by;
+}
+
+static double look_switch(pen *d) {  // Look up: intervals or degrees
+    agar_window *w = d->w;
+    double high = limit(w->height * .062, 28, 44), wide = limit(w->width * .24, 100, 190);
+    for (int i = 0; i < 2; i++) {
+        bool on_ = (w->petri == PETRI_DEGREES) == i;
+        edge(ink(d, INK_PAPER, 1 + i * (wide + 6), 1, wide, high - 2, THEME(on_ ? T_CHOSEN : T_PLATE)), 2, THEME(T_INK));
+        text(d, 5 + i * (wide + 6), 1, wide - 8, high - 2, i ? "Degrees" : "Intervals", FONT_GREEK, limit(high * .44, 14, 19), THEME(on_ ? T_ON_CHOSEN : T_INK));
+        zone(d, Z_LOOK, i, i * (wide + 6), 0, wide + 6, high + 3);
+    }
+    return high + 6;
+}
+
 static void facts(pen *d, double h) {
     agar_window *w = d->w;
     bool degrees = w->petri == PETRI_DEGREES;
@@ -915,6 +935,61 @@ static void ear_page(pen *d, double room) {
     if (switches) field(d, &written_, y, bottom);
 }
 
+// Train: a row for each course, a key for each day. Row 6 has Today, Mixed and the races.
+static void train_page(pen *d, double room) {
+    agar_window *w = d->w;
+    double head = limit(room * .043, 14, 22), size = head * .86, each = fmin((room - 7 * head) / 6, 92), y = 0;
+    char line_[160];
+    agar_words say;
+    agar_practice_words(&w->song, &say);
+    if (w->song.learn.between) snprintf(line_, sizeof line_, "%s. %s", say.ask, say.tell);  // how the day went
+    else if (w->in_a_row > 1) snprintf(line_, sizeof line_, "%d days in a row. Each day takes five to ten minutes", w->in_a_row);
+    else snprintf(line_, sizeof line_, "Each day takes five to ten minutes. The bright key is the next one, but nothing is locked");
+    words(d, 2, y, w->width - 4, head, line_, w->song.learn.between ? FONT_BOLD : FONT_HAND, size, THEME(w->song.learn.between ? T_TITLE : T_SOFT));
+    y += head;
+    for (int r = 0; r < 6; r++) {
+        const char *about, *name = r < AGAR_COURSES ? agar_course(r, &about) : "Today";
+        double wide = limit(strlen(name) * size * .55 + 14, 40, 130);
+        if (r == AGAR_COURSES) snprintf(line_, sizeof line_, "Made from what you miss. Next to it: everything mixed, and races of 60 seconds");
+        else if (w->next_day[r] == AGAR_DAYS) snprintf(line_, sizeof line_, "All 16 days are done");
+        else snprintf(line_, sizeof line_, "Day %d: %s%s%s", w->next_day[r] + 1, agar_day(r, w->next_day[r], NULL, NULL), w->next_day[r] ? "" : ". ", w->next_day[r] ? "" : about);
+        words(d, 2, y, wide, head, name, FONT_BOLD, size, THEME(T_TITLE));
+        words(d, wide + 2, y, w->width - wide - 4, head, line_, FONT_HAND, size * .94, THEME(T_SOFT));
+        y += head;
+        for (int i = 0; i < w->fields; i++) {
+            agar_field f = w->field[i];
+            if (f.key / 16 != r) continue;
+            if (r < AGAR_COURSES) f.about[0] = 0;
+            field(d, &f, y, each);
+        }
+        y += each;
+    }
+}
+
+// On top of a page or a game that has all six rows for itself: how far the day is, or how much time a race has left.
+static double day_bar(agar_window *w, pen *d) {  // without a pen only how high it is
+    const agar_learn *l = &w->song.learn;
+    double head = limit(w->height * .034, 14, 20), high = limit(w->height * .042, 18, 28), y = head;
+    if ((!l->day && !l->race) || l->mode == LEARN_LIST || agar_exercise(l->mode) || (w->page != PAGE_LEARN && w->page != PAGE_MAP)) return 0;
+    if (!d) return head + high + 6;
+    char name[64], line_[96], all[170];
+    agar_day_name(l, name);
+    agar_day_line(l, line_);
+    snprintf(all, sizeof all, "%s%s%s", name, name[0] ? ". " : "", line_);
+    words(d, 2, 0, w->width - 4, head, all, FONT_BOLD, head * .86, THEME(T_TITLE));
+    int count = l->race ? 16 : l->tasks;
+    double each = l->race ? column_wide(w) : fmin((w->width + GAP) / count, 110);
+    for (int i = 0; i < count; i++) {
+        uint32_t fill = l->race ? screen(w->cell[80 + i].color) : l->over >> i & 1 ? shade(6, 5) : i == l->task ? shade(3, 7) : shade(0, 2);
+        box(d, i * each, y, each - GAP, high, 6, fill);
+        if (l->race) continue;
+        snprintf(name, sizeof name, "%d", i + 1);
+        text(d, i * each, y, each - GAP, high, name, FONT_BOLD, high * .66, on(fill));
+        zone(d, Z_PART, i, i * each, 0, each, y + high + 4);
+    }
+    return y + high + 6;
+}
+
 static void help_page(pen *d) {
     agar_window *w = d->w;
     agar_help_item list[AGAR_HELP + 1], one;
@@ -1054,6 +1129,7 @@ void agar_window_room(const agar_window *w, double out[4]) {
     out[2] = w->width + (w->page == PAGE_ROLL ? GAP : 0);  // the roll's keys have half a gap on every side
     out[3] = lay_out(w).main;
     if (w->page == PAGE_ROLL) out[0] = out[1] = -GAP / 2;
+    if (w->page == PAGE_LEARN) { out[1] = day_bar((agar_window *)w, NULL); out[3] -= out[1]; }  // it is drawn above the lesson
 }
 
 void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
@@ -1076,10 +1152,21 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
         }
     }
     if (w->page == PAGE_KEYS) keys(d, 0, 6, 0, p.main, 0);
-    if (w->page == PAGE_FACTS) facts(d, p.main);
-    if (w->page == PAGE_MAP && w->song.learn.mode == LEARN_LIST) map_page(d, p.main);
+    if (w->page == PAGE_FACTS) {
+        double top = look_switch(d);
+        int inks = out->count, points = out->points, zones = w->zones;
+        facts(d, p.main - top);
+        lower(d, inks, points, zones, top);
+    }
+    if (w->page == PAGE_MAP && w->song.learn.mode == LEARN_LIST) { if (w->song.learn.kind == LIST_TRAIN) train_page(d, p.main); else map_page(d, p.main); }
     if (w->page == PAGE_MAP && agar_exercise(w->song.learn.mode)) ear_page(d, p.main);
-    if (w->page == PAGE_MAP && w->song.learn.mode == LEARN_PAGE) note_page(d, p.main);
+    double bar = day_bar(w, NULL);
+    if (bar > 0) day_bar(w, d);
+    if (w->page == PAGE_MAP && w->song.learn.mode == LEARN_PAGE) {
+        int inks = out->count, points = out->points, zones = w->zones;
+        note_page(d, p.main - bar);
+        lower(d, inks, points, zones, bar);
+    }
     if (w->page == PAGE_KEYS || w->page == PAGE_FACTS) scale_strip(d, p.below, p.below_high);
     if (w->page == PAGE_ROLL) below_roll(d, p.below, p.below_high);
     if (w->page == PAGE_CURVE) { curve_plot(d, c, p.main); below_curve(d, p.below, p.below_high); }
@@ -1126,6 +1213,8 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
         agar_memory_read(c, &m);
         w->fields = song->learn.mode == LEARN_LIST ? agar_list_fields(song, &m, w->field) : agar_ear_fields(song, w->field);
         if (!agar_memory_weak(&m, w->weak, sizeof w->weak)) w->weak[0] = 0;
+        for (int k = 0; k < AGAR_COURSES; k++) w->next_day[k] = agar_next_day(&m, k);
+        w->in_a_row = m.date && m.date <= m.last_date + 1 ? m.in_a_row : 0;
     }
     if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? ours ? PAGE_MAP : PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
     else if (song->view == AV_PATTERNS || song->view == AV_TEMPO || song->view == AV_NOTE) w->page = PAGE_GRID;
@@ -1147,10 +1236,10 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
 }
 
 int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) {
-    static const char *const EUCLID[3] = {"One track", "All tracks", "Patterns"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Map"};
+    static const char *const EUCLID[3] = {"One track", "All tracks", "Patterns"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Map", "Train", "Look up"};
     int view = w->song.view == AV_NOTE ? w->song.note.from : w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 3;
     for (int i = 0; i < count; i++) names[i] = view == AV_ROLL ? BIBLION[i] : view == AV_KEYS ? PETRI[i] : EUCLID[i];
-    *lit = view == AV_KEYS ? 1u << w->petri : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : view == AV_PATTERNS ? 4 : view == AV_TEMPO ? 0 : 1;
+    *lit = view == AV_KEYS ? w->petri == PETRI_KEYS ? 1 : w->petri == PETRI_LEARN ? agar_training(&w->song.learn) ? 4 : 2 : 8 : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : view == AV_PATTERNS ? 4 : view == AV_TEMPO ? 0 : 1;
     if (view == AV_ROLL) *lit = (w->roll && w->roll->loud ? 2u : 1u) | (w->song.recording ? 4u : 0) | (track(w)->mpe ? 8u : 0);
     return count;
 }
@@ -1164,10 +1253,12 @@ void agar_window_tab(agar_window *w, agar_core *c, int tab) {
         if (tab == 2) agar_do(r, AGAR_DO_RECORD, 0);
         if (tab == 3) agar_do(r, AGAR_DO_MPE, 0);
     } else if (w->song.view == AV_KEYS) {
-        if (tab == PETRI_LEARN && (!w->song.learn.mode || w->petri == PETRI_LEARN)) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0));
-        if (tab != PETRI_LEARN && w->song.learn.mode == LEARN_LIST) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_OFF, 0));
-        w->petri = tab;  // a page or a game stays open, so its keys can be played here
-        if (tab != PETRI_KEYS && w->song.point) agar_do(r, AGAR_DO_VIEW, AV_KEYS);
+        const agar_learn *l = &w->song.learn;
+        bool learn = tab == 1 || tab == 2, same = l->mode && agar_training(l) == (tab == 2);  // what is open belongs to this tab
+        if (learn && (!same || w->petri == PETRI_LEARN)) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, tab == 2 ? LIST_TRAIN : LIST_MAP));
+        if (!learn && l->mode == LEARN_LIST) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_OFF, 0));
+        w->petri = learn ? PETRI_LEARN : tab ? PETRI_INTERVALS + w->look : PETRI_KEYS;  // a page or a game stays open, so its keys can be played here
+        if (tab && w->song.point) agar_do(r, AGAR_DO_VIEW, AV_KEYS);
     } else {
         agar_do(r, AGAR_DO_VIEW, tab == 2 ? AV_PATTERNS : tab ? AV_TRACKS : AV_STEPS);
     }
@@ -1255,6 +1346,8 @@ void agar_window_finger(agar_window *w, agar_core *c, int phase, int i, double x
     if (what == Z_PICK) change_picked(w, c, index);
     if (what == Z_FACT && w->petri == PETRI_DEGREES && index < 7) w->degree = index;  // the page may have changed under the finger
     if (what == Z_FACT && w->petri == PETRI_INTERVALS) w->interval = index;
+    if (what == Z_LOOK) w->petri = PETRI_INTERVALS + (w->look = index);
+    if (what == Z_PART) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PART, index));
     if (what == Z_ROUND) agar_do(r, AGAR_DO_ROUND, index);
     if (what == Z_LANE) w->lane = index;
     if (what == Z_HELP && index >= HELP_LISTS) w->help_list = index - HELP_LISTS;

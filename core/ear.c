@@ -543,12 +543,13 @@ void agar_ear_begin(agar_core *c) {
     agar_learn *l = &c->song.learn;
     int most = agar_levels(l->mode, l->kind);
     l->reached = (uint8_t)clamp(RANK(p, l).reached, 1, most + 1);
-    l->level = (uint8_t)clamp(RANK(p, l).level, 1, most);
+    const agar_task *task = agar_task_now(c);  // a day has its own level
+    l->level = (uint8_t)clamp(task && task->level ? task->level : RANK(p, l).level, 1, most);
     l->best = RANK(p, l).best;
     p->ear_run = 0;
     l->left = (uint8_t)run_wanted(p, l);
     p->ear_track = l->track;
-    l->staff = p->memory.staff;
+    l->staff = p->memory.staff || (task && task->staff);
     p->asked = 0;
     for (int i = 0; i < AGAR_TRACKS && !agar_sings(&c->song.p.t[p->ear_track]); i++) p->ear_track = i;
     if (!agar_sings(&c->song.p.t[p->ear_track])) p->ear_track = l->track;
@@ -573,9 +574,12 @@ void agar_solved(agar_core *c, double pause) {
         for (int i = 0; i < p->things; i++) agar_right(c, p->ear_thing[i]);
         if (p->ear_run >= run_wanted(p, l)) {
             p->ear_run = 0;
-            if (l->level + 1 > l->reached) { l->reached = RANK(p, l).reached = (uint8_t)(l->level + 1); l->fresh = true; }
-            if (l->fresh && l->level < most) RANK(p, l).level = (uint8_t)(l->level + 1);  // it begins with the next question
-            if (l->fresh) agar_keep_memory(c);
+            if (l->level + 1 > l->reached) {
+                l->reached = RANK(p, l).reached = (uint8_t)(l->level + 1);
+                l->fresh = !l->day;  // a day stays on its level
+                if (l->level < most) RANK(p, l).level = (uint8_t)(l->level + 1);  // it begins with the next question
+                agar_keep_memory(c);
+            }
         }
     }
     l->left = (uint8_t)(run_wanted(p, l) - p->ear_run);
@@ -676,7 +680,7 @@ bool agar_ear_key(agar_core *c, int key, int pitch) {
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
     if (key >= EAR_AGAIN && key < EAR_AGAIN + 2 && agar_has_staff(l)) {  // Staff
-        l->staff = p->memory.staff = !p->memory.staff;
+        l->staff = p->memory.staff = !l->staff;
         agar_keep_memory(c);
         agar_practice_say(c);
         agar_tell(&c->song, "Staff", l->staff ? "off" : "on", l->staff ? "on" : "off");
@@ -684,6 +688,7 @@ bool agar_ear_key(agar_core *c, int key, int pitch) {
     }
     if (key >= EAR_AGAIN && l->mode == LEARN_GAME) { if (agar_in_play(l)) agar_play_again(c); else { p->asked = 0; agar_practice_stop(c); agar_ear_ask(c); } agar_practice_say(c); return true; }
     if (key >= EAR_AGAIN) { if (l->turn != TURN_RIGHT && (!p->then || p->then == THEN_GONE)) { l->gone = false; agar_ear_play(c); if (l->mode == LEARN_NAME) agar_see_look(c); agar_practice_say(c); } return true; }
+    if (key >= 80 && l->day) { agar_train_open(c, LEARN_PART, key - 80); return true; }
     if (key >= 80) { if (key - 80 < agar_levels(l->mode, l->kind)) set_level(c, key - 79); return true; }
     if (agar_in_play(l)) return agar_play_key(c, key, pitch);
     if (agar_see_builds(l)) return key < 80 ? agar_see_key(c, key, pitch) : true;
@@ -776,6 +781,12 @@ void agar_ear_words(const agar_song *s, agar_words *w) {
     int most = agar_levels(l->mode, l->kind);
     if (l->mode == LEARN_HEAR) words_by_ear(s, w); else if (agar_in_play(l)) agar_play_words(s, w); else agar_see_words(s, w);
     if (l->turn == TURN_RIGHT && l->fresh) { snprintf(w->facts, sizeof w->facts, l->level < most ? "Level %d now: %s" : "That was the last level", l->level + 1, agar_level_name(l->mode, l->kind, l->level + 1)); return; }
+    if (l->day) {
+        char part[96];
+        agar_day_line(l, part);
+        snprintf(w->facts, sizeof w->facts, "%s. Level %d: %s", part, l->level, agar_level_name(l->mode, l->kind, l->level));
+        return;
+    }
     int at = snprintf(w->facts, sizeof w->facts, "Level %d of %d: %s. ", l->level, most, agar_level_name(l->mode, l->kind, l->level));
     if (l->level < most && l->level == l->reached) snprintf(w->facts + at, sizeof w->facts - (size_t)at, "%d more for level %d", l->left, l->level + 1);
     else snprintf(w->facts + at, sizeof w->facts - (size_t)at, "In a row: %d", l->streak);
@@ -836,8 +847,9 @@ void agar_ear_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out
         int steps = l->row_steps ? l->row_steps : 16, each = 16 / steps, beat = steps % 4 ? 2 : steps / 4, column = atomic_load(&c->practice.column[0]);
         for (int x = 0; x < each * steps; x++) agar_put_cell(&out[64 + x], column == x / each ? WHITE : x / each % beat ? 0 : AGAR_COLOR(0, 2), "", "");
     }
-    // The bottom row: the levels, and once more.
-    for (int i = 1; i <= agar_levels(l->mode, l->kind); i++) {
+    // The bottom row: the levels, or the parts of the day, and once more.
+    if (l->day) agar_train_view(s, now, out);
+    for (int i = 1; !l->day && i <= agar_levels(l->mode, l->kind); i++) {
         char number[4];
         snprintf(number, sizeof number, "%d", i % 100);
         agar_put_cell(&out[79 + i], i == l->level ? AGAR_COLOR(3, 7) : AGAR_COLOR(3, i <= l->reached ? 3 : 1), number, "");

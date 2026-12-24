@@ -12,7 +12,7 @@ Three modes look at the same song:
 | --- | --- | --- |
 | Euclid | 11 | Makes patterns: hits spread evenly over the steps, shaped by 15 parameters |
 | Biblion | 12 | The piano roll: the same notes, one by one |
-| Petri | 13 | Playing and learning: scales, intervals, and the map: theory, exercises on the keys, on a staff and by ear, games |
+| Petri | 13 | Playing and learning: scales and intervals, the map (theory, exercises on the keys, on a staff and by ear, games) and Train (today's practice, courses, races) |
 
 Judge a new feature by whether it serves this idea.
 
@@ -22,7 +22,7 @@ Judge a new feature by whether it serves this idea.
 - 16 banks of 16 patterns (`core/patterns.c`), 7 tracks, a page for every parameter, rounds with settings of their own (Cycles), steps that play only in some rounds or only in a Fill (When), ties, Direction, Random, settings for single steps, mutes, Temp, Clear, Copy, Undo, Length, several tracks or steps at once, all tracks at once, saving with the AUM session.
 - Recording into Biblion, with a count-in and with MPE (`core/record.c`). Curves can be drawn in the window.
 - The window follows the grid in all three modes (`core/window.c`).
-- Not tried on real hardware yet: Biblion, the map and its exercises, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, the note menu, Direction, Random and drawing curves.
+- Not tried on real hardware yet: Biblion, the map and its exercises, Train, the answers every key gives, the three mode keys, the note colors, recording, patterns, Cycles, When, Fill, ties, the note menu, Direction, Random and drawing curves.
 - Never measured on the real iPad: the "reply" and "longest audio pause" numbers, and an hour of playing with the screen locked.
 
 ## Decisions
@@ -86,7 +86,7 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 - **Every push to `main` is a release.** GitHub tests it, builds it on a Mac, tries it in the iPad simulator and publishes version 0.1.(run number), which AltStore offers as an update. Changes to `.md` files alone don't start a build.
 - It takes about 20 minutes on one of GitHub's Intel Macs. In December 2026 the others were so short that jobs were cancelled before they started. If that happens ("not acquired by Runner"), run the failed job again.
 - **Look at the window** before trusting a change to it. The job log holds pictures of four pages as base64 JPEG, between `PICTURE window0.png` and `PICTURE END`, each line starting with `PIC:`.
-- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c`, `test_record.c`, `test_patterns.c` and `test_window.c`):
+- **Tests without an iPad** (the same for `test_learn.c`, `test_roll.c`, `test_record.c`, `test_patterns.c`, `test_window.c` and the others in `tests/`):
 
   ```
   gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror \

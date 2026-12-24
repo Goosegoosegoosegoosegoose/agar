@@ -25,15 +25,16 @@ static void frame(void) {
 }
 static void fresh(double a, double b) { wide = a; high = b; agar_free(c); agar_init(c); memset(on, 0, sizeof on); beat = now = notes = 0; host = false; memset(&roll, 0, sizeof roll); roll.aligned = true; agar_biblion_init(&roll); agar_window_init(&w, &roll); frame(); frame(); }
 static const agar_zone *find(int what, int index) { const agar_zone *z = NULL; for (int i = 0; i < w.zones; i++) if (w.zone[i].what == what && w.zone[i].index == index) z = &w.zone[i]; return z; }
-enum { Z_NONE, Z_KEY, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE };
+enum { Z_NONE, Z_KEY, Z_KNOB, Z_ROOT, Z_PICK, Z_FACT, Z_SHOW, Z_COLUMN, Z_ROUND, Z_PLOT, Z_LANE, Z_CURVE, Z_HELP, Z_LOOK, Z_PART };
 static void finger(int phase, int i, double x, double y) { agar_window_finger(&w, c, phase, i, x, y, now); }
 static void touch(int what, int index, int frames) { const agar_zone *z = find(what, index); CHECK(z); double x = z->x + z->w / 2, y = z->y + z->h / 2; finger(AGAR_FINGER_DOWN, 0, x, y); while (frames--) frame(); finger(AGAR_FINGER_UP, 0, x, y); frame(); frame(); }
 static void tab(int i) { agar_window_tab(&w, c, i); frame(); frame(); }
 static void key(int k) { touch(Z_KEY, k, 1); }
+static void facts(int which) { tab(3); touch(Z_LOOK, which, 1); }  // Look up: intervals, degrees
 static const double SIZES[][2] = {{872, 519}, {582, 347}, {740, 900}, {1000, 700}, {400, 640}, {1300, 900}, {620, 300}};
 #define N_SIZES 7
 static const char *STORY[] = {"", "all tracks", "biblion", "petri", "intervals", "degrees", "the map", "a parameter's page", "length", "the note menu"};
-static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(123); break; case 3: key(124); break; case 4: key(124); tab(1); break; case 5: key(124); tab(2); break; case 6: key(124); tab(3); break; case 7: touch(Z_KEY, 80 + 13, 14); break; case 8: key(119); break; default: touch(Z_KEY, 0, 14); } }
+static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(123); break; case 3: key(124); break; case 4: key(124); facts(0); break; case 5: key(124); facts(1); break; case 6: key(124); tab(1); break; case 7: touch(Z_KEY, 80 + 13, 14); break; case 8: key(119); break; default: touch(Z_KEY, 0, 14); } }
 
 // The window shows what the grid shows: a key that is lit there or has a name is here too, and a dark one leaves its place empty.
 static void same_as_grid(const char *page) {
@@ -65,13 +66,13 @@ static void places(void) {
 
 // The map, its lists and every level of every exercise, on the keys and on the staff, in every size: the same fields as on the grid, their words in one piece.
 static void maps(void) {
-    for (int z = 0; z < N_SIZES; z++) for (int i = 0; i < 12 + 7 * 8 * 12 + 6; i++) {
-        int which = (i - 12) / 96, mode = i < 12 ? LEARN_LIST : which == 7 ? LEARN_PAGE : which > 4 ? LEARN_GAME + which - 5 : which ? LEARN_NAME + (which - 1) / 2 : LEARN_HEAR, item = i < 12 ? i : which == 7 ? 58 + (i - 12) % 96 : (i - 12) / 12 % 8, level = i < 12 || which == 7 ? 0 : (i - 12) % 12; bool staff = which == 2 || which == 4, leveled = i >= 12 && which < 7; if (leveled && level >= agar_levels(mode, item)) continue;
+    for (int z = 0; z < N_SIZES; z++) for (int i = 0; i < 13 + 7 * 8 * 12 + 6; i++) {
+        int which = (i - 13) / 96, mode = i < 13 ? LEARN_LIST : which == 7 ? LEARN_PAGE : which > 4 ? LEARN_GAME + which - 5 : which ? LEARN_NAME + (which - 1) / 2 : LEARN_HEAR, item = i < 13 ? i : which == 7 ? 58 + (i - 13) % 96 : (i - 13) / 12 % 8, level = i < 13 || which == 7 ? 0 : (i - 13) % 12; bool staff = which == 2 || which == 4, leveled = i >= 13 && which < 7; if (leveled && level >= agar_levels(mode, item)) continue;
         fresh(SIZES[z][0], SIZES[z][1]); T(0).v[AP_ROOT] = (int16_t)(i % 12); T(0).v[AP_SCALE] = (int16_t)(1 + i % 2); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(mode, item)); frame(); if (leveled && level) { agar_key(&c->from_screen, 80 + level, 1); frame(); agar_key(&c->from_screen, 80 + level, 0); } if (staff) { agar_key(&c->from_screen, EAR_AGAIN, 1); frame(); agar_key(&c->from_screen, EAR_AGAIN, 0); frame(); CHECK(c->song.learn.staff); } for (int q = 0; q < 24; q++) frame(); CHECK(w.page == PAGE_MAP); if (leveled) CHECK(c->song.learn.level == level + 1); else CHECK(c->song.learn.mode == mode); CHECK(p.count < AGAR_INKS && p.points < AGAR_INK_POINTS && w.zones < 400);
         for (int q = 0; q < p.points; q++) CHECK(p.point[q][0] > -2 && p.point[q][0] < wide + 2 && p.point[q][1] > -2 && p.point[q][1] < high + 2); if (staff && item != ABOUT_RHYTHM) CHECK(p.points > 90);  // a clef at least
         double each = (wide + 4) / 16; for (int k = 0; k < 128; k++) { const agar_zone *q = find(Z_KEY, k); if (q) CHECK(fabs(q->x + 2 - k % 16 * each) < .6 && fabs(q->w - each) < .6 && q->y >= -2.1 && q->y + q->h <= high + 2.1 && q->h > 14); if (k > 15 && q) { const agar_zone *above = find(Z_KEY, k - 16); if (above) CHECK(q->y >= above->y + above->h - .1); } }
         same_as_grid("the map"); for (int q = 0; q < p.count; q++) { const agar_ink *k = &p.ink[q]; if (k->text[0]) CHECK(k->w > 5 && k->h > 5 && k->size > 9 && k->x > -4 && k->y > -4 && k->x + k->w < wide + 4 && k->y + k->h < high + 4); }
-        for (int q = 0; q < w.fields; q++) { bool there = i >= 12 && item == ABOUT_RHYTHM; char all[80] = ""; for (int j = 0; j < p.count && !there; j++) { there = !strcmp(p.ink[j].text, w.field[q].name); if (j && p.ink[j].text[0]) { snprintf(all, sizeof all, "%s %s", p.ink[j - 1].text, p.ink[j].text); there |= !strcmp(all, w.field[q].name); } } CHECK(there); }
+        for (int q = 0; q < w.fields; q++) { bool there = i >= 13 && item == ABOUT_RHYTHM; char all[80] = ""; for (int j = 0; j < p.count && !there; j++) { there = !strcmp(p.ink[j].text, w.field[q].name); if (j && p.ink[j].text[0]) { snprintf(all, sizeof all, "%s %s", p.ink[j - 1].text, p.ink[j].text); there |= !strcmp(all, w.field[q].name); } } CHECK(there); }
     }
 }
 
@@ -116,9 +117,31 @@ static void petri(void) {
     // chords: several fingers at once
     int chord[3] = {80 + 5, 80 + 8, 64 + 7}; notes = 0; for (int i = 0; i < 3; i++) { const agar_zone *z = find(Z_KEY, chord[i]); finger(AGAR_FINGER_DOWN, i, z->x + 9, z->y + 9); } frame(); CHECK(notes == 3 && c->voice_count == 3); for (int i = 0; i < 3; i++) finger(AGAR_FINGER_UP, i, 0, 0); frame(); CHECK(!c->voice_count);
     // every interval and degree says something, and can be shown on the keys
-    for (int page = 1; page < 3; page++) for (int scale = 0; scale < AGAR_SCALES; scale++) { fresh(872, 519); T(0).v[AP_SCALE] = (int16_t)scale; if (scale == 7) T(0).user_scale = 0x891; T(0).v[AP_ROOT] = (int16_t)(scale % 12); c->dirty = true; key(124); tab(page); for (int i = 0; i < (page == 1 ? AGAR_INTERVALS : 7); i++) { if (!find(Z_FACT, i)) { CHECK(page == 2); continue; } touch(Z_FACT, i, 1); CHECK((page == 1 ? w.interval : w.degree) == i); int shows = -1; for (int k = 0; k < w.zones; k++) if (w.zone[k].what == Z_SHOW) shows = w.zone[k].index; CHECK(shows >= 0); if (page == 1) CHECK(shows == i); touch(Z_SHOW, shows, 1); CHECK(w.page == PAGE_KEYS && c->song.point == shows + 1); tab(page); CHECK(!c->song.point && w.page == PAGE_FACTS); } }
+    for (int page = 1; page < 3; page++) for (int scale = 0; scale < AGAR_SCALES; scale++) { fresh(872, 519); T(0).v[AP_SCALE] = (int16_t)scale; if (scale == 7) T(0).user_scale = 0x891; T(0).v[AP_ROOT] = (int16_t)(scale % 12); c->dirty = true; key(124); facts(page - 1); for (int i = 0; i < (page == 1 ? AGAR_INTERVALS : 7); i++) { if (!find(Z_FACT, i)) { CHECK(page == 2); continue; } touch(Z_FACT, i, 1); CHECK((page == 1 ? w.interval : w.degree) == i); int shows = -1; for (int k = 0; k < w.zones; k++) if (w.zone[k].what == Z_SHOW) shows = w.zone[k].index; CHECK(shows >= 0); if (page == 1) CHECK(shows == i); touch(Z_SHOW, shows, 1); CHECK(w.page == PAGE_KEYS && c->song.point == shows + 1); tab(3); CHECK(!c->song.point && w.page == PAGE_FACTS); } }
     // Learn: opened on the grid it comes to the front, the keys can still be reached, and closing it gives them back
-    fresh(872, 519); touch(Z_KEY, 124, 14); CHECK(w.page == PAGE_MAP && c->song.learn.mode == LEARN_LIST); tab(0); CHECK(w.page == PAGE_KEYS && !c->song.learn.mode); tab(3); CHECK(w.page == PAGE_MAP); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 1)); frame(); frame(); CHECK(w.page == PAGE_LEARN); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.mode == LEARN_FIND); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, 0); frame(); frame(); CHECK(w.page == PAGE_KEYS || w.page == PAGE_COLUMNS);
+    fresh(872, 519); touch(Z_KEY, 124, 14); CHECK(w.page == PAGE_MAP && c->song.learn.mode == LEARN_LIST); tab(0); CHECK(w.page == PAGE_KEYS && !c->song.learn.mode); tab(1); CHECK(w.page == PAGE_MAP); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 1)); frame(); frame(); CHECK(w.page == PAGE_LEARN); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.mode == LEARN_FIND); tab(1); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, 0); frame(); frame(); CHECK(w.page == PAGE_KEYS || w.page == PAGE_COLUMNS);
+}
+
+// Train: its tab, a day with every sort of part, a race, and how it went. In every size.
+static void train(void) {
+    const char *names[4]; unsigned lit;
+    fresh(872, 519); key(124); agar_window_tabs(&w, names, &lit); CHECK(!strcmp(names[1], "Map") && !strcmp(names[2], "Train") && !strcmp(names[3], "Look up"));
+    tab(2); agar_window_tabs(&w, names, &lit); CHECK(lit == 4 && w.page == PAGE_MAP && c->song.learn.kind == LIST_TRAIN); tab(1); agar_window_tabs(&w, names, &lit); CHECK(lit == 2 && !c->song.learn.kind); tab(3); agar_window_tabs(&w, names, &lit); CHECK(lit == 8 && w.page == PAGE_FACTS && !c->song.learn.mode); touch(Z_LOOK, 1, 1); CHECK(w.petri == PETRI_DEGREES); tab(0); tab(3); CHECK(w.petri == PETRI_DEGREES);  // it comes back to what it showed
+    tab(2); touch(Z_KEY, 16, 1); CHECK(c->song.learn.day == 17 && w.page == PAGE_MAP); agar_window_tabs(&w, names, &lit); CHECK(lit == 4); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.day == 17); tab(2); CHECK(w.page == PAGE_MAP && c->song.learn.day == 17); tab(1); CHECK(!c->song.learn.day && !c->song.learn.kind && c->song.learn.mode == LEARN_LIST);  // the day is closed when the map opens
+    for (int z = 0; z < N_SIZES; z++) for (int day = 0; day < 81; day += 1 + rand() % 3) {
+        fresh(SIZES[z][0], SIZES[z][1]); agar_today(c, 20000); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_DAY, day)); frame(); int parts = c->song.learn.tasks; CHECK(parts > 3);
+        for (int i = 0; i < parts; i++) {
+            agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_PART, i)); frame(); frame(); frame(); const agar_learn *l = &c->song.learn; CHECK(l->task == i && l->day == day + 1); CHECK(p.count < AGAR_INKS && w.zones < 400);
+            bool own = agar_exercise(l->mode), bar = !own; int zones = 0, said = 0; for (int q = 0; q < w.zones; q++) zones += w.zone[q].what == Z_PART; for (int q = 0; q < p.count; q++) said += strstr(p.ink[q].text, l->race ? "60 seconds: 0 right" : "Part ") != NULL;
+            CHECK(said); CHECK(zones == (bar && !l->race ? parts : 0)); if (own) same_as_grid("a part"); if (w.page == PAGE_LEARN) CHECK(room[1] > 30 && room[3] > high * .4 && room[1] + room[3] < high * .9);
+            for (int q = 0; q < p.count; q++) { const agar_ink *k = &p.ink[q]; if (k->text[0]) CHECK(k->w > 5 && k->h > 5 && k->size > 9 && k->x > -4 && k->y > -4 && k->x + k->w < wide + 4 && k->y + k->h < high + 4); }
+            if (bar && !l->race) { int to = (i + 2) % parts; touch(Z_PART, to, 1); CHECK(c->song.learn.task == to); }
+        }
+        for (int i = 0; i < 400 && c->song.learn.day; i++) agar_do(&c->from_screen, c->song.learn.race == RACE_OFF ? AGAR_DO_NEXT : AGAR_DO_LEARN, c->song.learn.race ? AGAR_OPEN(LEARN_PART, 0) : 0), frame(); if (c->song.learn.day) continue;  // a race can't be skipped so quickly
+        frame(); bool said = false; for (int q = 0; q < p.count; q++) said |= strstr(p.ink[q].text, " is done. ") != NULL; CHECK(said && c->song.learn.kind == LIST_TRAIN); same_as_grid("Train");
+    }
+    fresh(872, 519); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_RACE, 0)); frame(); frame(); CHECK(w.page == PAGE_LEARN && room[1] > 30); tab(2); CHECK(!c->song.learn.race && c->song.learn.kind == LIST_TRAIN);
+    tab(1); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 0)); frame(); frame(); CHECK(room[1] == 0);  // no bar without a day
 }
 
 static void mashing(void) {
@@ -155,6 +178,6 @@ static void more(void) {
 
 int main(void) {
     c = calloc(1, sizeof *c); srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 3);
-    places(); maps(); every_page(); knobs(); euclid(); petri(); more(); mashing();
+    places(); maps(); every_page(); knobs(); euclid(); petri(); train(); more(); mashing();
     printf("window: all checks pass. A picture is %d KB\n", (int)sizeof p / 1024); agar_free(c); free(c); return 0;
 }

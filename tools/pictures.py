@@ -8,7 +8,7 @@ subprocess.check_call(["cc", "-std=gnu11", "-O1", "-w", "-fPIC", "-shared", *glo
 L = C.CDLL(library)
 L.shim_new.restype = C.c_void_p
 L.shim_title.restype = L.shim_detail.restype = C.c_char_p
-class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("label", C.c_char * 11), ("under", C.c_char * 5)]
+class Cell(C.Structure): _fields_ = [("color", C.c_uint8), ("calm", C.c_uint8), ("label", C.c_char * 16), ("under", C.c_char * 5)]
 VAL, PAR, TRK, CTL, SOUND = 64, 80, 96, 112, 103
 STEPS, PULSES, DIVISION, CYCLES, REPEATS, TIME, VOICING, RANGE, VELOCITY, SUSTAIN, RANDOM, TIMING, PITCH, SCALE, CHANNEL = range(15)
 S, LEFT, TOP, GAP = 64, 172, 70, 12  # a key, the space for row names, the space for the two lines of text
@@ -79,6 +79,15 @@ def biblion():
     a.key(41, 1).tap(45).key(41, 0)
     return a.say("Biblion, track 2", "Tap to draw a note. Hold a note to change it").picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"])
 
+def trained():  # some days are done
+    a = scale_page(0)
+    for day in (0, 1, 2, 16, 17, 32):
+        a.do(32, 32 << 8 | day)
+        for i in range(200):
+            if "is done" in L.shim_title().decode() and "Part" not in L.shim_title().decode(): break
+            a.tap(CTL + 2)
+    return a.do(32, 1 << 8).do(32, 1 << 8 | 12).run(.5)
+
 PICTURES = {
     "overview": lambda: Agar().picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", *BELOW]),
     "steps": lambda: page(STEPS, "Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64"),
@@ -107,7 +116,11 @@ PICTURES = {
     "note_pitch": lambda: Agar(play=0).hold(4).tap(PAR + PITCH, VAL + 3).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "note_same": lambda: Agar(play=0).tap(PAR, PAR, VAL + 15, PAR + PULSES, PAR + PULSES, VAL + 3).hold(4).tap(PAR + VELOCITY, TRK + 5, VAL + 11).picture(["Steps 1 to 16", "17 to 32", "33 to 48", "49 to 64", "Values", "What", "How far, mutes", "Controls"]),
     "biblion": biblion,
-    "learn": lambda: scale_page(0, CTL + 12).picture(["Theory", "", "", "", "Games", "The rhythm\npaper", "Tracks, mutes", "Controls"]),
+    "learn": lambda: scale_page(0, CTL + 12).picture(["Theōria", "Praxis", "Onomazein", "Synthesis", "Akroāsthai", "Paizein", "Tracks, mutes", "Controls"]),
+    "train": lambda: trained().picture(["First steps", "Ear", "Reading", "Harmony", "Solos", "Today, races", "Tracks, mutes", "Controls"]),
+    "name": lambda: scale_page(0).do(32, 8 << 8 | 4).picture(["The question", "", "", "Your answer", "", "Level", "Tracks, mutes", "Controls"]),
+    "hear": lambda: scale_page(0).do(32, 7 << 8 | 1).run(3).picture(["Your answer", "", "", "", "", "Level", "Tracks, mutes", "Controls"]),
+    "part": lambda: scale_page(0).do(32, 32 << 8 | 16).run(3).do(32, 34 << 8 | 2).run(3).picture(["Your answer", "", "", "", "", "The parts", "Tracks, mutes", "Controls"]),
     "keys_position": lambda: scale_page(0).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_scale": lambda: scale_page(1).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),
     "keys_chord": lambda: scale_page(2).picture(["", "", "Notes", "", "", "", "Tracks, mutes", "Controls"]),

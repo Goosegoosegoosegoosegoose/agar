@@ -578,7 +578,7 @@ static const CGFloat kBeside = 32 + 124;  // the bar on the left and the button 
         _next.frame = CGRectMake(third + 8, y, third, 50);
         _close.frame = CGRectMake(2 * (third + 8), y, third, 50);
         y += 62;
-        int across = l->mode == LEARN_FOLLOW ? (w > 520 ? 4 : 2) : w > 480 ? 5 : 3, i = 0;
+        int across = l->mode == LEARN_FOLLOW ? (w > 520 ? 4 : 2) : l->mode == LEARN_FADE || l->mode == LEARN_ECHO ? (w > 440 ? 3 : 2) : w > 480 ? 5 : 3, i = 0;  // long names need wide keys
         CGFloat each = (w + 8) / across;
         for (AgarButton *b in _kinds) {
             b.frame = CGRectMake(i % across * each, y + i / across * 52, each - 8, 44);

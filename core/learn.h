@@ -6,11 +6,12 @@
 //   ear.c        the exercises by ear, for all eight subjects. And the levels of every exercise
 //   play.c       the games with levels: Closest, Pairs, Tap it back, Land on it
 //   see.c        the exercises by eye: what is this called, and play all of it. On the keys, or on a staff in the window
+//   train.c      what to practice: Today, five courses, races. It opens one thing after the other from the map
 //
 // On the grid, while the Keys page is open:
 //   Petri, held      opens the map, from anywhere. Tapped, it closes everything
 //   key 3, Next      the next example, question, phrase or chords
-//   key 9, Show me   plays it
+//   key 9            Show me plays it. On the map it is Train, and there it is Map
 //
 // agar.h includes this file, so it can't use anything from there.
 #ifndef AGAR_LEARN_H
@@ -39,7 +40,7 @@ enum { LEARN_OFF, LEARN_LIST, LEARN_PAGE, LEARN_FADE, LEARN_FIND, LEARN_ECHO, LE
 // The map. A subject has the same two columns in every row, and its own color.
 enum { ABOUT_NOTES, ABOUT_INTERVALS, ABOUT_SCALES, ABOUT_KEYS, ABOUT_CHORDS, ABOUT_PROGRESSIONS, ABOUT_SOLOS, ABOUT_RHYTHM, AGAR_SUBJECTS, ABOUT_EVERYTHING = AGAR_SUBJECTS };
 enum { TO_READ, TO_FIND, TO_NAME, TO_BUILD, TO_HEAR, TO_PLAY, AGAR_THINGS };
-enum { LIST_MAP, LIST_PAGES, LIST_CHORDS = LIST_PAGES + AGAR_SUBJECTS, LIST_FADE, LIST_ECHO };  // what LEARN_LIST shows: its kind. LIST_PAGES + a subject: its pages
+enum { LIST_MAP, LIST_PAGES, LIST_CHORDS = LIST_PAGES + AGAR_SUBJECTS, LIST_FADE, LIST_ECHO, LIST_TRAIN };  // what LEARN_LIST shows: its kind. LIST_PAGES + a subject: its pages
 
 enum { TURN_WAIT, TURN_LISTEN, TURN_YOURS, TURN_RIGHT, TURN_WRONG };
 enum { ASK_NOTE, ASK_EVERY, ASK_INTERVAL, ASK_CHORD, ASK_NUMERAL, ASK_SIGNATURE, ASK_RELATIVE, ASK_NAME, ASK_DEGREE };
@@ -47,6 +48,15 @@ enum { ASK_NOTE, ASK_EVERY, ASK_INTERVAL, ASK_CHORD, ASK_NUMERAL, ASK_SIGNATURE,
 typedef struct { int8_t letter, shift; } agar_name;  // C D E F G A B = 0-6, sharps up, flats down
 typedef struct { agar_name name; int8_t octave; uint8_t part; } agar_written;  // a note as it is written, 4 is the octave from middle C. Which part of the question it is, or GIVEN
 #define AGAR_WRITTEN 18
+// What else can be opened, besides the modes. DAY: of a course, course * 16 + day, or AGAR_TODAY. RACE: which questions. PART: of the day that is open
+enum { LEARN_DAY = 32, LEARN_RACE, LEARN_PART };
+#define AGAR_COURSES 5
+#define AGAR_DAYS 16
+#define AGAR_TODAY (AGAR_COURSES * AGAR_DAYS)
+#define AGAR_TASKS 8          // parts of a day, at most
+#define AGAR_RACE_MS 60000
+typedef struct { uint8_t mode, item, level, goal, staff; } agar_task;  // goal: so many questions. level 0: it has none
+enum { RACE_OFF, RACE_WAITS, RACE_ON, RACE_OVER };
 #define GIVEN 255
 enum { CLEF_G, CLEF_F, CLEF_ALTO, CLEF_TENOR };
 
@@ -93,6 +103,13 @@ typedef struct {  // what is open, for the lights and the screen. It travels wit
     uint8_t pick[AGAR_PARTS], group[AGAR_PARTS];  // which interval, scale, chord. Build: notes of the same group come in any order
     uint16_t down, have;            // one bit each: this interval goes down. Build: this note was played. Games: missed, and got
     uint32_t from_ms; uint16_t limit;  // a game against the clock: when it began, and how long it lasts in ms. 0: no hurry
+
+    uint8_t day, tasks, task, turns;  // Train. day: 0 for none, or 1 + what LEARN_DAY opened. task: the part that is open. turns: its questions that are over
+    uint8_t over, between;            // which parts are over, one bit each. between: this one just ended, or RACE_* of a race that is over
+    uint16_t right, asked;            // of the whole day
+    agar_task plan[AGAR_TASKS];
+    uint8_t race;                     // RACE_*
+    uint16_t score, race_best;
 } agar_learn;
 
 // ---------------------------------------------------------------- the pages (lessons.c)
@@ -166,7 +183,7 @@ typedef struct {                    // keys that belong together: a place on the
     char name[40], about[48];       // in the window
     char label[2][16];              // on the first two keys
 } agar_field;
-#define AGAR_FIELDS 48
+#define AGAR_FIELDS 96
 int agar_list_fields(const struct agar_song *s, const struct agar_memory *m, agar_field out[AGAR_FIELDS]);  // of LEARN_LIST
 const char *agar_subject(int subject);
 int agar_subject_hue(int subject);
@@ -192,6 +209,19 @@ bool agar_ear_chooses(const agar_learn *l);                  // the answer is on
 bool agar_ear_plays(const agar_learn *l, int key);           // this key is a note
 int agar_ear_fields(const struct agar_song *s, agar_field out[AGAR_FIELDS]);  // the answers, their item counts from 0. Rhythms have a row each
 
+// ---------------------------------------------------------------- Train (train.c), any thread
+
+const char *agar_course(int course, const char **about);
+int agar_course_hue(int course);
+const char *agar_day(int course, int day, agar_task out[AGAR_TASKS], int *count);  // its name, and what is in it
+int agar_next_day(const struct agar_memory *m, int course);                        // the first one that isn't done, AGAR_DAYS if all are
+void agar_task_name(const agar_task *t, char out[48]);
+void agar_day_name(const agar_learn *l, char out[64]);                             // of the one that is open: "Ear, day 3"
+void agar_day_line(const agar_learn *l, char out[96]);                             // "Part 2 of 6, question 3 of 9"
+bool agar_training(const agar_learn *l);                                           // it belongs to the page Train
+bool agar_no_note(const agar_learn *l, int key);                                   // this key of rows 1 to 6 answers or opens something
+void agar_today(struct agar_core *c, int date);                                    // the day it is, counted from 1970: the plugin and the page say it
+
 // ---------------------------------------------------------------- what is remembered
 
 // What Agar keeps count of. The order is used in the saved text: only add at the end. EAR_*: the same things by ear, SEE_*: by eye.
@@ -209,6 +239,14 @@ typedef struct agar_memory {
     uint32_t read[2];                                             // the pages that were opened, one bit each
     agar_rank rank[LEARN_SEEK - LEARN_HEAR + 1][AGAR_SUBJECTS];  // Hear, Name, Build, games, Seek
     bool staff;                                                   // Name and Build use the staff
+    // Train. Days are counted from 1970, 0 is unknown.
+    uint16_t date;                                                // the day it is now. Not saved
+    uint16_t days[AGAR_COURSES];                                  // which days are done, one bit each
+    struct { uint8_t day, over; } at;                             // the day that was open last, as in agar_learn, and which of its parts are over
+    struct { uint16_t date; uint8_t count, over; agar_task task[AGAR_TASKS]; } today;
+    uint16_t race[AGAR_FIND_KINDS];                               // the most right ones in a minute
+    uint16_t last_date, in_a_row;                                 // when a part was done last, and how many days without a break
+    uint16_t seen[LEARN_MODES][AGAR_SUBJECTS];                    // when it was practiced last
 } agar_memory;
 
 // Any thread. A small text block, for the plugin to keep outside the song.
@@ -265,6 +303,9 @@ typedef struct {
     int ear_root, ear_way, ear_run, ear_thing[AGAR_PARTS];  // where it starts, how it is played, right in a row, what in the memory it is about
     int ear_note[AGAR_PARTS], ear_turn[AGAR_PARTS]; bool ear_minor;  // of each part: its note, and which way it goes
     int ear_track;                       // it plays there: the chosen track may have a drum kit
+    // Train
+    struct { uint8_t day, tasks, task, turns, over; uint16_t right, asked; agar_task plan[AGAR_TASKS]; bool steps; } day;  // as in agar_learn. steps: it opens its next part right now
+    _Atomic int date;                    // what the plugin or the page said
 } agar_practice;
 
 // Buttons on the screen, next to AGAR_DO_*.

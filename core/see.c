@@ -57,6 +57,18 @@ static const agar_level *level_of(const agar_learn *l) { return &agar_see_levels
 static const uint8_t FIRST_ITEM[SET_RHYTHMS + 1] = {0, 12, 24, 40, 52, 64, 80, 94, 108};
 static int item_of(const agar_learn *l, int set, int i) { return (l->mode != LEARN_NAME ? SEE_BUILD : SEE_NAME) + FIRST_ITEM[set] + i; }
 
+int agar_memory_first(int mode, int subject, int *count) {
+    static const uint8_t SET[AGAR_SUBJECTS + 1] = {0, 12, 24, 40, 64, 80, 94, 108, 116}, EAR[AGAR_SUBJECTS + 1] = {0, 12, 24, 40, 46, 76, 90, 104, 112};
+    static const struct { uint8_t first, count; } FIND[AGAR_SUBJECTS] = {{MEM_NOTE, 12}, {MEM_INTERVAL, 11}, {MEM_NAME, 7}, {MEM_MAJOR, 24}, {0, 0}, {MEM_NUMERAL, 7}, {0, 0}, {0, 0}};
+    subject = clamp(subject, 0, AGAR_SUBJECTS - 1);
+    *count = 0;
+    if (mode == LEARN_FIND) { *count = FIND[subject].count; return FIND[subject].first; }
+    if (!agar_exercise(mode)) return 0;
+    const uint8_t *of = mode == LEARN_HEAR ? EAR : SET;
+    *count = of[subject + 1] - of[subject];
+    return (mode == LEARN_HEAR ? EAR_NOTE : mode == LEARN_NAME ? SEE_NAME : SEE_BUILD) + of[subject];
+}
+
 const char *agar_see_item(int item, char out[32]) {
     bool build = item >= SEE_BUILD;
     int i = item - (build ? SEE_BUILD : SEE_NAME), set = SET_RHYTHMS, n;

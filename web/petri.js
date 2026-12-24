@@ -668,6 +668,8 @@ function restore(text, bpm) {
   look();
   return ok;
 }
+// Which day it is here, counted from 1970: Train makes a new plan every day.
+function today() { const d = new Date(); P.web_today(Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)); }
 function autosave() {
   const s = store();
   if (s && s !== saved) keep.set("song", saved = s);
@@ -847,6 +849,7 @@ async function start() {
   showGrid();
   $("wait").remove();
   setInterval(tick, 10);
+  today(); setInterval(today, 30000);
   let last = 0;
   const frame = t => { if (t - last > 30 || (page === ROLL && !$("playhead").hidden && t - last > 14)) { last = t; look(); } requestAnimationFrame(frame); };
   requestAnimationFrame(frame);

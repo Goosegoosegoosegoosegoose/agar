@@ -186,6 +186,15 @@ static const block SEEK_IT[] = {{1, 5, 1, 16, "Keys to play", "Play the note the
 static const block SEEK_ROW[] = {{1, 5, 1, 16, "The steps", "A column for each step of the bar. Tap the places the window asks for. The brighter ones are where a beat begins."},
     LEVEL,
     {6, 1, 13, 16, "Hear it", "Plays the bar with these places in it. The low note is the first step."}, END};
+static const block TRAIN_LIST[] = {
+    {1, 1, 1, 16, "First steps", "A course with a key for each day, and each day has four or five parts. The brighter key is the next day, the ones in full color are done. You can take any day."},
+    {2, 1, 1, 16, "Ear", "A course about listening: notes, intervals, chords, tunes."}, {3, 1, 1, 16, "Reading", "A course with written notes. The window has the staff."},
+    {4, 1, 1, 16, "Harmony", "A course about keys and chords."}, {5, 1, 1, 16, "Solos", "A course about modes, blue notes, chord notes and time."},
+    {6, 1, 1, 4, "Today", "Eight parts, about ten minutes: what you missed, what you began, something new and a game."},
+    {6, 1, 5, 6, "Mixed", "All the questions of the row Praxis, mixed. What you miss comes back more often."},
+    {6, 1, 7, 16, "Races", "How many can you get right in 60 seconds? Notes, intervals, chords, keys, or all of them."}, END};
+static const block RACE[] = {{1, 5, 1, 16, "Keys to play", "Press what the window asks for, in any octave. The time starts with your first key. Only what is right at once counts."},
+    {6, 1, 1, 16, "The time", "A light goes out every four seconds. When the race is over, any of these keys starts another one."}, END};
 static const block WAYS_LIST[] = {{1, 1, 1, 12, "Ways to play it", "Two keys for each. The window says what they are."}, END};
 static const block LESSON[] = {{1, 6, 1, 16, "Keys to play", "The lit ones are what this page is about. All of them play. The arrows in the window go to the next page."}, END};
 static const block GAME[] = {{1, 6, 1, 16, "The game", "Play your answer here. The line at the top says what to do. Keys that are lit in a color help you."}, END};
@@ -224,11 +233,13 @@ static const block *blocks_of(const agar_song *s, const char **title) {
         case AV_TEMPO: *title = "Tempo"; return TEMPO;
         case AV_NOTE: *title = "The note menu"; return NOTE;
         case AV_SOUND: *title = "Sound"; return SOUND;
-        case AV_KEYS: *title = s->learn.mode == LEARN_LIST ? s->learn.kind ? agar_subject(agar_learn_subject(&s->learn)) : "The map" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
+        case AV_KEYS: *title = s->learn.race ? "A race" : s->learn.mode == LEARN_LIST ? s->learn.kind == LIST_TRAIN ? "Train" : s->learn.kind ? agar_subject(agar_learn_subject(&s->learn)) : "The map" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
             if (s->learn.mode == LEARN_NAME) return s->learn.kind == ABOUT_RHYTHM ? NAME_ROW : NAME_IT;
             if (s->learn.mode == LEARN_BUILD) return s->learn.kind == ABOUT_RHYTHM ? BUILD_ROW : BUILD_IT;
             if (s->learn.mode == LEARN_SEEK) return s->learn.kind == ABOUT_RHYTHM ? SEEK_ROW : SEEK_IT;
             if (s->learn.mode == LEARN_GAME) return s->learn.kind == ABOUT_CHORDS ? PAIRS_GAME : s->learn.kind == ABOUT_RHYTHM ? TAP_GAME : s->learn.kind == ABOUT_PROGRESSIONS ? LAND_GAME : CLOCK_GAME;
+            if (s->learn.race) return RACE;
+            if (s->learn.mode == LEARN_LIST && s->learn.kind == LIST_TRAIN) return TRAIN_LIST;
             if (s->learn.mode == LEARN_LIST && s->learn.kind > LIST_CHORDS) return WAYS_LIST;
             return s->learn.mode == LEARN_HEAR ? HEAR : s->learn.mode == LEARN_LIST ? s->learn.kind == LIST_CHORDS ? CHORDS_LIST : s->learn.kind ? PAGES_LIST : MAP : s->learn.mode == LEARN_PAGE ? LESSON : s->learn.mode ? GAME : KEYS;
         default: *title = "Euclid, the steps"; return STEPS;
@@ -265,6 +276,10 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
         }
         snprintf(title, 40, "%s, on all tracks", TITLES[s->par]);
     } else for (; b->row; b++) add(out, &count, b->row, b->rows, b->from, b->to, b->name, b->text);
+    if (s->view == AV_KEYS && s->learn.day) for (int i = 0; i < count; i++) if (!strcmp(out[i].name, "Level")) {  // a day has its parts there
+        snprintf(out[i].name, sizeof out[i].name, "Parts of the day");
+        snprintf(out[i].text, sizeof out[i].text, "Yellow is the part you are in, green ones are done. Tap one to go there. The next one opens by itself.");
+    }
     if (s->view == AV_NOTE) {
         add(out, &count, 7, 1, 9, 15, "Mutes", "One for each track. Tap to silence it, tap again to bring it back.");
         return count;
@@ -285,7 +300,8 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
 
 const char *agar_help_control(const char *label, int view) {  // a key of row 8. "" if there is nothing on it
     if (view == AV_SOUND && (!strcmp(label, "Next") || !strcmp(label, "Prev"))) return label[0] == 'N' ? "The next sound of the list." : "The sound before this one in the list.";
-    if (!strcmp(label, "Mixed")) return "All the questions of the row Praxis, mixed. What you miss comes back more often.";
+    if (!strcmp(label, "Train")) return "Today's practice, five courses and the races.";
+    if (!strcmp(label, "Map")) return "Goes to the map: every subject, and all there is to do with it.";
     if (view == AV_KEYS && !strcmp(label, "Next")) return "Goes on to the next page, or the next question.";
     for (size_t i = 0; i < sizeof CONTROLS / sizeof *CONTROLS; i++) if (!strcmp(CONTROLS[i].label, label)) return CONTROLS[i].text;
     return label[0] >= '1' && label[0] <= '9' ? "It counts before it records. Hold it to stop." : "";

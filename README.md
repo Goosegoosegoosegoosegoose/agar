@@ -141,7 +141,7 @@ The room that is left has one panel about the open page: a picture, what it is s
 
 - **Euclid:** the steps on top, with their notes. Below them the values of the chosen parameter, and its panel with one or two knobs for the values in between. Drag a knob up or to the right. Tap the panel to open the parameter's page. **Patterns** at the top opens the patterns.
 - **Biblion:** the grid's six rows of notes. Tap to draw, tap a hollow note to make it yours, tap your own to pick it and once more to remove it. Drag a note's end for its length. Drag the note itself to move it; start up or down if it is one step long. **Hold** it for the note menu. Below the roll is the note you picked, with buttons to move it, make it longer or take it away. Velocity, Rec and MPE are at the top.
-- **Petri:** knobs for Scale and Root below the keys. Keys, Intervals (all 15, with their sound and their job), Degrees (all 7, with their chords) and the Map. **Show me on the keys** lights one up on the grid too.
+- **Petri:** knobs for Scale and Root below the keys. Its tabs are Keys, the Map, Train, and Look up: Intervals (all 15, with their sound and their job) and Degrees (all 7, with their chords). **Show me on the keys** lights one up on the grid too.
 
 ### Recording an instrument
 
@@ -206,7 +206,7 @@ The **Map**, in Petri mode, is where everything to learn and practice is. On the
 
 - **A subject is always the same two columns:** Notes, Intervals, Scales, Keys, Chords, Progressions, Solos, Rhythm.
 - **Something to do is always the same row:** Theōria, Praxis, Onomazein, Synthesis, Akroāsthai, Paizein.
-- **Mixed** (row 8, key 9) asks everything in the row Praxis, mixed, and most often what you miss.
+- **Train** (row 8, key 9) has today's practice, five courses and races. See below.
 
 | Row | What it is |
 | --- | --- |
@@ -234,6 +234,23 @@ Onomazein, Synthesis and Akroāsthai have an exercise for every subject, and abo
 | Tap it back | Rhythm | Petri plays a bar, the next one is yours. In the last levels you find beat 1 |
 
 A wrong answer by ear is played too, so you hear the difference, and then the question again. Petri remembers what you miss and asks it more often. The exercises by ear use the track you have chosen. If it plays drums, they take another one.
+
+### Train
+
+The **Train** tab says what to practice. On the grid: hold Petri, then row 8, key 9.
+
+| Rows | What it is |
+| --- | --- |
+| 1 to 5 | Five courses, 16 days each, a key for every day: **First steps**, **Ear**, **Reading** (notes on a staff), **Harmony**, **Solos**. The brighter key is the next day. Days that are done are in full color. Nothing is locked |
+| 6, keys 1 to 4 | **Today**: eight parts, about ten minutes. What you missed most, what you began and haven't done for a while, something new, and a game. A new plan every day |
+| 6, keys 5 and 6 | **Mixed**: everything in the row Praxis, and most often what you miss |
+| 6, keys 7 to 16 | **Races**: how many can you get right in 60 seconds? Notes, intervals, chords, keys, or all. The time starts with your first key, and only what is right at once counts |
+
+A day has four to eight parts, and each part is something from the map with a number of questions. The next part opens by itself. Row 6 shows the parts, or the top of the window does: yellow is where you are, green is done, and you can tap any of them. **Next** skips a question. You can leave at any time: the day goes on where you stopped.
+
+What you do in Train counts on the map as well. It also counts the days without a break.
+
+**Look up**, the last tab, has every interval and every degree of your scale, each with its sound and its shape on the grid.
 
 **The rhythm paper** is in Theōria, under Rhythm. Euclid's Pulses come from it: Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms", Bridges 2005, https://archive.bridgesmathart.org/2005/bridges2005-47.pdf
 

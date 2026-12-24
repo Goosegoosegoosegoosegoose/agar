@@ -14,7 +14,7 @@ The list of pages and games became a map: a subject in every two columns, someth
 
 - `core/map.c` has the table of what is built (`PLACES`), the progress of each field, and `agar_learn_lines`: the list beside a page or a game, for the iPad and the browser alike.
 - `core/ear.c` has the exercises by ear. Each has its levels in one table: what can be asked, and how it is played.
-- Key 9 in row 8 is Mixed in the map (every question of Praxis), and Show me in everything else.
+- Key 9 in row 8 is Train on the map, Map on Train and on the lists, and Show me in everything else.
 
 ### Akroāsthai
 In the code it is Hear.
@@ -44,6 +44,18 @@ In the code they are Name and Build.
 - In Land on it a chord counts from a quarter of a second before the change to half a second after it.
 - Fade and Echo have six ways each, Follow has 16 progressions: `LIST_FADE`, `LIST_ECHO`, `LIST_CHORDS`.
 - `tests/test_play.c` plays every game to the end, also badly.
+
+### Train
+`core/train.c`. The tab after the map: Today, five courses, Mixed and races.
+- The courses are written down there as short codes, a line for each day: `P58 N0.1 G0.1` is page 58, Onomazein for notes at level 1, Catch at level 1. The letters are explained above the table.
+- A day is a list of `agar_task`: what to open, at which level, how many questions. It stays on its level, also when right answers open the next one on the map.
+- A turn is one question, phrase or run. `agar_train_turn` counts it before the next one is asked, and says whether something else comes now. So Next skips one, and pressed often enough it skips a part.
+- `LEARN_DAY`, `LEARN_RACE` and `LEARN_PART` are no modes. They are what else `AGAR_DO_LEARN` can open: a day opens its parts one after the other with the ordinary modes.
+- Today: up to four exercises with the most misses, then what was begun and waits longest, one that is new, and a game. The plan is kept until it is done or the date changes. The core has no calendar: the plugin and the page tell it the day (`agar_today`).
+- A race is `LEARN_FIND` with a clock: rows 1-5 are keys, row 6 is the time. No question there needs more than one key.
+- The state of a day travels with `agar_learn` (`day`, `task`, `turns`, `plan`), so the window and the grid can show it. Pages and games that fill all six rows get a bar on top of the window (`day_bar` in `core/window.c`).
+- Remembered as text lines: `course`, `at`, `today`, `part`, `race`, `row`, `seen`. Older versions skip them.
+- `tests/test_train.c` plays all 80 days to the end, 41 days of Today, and 15 races.
 
 ### Pages about notes
 Chapter 9 in `core/lesson_pages.h`. The window draws them itself (`note_page` in `core/staff.h`), because their examples are written on a staff. There is room for 64 pages in `memory.read`, and all of it is used.
