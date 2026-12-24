@@ -2,6 +2,7 @@
 // A saved song knows them by their place in this list, so it only grows at its end.
 #include "agar.h"
 #include <stdio.h>
+#include <string.h>
 
 const agar_sound AGAR_SOUND[AGAR_SOUNDS] = {
     {"MIDI", -1, {0}, {50, 50, 50, 50, 50, 50, 50}, 0, "Only MIDI, for a synth of your own."},
@@ -52,6 +53,11 @@ void agar_set_sound(agar_track *t, int sound) {  // and its settings, as they be
     for (int i = 0; i < 7; i++) t->v[AP_HARMONICS + i] = AGAR_SOUND[sound].normal[i];
 }
 void agar_keep_sound(agar_track *to, const agar_track *from) { for (int p = AP_SOUND; p <= AP_LEVEL; p++) to->v[p] = from->v[p]; }
+bool agar_sings(const agar_track *t) {
+    int sound = t->v[AP_SOUND], model = AGAR_SOUND[sound].model;
+    bool drums = model > 20 || !strcmp(AGAR_SOUND[sound].name, "Drums"), chord = model == 6 || model == 7 || model == 14;
+    return !drums && !chord && model != 18 && sound != AGAR_SOUNDS - 1 && (sound || t->v[AP_CHANNEL] != 10);  // channel 10 is for drums, as everywhere
+}
 bool agar_is_sound(int param) { return param >= AP_SOUND && param <= AP_LEVEL; }
 void agar_first_sounds(agar_pattern *p) {  // for a song that only had synths until now. Channel 10 is for drums, as everywhere
     static const uint8_t FIRST[AGAR_TRACKS] = {14, 1, 5, 22, 11, 15, 13};

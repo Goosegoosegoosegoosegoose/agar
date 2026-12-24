@@ -7,9 +7,9 @@
 <!-- The sound models:
 @LICENSE@-->
 <title>Petri in the browser</title>
-<meta name="claude:search" content="A playable music sequencer in the browser. It has 7 tracks, rhythms that spread evenly over the steps, a piano roll called Biblion, keys to play, and lessons and four games in music theory, with built-in sounds. A window with colored keys sits above a black grid of 16 by 8 lit pads. It looks like ink drawn by hand on papyrus, with Greek borders, and has a night version.">
+<meta name="claude:search" content="A playable music sequencer in the browser. It has 7 tracks, rhythms that spread evenly over the steps, a piano roll called Biblion, keys to play, and lessons, ear training and games in music theory, with built-in sounds. A window with colored keys sits above a black grid of 16 by 8 lit pads. It looks like ink drawn by hand on papyrus, with Greek borders, and has a night version.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Play Petri, a sequencer for a grid of 128 lights: rhythms that spread themselves, a piano roll, and lessons and games in music theory.">
+<meta name="description" content="Play Petri, a sequencer for a grid of 128 lights: rhythms that spread themselves, a piano roll, and lessons, ear training and games in music theory.">
 <meta property="og:title" content="Petri in the browser">
 <meta property="og:description" content="A sequencer for a grid of 128 lights. Press Play, then change things.">
 <meta property="og:image" content="@SITE@petri.png">
@@ -61,7 +61,8 @@ body{word-spacing:-.07em}
 #all{display:none}#all .key{width:100%;height:42px}
 .row{display:flex;width:100%;min-height:42px;align-items:center;gap:7px;text-align:left;border-radius:8px;margin-bottom:3px;padding-right:6px}
 .row .bar{width:18px;height:38px;flex:none}
-.row.game,.row.chapter{font:700 21.5px/1 "GFS Neohellenic",sans-serif}.row.game{background:var(--Plate)}.row.page{padding-left:8px;font-size:20px;line-height:1.05}
+#pages h3{margin:12px 0 4px 2px;font:700 20px/1.05 "GFS Neohellenic",sans-serif;color:var(--Title)}
+.row.game{font:700 21.5px/1 "GFS Neohellenic",sans-serif}.row.game{background:var(--Plate)}.row.page{padding-left:8px;font-size:20px;line-height:1.05}
 .row[aria-current]{background:var(--Chosen);color:var(--OnChosen)}
 .row .ink{border-radius:8px}
 #lesson{padding:0 6px 8px 2px}
@@ -143,7 +144,7 @@ input[type=range]{accent-color:var(--Sea);width:130px;height:44px}
       <li>Tap <strong>Pulses</strong> and pick another number. Petri spreads that many hits as evenly as it can, and it knows the names of many rhythms you get.</li>
       <li>Tap <strong>Scale</strong>, then another root in the second row. The whole track moves to the new key.</li>
       <li>Tap <strong>Biblion</strong> to draw notes on a piano roll.</li>
-      <li>Tap <strong>Petri</strong> to play the keys yourself. <strong>Learn</strong>, at the top, has lessons and four games.</li>
+      <li>Tap <strong>Petri</strong> to play the keys yourself. <strong>Map</strong>, at the top, has lessons, exercises, ear training and games.</li>
       <li>Lost? Tap <strong>Help</strong>, the yellow key, and then any key to read what it does.</li>
     </ol>
     <h2>What it is</h2>

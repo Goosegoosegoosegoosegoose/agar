@@ -271,8 +271,6 @@ static const CGFloat kBeside = 32 + 124;  // the bar on the left and the button 
 
 #pragma mark The pane
 
-enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus a number, or a page
-
 @interface AgarLearnView () <UITableViewDataSource, UITableViewDelegate>
 @end
 
@@ -284,8 +282,8 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 
     NSString *_font;
     UITableView *_list;
-    NSMutableArray<NSNumber *> *_rows;
-    int _chapter;            // the one that is unfolded, -1 for none
+    agar_line _line[AGAR_LINES];  // back to the map, and what else there is on this subject
+    int _lines;
     AgarButton *_all;          // back to the list, where it has no room of its own
     UIScrollView *_right;
     UIView *_head;           // title and picture. They stay in sight while the examples scroll, if there is room
@@ -305,9 +303,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
-        _chapter = -1;
         _built.mode = 255;
-        _rows = [NSMutableArray array];
         _examples = [NSMutableArray array];
         _kinds = [NSMutableArray array];
         _list = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
@@ -330,11 +326,11 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         _tell = Words(26, NO, AgarColor(AgarInk));
         _facts = Words(22, NO, AgarColor(AgarSoft));
         _weak = Words(21, NO, AgarColor(AgarSoft));
-        _all = Key(@"All pages and games", self, @selector(back));
+        _all = Key(@"Map", self, @selector(back));
         _onward = Key(@"", self, @selector(onward));
         _show = Key(@"Show me", self, @selector(showMe));
         _next = Key(@"Next", self, @selector(goOn));
-        _close = Key(@"Close", self, @selector(back));
+        _close = Key(@"Map", self, @selector(back));
         for (UIView *v in @[ _mark, _title, _key, _shape, _steps ]) [_head addSubview:v];
         for (UIView *v in @[ _head, _text, _circle, _chords, _ask, _tell, _facts, _weak, _onward, _show, _next, _close ]) [_right addSubview:v];
         for (UIView *v in @[ _list, _right, _all ]) [self addSubview:v];
@@ -359,7 +355,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     if (_unit) agar_do(&_unit.state->core.from_screen, command, value);
 }
 - (void)open:(int)mode item:(int)item { [self send:AGAR_DO_LEARN value:AGAR_OPEN(mode, item)]; }
-- (void)back { [self open:LEARN_OFF item:0]; }
+- (void)back { [self open:LEARN_LIST item:LIST_MAP]; }
 - (void)showMe { [self send:AGAR_DO_SHOW value:-1]; }
 - (void)goOn { [self send:AGAR_DO_NEXT value:0]; }
 - (void)onward { [self open:LEARN_PAGE item:(int)_onward.tag]; }
@@ -369,48 +365,30 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
 #pragma mark The list
 
 - (void)listRows {
-    [_rows removeAllObjects];
-    for (int i = 0; i < AGAR_GAMES; i++) [_rows addObject:@(ROW_GAME + i)];
-    for (int i = 0; i < agar_chapters(); i++) {
-        const agar_chapter *c = agar_chapter_at(i);
-        [_rows addObject:@(ROW_CHAPTER + i)];
-        for (int p = 0; i == _chapter && p < c->count; p++) [_rows addObject:@(c->first + p)];
-    }
+    _lines = agar_learn_lines(&_song, _line);
     [_list reloadData];
 }
 
-- (NSInteger)tableView:(UITableView *)list numberOfRowsInSection:(NSInteger)section { return (NSInteger)_rows.count; }
+- (NSInteger)tableView:(UITableView *)list numberOfRowsInSection:(NSInteger)section { return _lines; }
 
 - (UITableViewCell *)tableView:(UITableView *)list cellForRowAtIndexPath:(NSIndexPath *)path {
     AgarRow *cell = (AgarRow *)[list dequeueReusableCellWithIdentifier:@"row"] ?: [[AgarRow alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"row"];
-    int row = _rows[(NSUInteger)path.row].intValue;
-    const agar_learn *l = &_song.learn;
-    BOOL game = row >= ROW_GAME && row < ROW_CHAPTER, chapter = row >= ROW_CHAPTER;
-    BOOL here = game ? l->mode == LEARN_FADE + row - ROW_GAME : !chapter && l->mode == LEARN_PAGE && l->item == row;
-    int hue = game ? agar_game_hue(LEARN_FADE + row - ROW_GAME) : agar_chapter_at(chapter ? row - ROW_CHAPTER : agar_page_chapter(row))->hue;
-    NSString *text = game ? @(agar_game_name(LEARN_FADE + row - ROW_GAME)) : chapter ? @(agar_chapter_at(row - ROW_CHAPTER)->name) : @(agar_page_title(row));
-    cell.words.text = chapter ? [text stringByAppendingString:row - ROW_CHAPTER == _chapter ? @"  \u25BE" : @"  \u25B8"] : text;
-    cell.words.font = game || chapter ? AgarGreek(18) : AgarHand(21);
-    cell.words.textColor = AgarColor(here ? AgarOnChosen : AgarInk);
-    cell.indent = game || chapter ? 0 : 8;
-    cell.bar.hue = Hue(hue, game ? 7 : 5);
-    cell.contentView.backgroundColor = here ? AgarColor(AgarChosen) : game ? AgarColor(AgarPlate) : UIColor.clearColor;
+    const agar_line *q = &_line[path.row];
+    BOOL heading = q->what == LINE_HEADING, page = q->what == LINE_PAGE;
+    cell.words.text = q->what == LINE_MAP ? [@"\u25C2 " stringByAppendingString:@(q->name)] : @(q->name);
+    cell.words.font = page ? AgarHand(21) : heading ? AgarHand(20) : AgarHeading(@(q->name), 18);
+    cell.words.textColor = AgarColor(q->here ? AgarOnChosen : heading ? AgarTitle : AgarInk);
+    cell.indent = heading ? -23 : page ? 8 : 0;
+    cell.bar.hidden = heading;
+    cell.bar.hue = Hue(q->hue, page ? 5 : 7);
+    cell.contentView.backgroundColor = q->here ? AgarColor(AgarChosen) : page || heading ? UIColor.clearColor : AgarColor(AgarPlate);
     cell.contentView.layer.cornerRadius = 8;
     [cell setNeedsLayout];
     return cell;
 }
 
 - (void)tableView:(UITableView *)list didSelectRowAtIndexPath:(NSIndexPath *)path {
-    int row = _rows[(NSUInteger)path.row].intValue;
-    if (row >= ROW_CHAPTER) {
-        _chapter = _chapter == row - ROW_CHAPTER ? -1 : row - ROW_CHAPTER;
-        [self listRows];
-    } else if (row >= ROW_GAME) {
-        int mode = LEARN_FADE + row - ROW_GAME;
-        [self open:mode item:mode == LEARN_FIND ? 4 : mode == LEARN_FOLLOW ? 2 : 0];
-    } else {
-        [self open:LEARN_PAGE item:row];
-    }
+    if (path.row < _lines && _line[path.row].what != LINE_HEADING) [self open:_line[path.row].mode item:_line[path.row].item];
 }
 
 #pragma mark The right side
@@ -472,32 +450,29 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
         int next = (l->item + 1) % agar_pages();
         _onward.tag = next;
         _onward.words = [NSString stringWithFormat:@"Next page: %s", agar_page_title(next)];
-        if (_chapter != agar_page_chapter(l->item)) _chapter = agar_page_chapter(l->item);
         [self crop];
     } else if (self.opened) {
         _title.text = @(agar_game_name(l->mode));
         _text.text = @(agar_game_about(l->mode));
-        for (int i = 0; i < (l->mode == LEARN_FIND ? 5 : l->mode == LEARN_FOLLOW ? AGAR_KINDS : 0); i++) {
+        for (int i = 0; i < agar_kinds(l->mode); i++) {
             AgarButton *b = Key(@(agar_kind_name(&_song, l->mode, i, kind)), self, @selector(kind:));
             b.tag = i;
             b.selected = i == l->kind;
             [_kinds addObject:b];
             [_right addSubview:b];
         }
-    } else {
-        _title.text = @"Learn";
-        _text.text = @"Pick a game or a page. On the grid: tap Petri twice, or hold it. Everything follows the key of the track you are on. Tap the circle for another one.";
     }
     [self listRows];
     if (!samePage) _right.contentOffset = CGPointZero;
 }
 
 - (void)findInList {
-    const agar_learn *l = &_song.learn;
-    NSUInteger here = [_rows indexOfObject:@(l->mode == LEARN_PAGE ? l->item : self.opened ? ROW_GAME + l->mode - LEARN_FADE : -1)];
-    if (here == NSNotFound) return;
-    [_list layoutIfNeeded];
-    [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)here inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
+    for (int i = 0; i < _lines; i++) {
+        if (!_line[i].here) continue;
+        [_list layoutIfNeeded];
+        [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:i inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
+        return;
+    }
 }
 
 // One below the other. Texts first, so that nothing is cut off in any window.
@@ -527,11 +502,11 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     for (UIView *v in @[ _ask, _tell, _facts ]) v.hidden = !game;
     _show.hidden = _next.hidden = _close.hidden = !game;
     _chords.hidden = l->mode != LEARN_FOLLOW;
-    _circle.hidden = page ? agar_page_chapter(l->item) != 2 : open && l->mode != LEARN_FADE;
+    _circle.hidden = page ? agar_page_chapter(l->item) != 2 : l->mode != LEARN_FADE;
     _steps.hidden = YES;
     _title.font = AgarHeading(_title.text ?: @"", game ? 21 : 27);
     _mark.hidden = !open;
-    if (open) _mark.hue = Hue(game ? agar_game_hue(l->mode) : agar_chapter_at(agar_page_chapter(l->item))->hue, 7);
+    if (open) _mark.hue = Hue(agar_learn_hue(l), 7);
     CGFloat beside = open ? 26 : 0;
 
     CGFloat key = MIN(ceil([_key sizeThatFits:CGSizeMake(w, 40)].width) + 2, w * .4), high = HeightOf(_title, w - key - 10 - beside);
@@ -677,7 +652,7 @@ enum { ROW_GAME = 1000, ROW_CHAPTER = 2000 };  // a line of the list: these plus
     if (turned) [self place];
     if (other) [self findInList];
     [_shape show:cells];
-    int hue = l->mode == LEARN_PAGE ? agar_chapter_at(agar_page_chapter(l->item))->hue : 9;
+    int hue = agar_learn_hue(l);
     for (AgarExample *e in _examples) [e open:e.tag == l->example playing:e.tag == l->example && l->now >= 0 hue:hue];
     if (l->mode == LEARN_PAGE && l->example != 0 && turned && (NSUInteger)l->example < _examples.count)
         [_right scrollRectToVisible:CGRectInset(_examples[l->example].frame, 0, -8) animated:!first];

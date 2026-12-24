@@ -198,11 +198,11 @@ void agar_answer_before(agar_core *c, int phase) {
 }
 
 static bool elsewhere(const agar_song *a, const agar_song *b) {  // another page
-    return a->view != b->view || a->help != b->help || a->learn.mode != b->learn.mode || a->learn.item != b->learn.item || ((b->view == AV_PAGE || b->view == AV_MIX) && a->par != b->par) ||
+    return a->view != b->view || a->help != b->help || a->learn.mode != b->learn.mode || a->learn.item != b->learn.item || a->learn.kind != b->learn.kind || ((b->view == AV_PAGE || b->view == AV_MIX) && a->par != b->par) ||
            (a->cur != b->cur && b->view != AV_TRACKS && b->view != AV_MIX) || a->cycle != b->cycle;
 }
 static bool shifted(const agar_song *a, const agar_song *b) {  // another part of it: nearly every key looks different then
-    return a->window != b->window || a->roll_low != b->roll_low || a->octave != b->octave || a->keys_octave != b->keys_octave || (a->bank != b->bank && a->sheet == b->sheet);
+    return a->window != b->window || a->roll_low != b->roll_low || a->octave != b->octave || a->keys_octave != b->keys_octave || (a->bank != b->bank && a->sheet == b->sheet) || a->learn.level != b->learn.level;
 }
 bool agar_many(const char *name) { return name[0] && name[strlen(name) - 1] == 's'; }  // "Steps are", "Time is"
 

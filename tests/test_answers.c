@@ -39,16 +39,18 @@ static void look(seen *l, int key) {
 
 static bool changed(void) { return memcmp(&a.s.p, &b.s.p, sizeof a.s.p) || a.s.sheet != b.s.sheet || memcmp(a.s.full, b.s.full, sizeof a.s.full); }
 static bool moved(void) {
-    return a.s.view != b.s.view || (b.s.view == AV_PAGE && a.s.par != b.s.par) || a.s.learn.mode != b.s.learn.mode || a.s.learn.item != b.s.learn.item || a.s.help != b.s.help || a.s.cur != b.s.cur || a.s.cycle != b.s.cycle;
+    return a.s.view != b.s.view || (b.s.view == AV_PAGE && a.s.par != b.s.par) || a.s.learn.mode != b.s.learn.mode || a.s.learn.item != b.s.learn.item || a.s.learn.kind != b.s.learn.kind || a.s.help != b.s.help || a.s.cur != b.s.cur || a.s.cycle != b.s.cycle;
 }
 static bool set(void) {  // something else that stays: when patterns change, the count-in, the pads
-    return a.s.wait != b.s.wait || a.s.count_in != b.s.count_in || a.s.click != b.s.click || a.pads != b.pads;
+    return a.s.wait != b.s.wait || a.s.count_in != b.s.count_in || a.s.click != b.s.click || a.pads != b.pads || a.s.learn.level != b.s.learn.level;
 }
+
+static bool plays(void) { const agar_learn *l = &a.s.learn; return a.s.view == AV_KEYS && l->mode != LEARN_LIST && !(l->mode == LEARN_HEAR && (key_ / 16 == 5 || agar_ear_chooses(l))); }  // the keys of rows 1 to 6 are notes
 
 static void judge(void) {
     bool answered = b.s.answer.number != a.s.answer.number;
     int kind = answered ? b.s.answer.kind : AGAR_NO_ANSWER;
-    CHECK(b.touched || (a.s.view == AV_KEYS && key_ < TRK));  // keys that play are white while they are held
+    CHECK(b.touched || (plays() && key_ < TRK));  // keys that play are white while they are held
     CHECK(b.s.answer.number - a.s.answer.number < 3);
     if (changed() && !moved() && b.s.view != AV_NOTE) CHECK(kind == AGAR_CHANGED && b.lit);
     if (changed() && b.s.view != AV_NOTE) CHECK(kind != AGAR_ALREADY && kind != AGAR_CANT);
@@ -66,7 +68,7 @@ static void judge(void) {
         if (kind != AGAR_CHANGED) CHECK(!strstr(b.h.what, "reset") && !strstr(b.h.what, "cleared"));
     }
     // A key that did nothing at all says so.
-    if (!a.k[key_].color && !changed() && !moved() && !set() && a.s.latch == b.s.latch && c->live_note[key_] < 0 && b.s.view != AV_KEYS && !b.s.help && !memcmp(&a.s.note, &b.s.note, sizeof a.s.note)) CHECK(kind);
+    if (!a.k[key_].color && !changed() && !moved() && !set() && a.s.latch == b.s.latch && c->live_note[key_] < 0 && !plays() && !b.s.help && !memcmp(&a.s.note, &b.s.note, sizeof a.s.note)) CHECK(kind);
     // Half a second later the lights are what they are.
     run(.5);
     agar_cell now[AGAR_KEYS];
@@ -135,6 +137,10 @@ int main(int argc, char **argv) {
     back(); tap(CTRL); tap(0); tap(CTRL); page("Step picked");
     back(); hold(0); page("Note menu");
     back(); tap(PET); page("Petri");
+    back(); hold(PET); page("The map");
+    static const struct { int mode, item, level; const char *name; } LEARN[] = {{LEARN_LIST, LIST_PAGES + ABOUT_RHYTHM, 0, "Pages of rhythm"}, {LEARN_LIST, LIST_CHORDS, 0, "Chords to follow"}, {LEARN_HEAR, ABOUT_INTERVALS, 5, "Hear intervals"},
+        {LEARN_HEAR, ABOUT_CHORDS, 1, "Hear chords"}, {LEARN_HEAR, ABOUT_RHYTHM, 3, "Hear rhythms"}, {LEARN_HEAR, ABOUT_NOTES, 3, "Hear notes"}, {LEARN_HEAR, ABOUT_KEYS, 3, "Hear home"}, {LEARN_FIND, 6, 0, "Find it"}, {LEARN_PAGE, 3, 0, "A theory page"}};
+    for (int i = 0; i < 9; i++) { back(); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN[i].mode, LEARN[i].item)); run(.01); if (LEARN[i].level > 1) tap(79 + LEARN[i].level); page(LEARN[i].name); }
 
     // The words, one by one.
     page_ = "words";

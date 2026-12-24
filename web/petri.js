@@ -81,7 +81,7 @@ function tick() {
 
 // ---------------------------------------------------------------- the window
 
-const NAMES = ["COLUMNS", "GRID", "TRACKS", "ROLL", "KEYS", "FACTS", "LEARN", "CURVE", "HELP"], ROLL = NAMES.indexOf("ROLL"), LEARN = NAMES.indexOf("LEARN");
+const NAMES = ["COLUMNS", "GRID", "TRACKS", "ROLL", "KEYS", "FACTS", "LEARN", "CURVE", "HELP", "MAP"], ROLL = NAMES.indexOf("ROLL"), LEARN = NAMES.indexOf("LEARN");
 const seconds = () => performance.now() / 1000;
 const dots = () => Math.min(window.devicePixelRatio || 1, 3);
 function sized(canvas, w, h) {  // sharp on every screen
@@ -371,31 +371,27 @@ function press(b, on) { if (isLit(b) === !!on && b.hasAttribute("aria-pressed"))
 
 // ---------------------------------------------------------------- the lessons and the games
 
-let index, chapter = -1, learnt = "", state = {}, listed = "";
+let learnt = "", state = {}, listed = "";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const DO = {LEARN: 32, SHOW: 33, NEXT: 34, ROOT: 2, SOUND: 108, SHAPE: 109}, MODE = {LIST: 1, PAGE: 2, FADE: 3, FIND: 4, ECHO: 5, FOLLOW: 6};
+const DO = {LEARN: 32, SHOW: 33, NEXT: 34, ROOT: 2, SOUND: 108, SHAPE: 109}, MODE = {LIST: 1, PAGE: 2, FADE: 3, FIND: 4, ECHO: 5, FOLLOW: 6}, SORT = {HEADING: 0, MAP: 1, THING: 2, PAGE: 3};
 const open = (mode, item) => { P.web_do(DO.LEARN, mode << 8 | item); };
 function heading(e, text) { e.textContent = text; return e; }
 function bar(h, level) { const b = el("i", "bar"); boxed(b, () => hue(h, level), undefined, h * 7 + level); return b; }
 function canvasOf(cls, label, draw) { const c = el("canvas", cls); c.setAttribute("role", "img"); c.setAttribute("aria-label", label); c.draw = draw; return c; }
 
-function listPages() {
-  const s = state, out = [], mark = `${chapter}/${s.mode}/${s.item}`;
+function listPages() {  // back to the map, and what else there is on this subject
+  const mark = JSON.stringify(state.lines), out = [];
   if (mark === listed) return;
   listed = mark;
-  const row = (name, h, level, cls, here_, act) => {
-    const b = el("button", "row " + cls), t = el("span", "", name);
+  for (const q of state.lines) {
+    if (q.what === SORT.HEADING) { out.push(el("h3", "", q.name)); continue; }
+    const b = el("button", "row " + (q.what === SORT.PAGE ? "page" : "game"));
     b.type = "button";
-    b.append(bar(h, level), t);
-    if (here_) { b.setAttribute("aria-current", "page"); }
-    b.addEventListener("click", act);
+    b.append(bar(q.hue, q.what === SORT.PAGE ? 5 : 7), el("span", "", q.what === SORT.MAP ? "\u25C2 " + q.name : q.name));
+    if (q.here) b.setAttribute("aria-current", "page");
+    b.addEventListener("click", () => open(q.mode, q.item));
     out.push(b);
-  };
-  for (const q of index.games) row(q.name, q.hue, 7, "game", s.mode === q.mode, () => open(q.mode, q.mode === MODE.FIND ? 4 : q.mode === MODE.FOLLOW ? 2 : 0));
-  index.chapters.forEach((q, i) => {
-    row(q.name + (i === chapter ? "  \u25BE" : "  \u25B8"), q.hue, 5, "chapter", false, () => { chapter = chapter === i ? -1 : i; listPages(); });
-    if (i === chapter) q.pages.forEach((name, k) => row(name, q.hue, 5, "page", s.mode === MODE.PAGE && s.item === q.first + k, () => open(MODE.PAGE, q.first + k)));
-  });
+  }
   $("pages").replaceChildren(...out);
   const now = $("pages").querySelector("[aria-current]");
   if (now) { const a = $("pages"), top = now.offsetTop, low = top + now.offsetHeight; if (top < a.scrollTop || low > a.scrollTop + a.clientHeight) a.scrollTop = top - a.clientHeight / 3; }
@@ -436,16 +432,14 @@ function buildLearn() {
     if (s.mode === MODE.FOLLOW) out.push(parts.chords = canvasOf("chords", "The chords", drawChords)); else out.push(parts.ask = el("p", "ask"));
     out.push(parts.tell = el("p", "tell"), parts.facts = el("p", "soft facts"));
     const keys = el("div", "keys three");
-    keys.append(button("Show me", () => P.web_do(DO.SHOW, -1)), button("Next", () => P.web_do(DO.NEXT, 0)), button("Close", () => open(0, 0)));
+    keys.append(button("Show me", () => P.web_do(DO.SHOW, -1)), button("Next", () => P.web_do(DO.NEXT, 0)), button("Map", () => open(MODE.LIST, 0)));
     out.push(keys);
     if (s.kinds.length) { const k = el("div", "keys kinds"); s.kinds.forEach((name, i) => { const b = button("", () => open(s.mode, i)); heading(b.querySelector("span"), name); press(b, i === s.kind); k.append(b); }); out.push(k); }
     out.push(el("p", "", s.text));
-  } else {
-    out.push(el("p", "", "Pick a game or a page. Everything follows the key of the track you are on. Tap the circle for another one."));
   }
   if (s.mode !== MODE.PAGE) out.push(parts.weak = el("p", "soft"));
   if (s.mode === MODE.PAGE) { const b = button("", () => open(MODE.PAGE, s.next)); heading(b.querySelector("span"), "Next page: " + s.nextTitle); b.classList.add("onward"); out.push(b); }
-  if (s.mode === MODE.PAGE ? s.chapter === 2 : s.mode <= MODE.LIST || s.mode === MODE.FADE) {
+  if (s.mode === MODE.PAGE ? s.chapter === 2 : s.mode === MODE.FADE) {
     out.push(parts.circle = canvasOf("circle", "Circle of fifths. Tap a note to make it the root", drawCircle));
     parts.circle.addEventListener("pointerdown", e => {
       const b = parts.circle.getBoundingClientRect(), size = Math.min(b.width, b.height), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
@@ -465,7 +459,6 @@ function showLearn(lights) {
     const key = [state.mode, state.item, state.kind, state.circle.title].join();
     const other = key !== learnKey;
     if (other) {
-      if (state.mode === MODE.PAGE) chapter = state.chapter;
       const same = learnKey.split(",").slice(0, 2).join() === key.split(",").slice(0, 2).join();
       learnKey = key;
       buildLearn();
@@ -768,7 +761,7 @@ const PANELS = {
     if (!access) { const p = el("p", "soft", "The browser asks you once if this page may use MIDI."); return [button("Connect MIDI", async () => { if (await openMidi()) showPanel(); else p.textContent = "The browser said no. MIDI may be switched off for this page."; }), p]; }
     const names = ports => [["", "None"], ...[...ports.values()].map(p => [p.name, p.name])], pick = (k, v) => { const was = keep.get(k, "") || "nowhere"; keep.set(k, v); chooseMidi(); answer(CHANGED, k === "out" ? "Notes go to" : "Record from", "", was, v || "nowhere"); };
     return [field("Notes to", select(names(access.outputs), midiOut ? midiOut.name : "", v => pick("out", v), "Notes to")), field("Record from", select(names(access.inputs), midiIn ? midiIn.name : "", v => pick("in", v), "Record from")),
-      ...pads.out ? [field(pads.out.name, padsKey()), el("p", "soft", "The scale of your track, the notes it plays and what Learn shows, on the pads. Switch it off and the usual lights are back.")] : [],
+      ...pads.out ? [field(pads.out.name, padsKey()), el("p", "soft", "The scale of your track, the notes it plays and what an exercise shows, on the pads. Switch it off and the usual lights are back.")] : [],
       el("p", "soft", grid.port ? "The grid is connected. Its lights follow this page." : "A grid with Petri's script is found by itself.")];
   }};
 function padsKey() {
@@ -834,7 +827,6 @@ async function start() {
   sound.volume = keep.get("volume", .8);
   await Promise.all([load(), ...["400 20px 'GFS Neohellenic'", "700 20px 'GFS Neohellenic'"].map(f => document.fonts.load(f).catch(() => {}))]);
   forgetWidths();
-  index = said("web_index");
   sound.list = said("web_sound_list");
   boxed($("help"), e => color(isLit(e) ? "Chosen" : "Plate"));
   buildBar();
@@ -848,7 +840,7 @@ async function start() {
   for (let i = 0; i < 4; i++) P.web_render(128, 48000, tempo);
   dress();
   $("lamp").addEventListener("click", () => { night = !night; keep.set("night", night); dress(); look(); });
-  $("all").append(button("All pages and games", () => open(0, 0)));
+  $("all").append(button("Map", () => open(MODE.LIST, 0)));
   new ResizeObserver(arrange).observe($("window").parentElement);
   addEventListener("resize", arrange);
   arrange();

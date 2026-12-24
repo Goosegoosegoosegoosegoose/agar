@@ -240,19 +240,12 @@ const char *OUT(web_sound_list)(void) {
     return json;
 }
 
-const char *OUT(web_index)(void) {  // every game and every page of Learn
-    at = 0;
-    raw("{"); key("games"); raw("[");
-    for (int i = 0; i < AGAR_GAMES; i++) { next(); raw("{"); put("name", agar_game_name(LEARN_FADE + i)); set("mode", LEARN_FADE + i); set("hue", agar_game_hue(LEARN_FADE + i)); raw("}"); }
-    raw("]"); key("chapters"); raw("[");
-    for (int i = 0; i < agar_chapters(); i++) {
-        const agar_chapter *q = agar_chapter_at(i);
-        next(); raw("{"); put("name", q->name); set("hue", q->hue); set("first", q->first); key("pages"); raw("[");
-        for (int k = 0; k < q->count; k++) { next(); str(agar_page_title(q->first + k)); }
-        raw("]}");
-    }
-    raw("]}");
-    return json;
+static void lines(void) {  // what else there is on this subject
+    agar_line all[AGAR_LINES];
+    int count = agar_learn_lines(&song, all);
+    key("lines"); raw("[");
+    for (int i = 0; i < count; i++) { next(); raw("{"); put("name", all[i].name); set("what", all[i].what); set("hue", all[i].hue); set("mode", all[i].mode); set("item", all[i].item); set("here", all[i].here); raw("}"); }
+    raw("]");
 }
 
 static void degrees(const agar_lesson *l) {
@@ -340,13 +333,14 @@ const char *OUT(web_learn)(void) {  // what is open there now
     } else if (l->mode > LEARN_PAGE) {
         agar_words w;
         agar_practice_words(&song, &w);
-        put("title", agar_game_name(l->mode)); put("text", agar_game_about(l->mode)); set("hue", agar_game_hue(l->mode));
+        put("title", agar_game_name(l->mode)); put("text", agar_game_about(l->mode)); set("hue", agar_learn_hue(l));
         put("ask", w.ask); put("tell", w.tell); put("facts", w.facts);
         key("kinds"); raw("[");
-        for (int i = 0; i < (l->mode == LEARN_FIND ? 5 : l->mode == LEARN_FOLLOW ? AGAR_KINDS : 0); i++) { next(); str(agar_kind_name(&song, l->mode, i, kind)); }
+        for (int i = 0; i < agar_kinds(l->mode); i++) { next(); str(agar_kind_name(&song, l->mode, i, kind)); }
         raw("]");
         if (l->mode == LEARN_FOLLOW) chords();
     }
+    lines();
     agar_memory memory;
     agar_memory_read(c, &memory);
     put("weak", agar_memory_weak(&memory, weak, sizeof weak) ? weak : "");

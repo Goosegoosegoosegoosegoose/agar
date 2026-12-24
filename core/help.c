@@ -47,7 +47,7 @@ static const struct { const char *label, *text; } CONTROLS[] = {
     {"Tempo", "Opens the beat and the count before recording. The tempo itself comes from AUM."},
     {"Undo", "Takes back the last change. It goes back 50 of them. Dark: there is nothing to take back."},
     {"Euclid", "Goes to the steps, from anywhere. Tapped there, it shows all 7 tracks at once."},
-    {"Petri", "Goes to the keys you can play, with the scale lit up. Tapped there or held, it opens Learn."},
+    {"Petri", "Goes to the keys you can play, with the scale lit up. Tapped there or held, it opens the map: pages to read, exercises and games."},
     {"Biblion", "Goes to the piano roll. Hold it to start or stop recording. Red and blinking: it is recording."},
     {"Rec", "It is recording. Hold it to stop."},
     {"Prev", "Shows the 16 steps before these. Dark: there are none. White: the music is there now."},
@@ -138,9 +138,13 @@ static const block LENGTH[] = {{1, 1, 1, 16, "Length", "When the track starts ov
 static const block TRACKS[] = {{1, 7, 1, 16, "All tracks", "A row for each track. Tap to add a note or take it out. Hold a key to open its track. White is what plays now, gray tracks are muted."}, END};
 static const block KEYS[] = {{1, 6, 1, 16, "Keys to play", "They play the chosen track's synth. One key right is a half step, one row up is a fourth. Yellow is the root, pink the 3rd, light blue the 5th, green the 7th. Dark ones play too."},
     {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the layout One position."}, END};
-static const block LIST[] = {{1, 4, 1, 16, "Theory pages", "Each key opens a short page. The window shows its text. Keys of one color are about one subject."},
-    {5, 1, 1, 16, "Games", "Four games to practice with. Tap one to start it."},
-    {6, 1, 1, 8, "The rhythm paper", "Where Pulses comes from. The first key opens the whole paper in the window, the others explain it and play its rhythms."}, END};
+static const block MAP[] = {{1, 1, 1, 16, "Read", "Short pages with examples to play. Every color is a subject, with the same two keys in every row: notes, intervals, scales, keys, chords, progressions, solos, rhythm. They get brighter as you get better."},
+    {2, 1, 1, 16, "Find", "Petri asks for a note, you press it."}, {5, 1, 1, 16, "Hear", "Petri plays something, you say what it was."}, {6, 1, 1, 16, "Play", "Games in time with the music."}, END};
+static const block PAGES_LIST[] = {{1, 3, 1, 16, "Pages", "Two keys for each page of this subject. Bright ones you have read. For the map hold Petri."}, END};
+static const block CHORDS_LIST[] = {{1, 1, 1, 16, "Chords to follow", "Two keys for each progression. The window shows their chords."}, END};
+static const block HEAR[] = {{1, 5, 1, 16, "Your answer", "Each field is one answer, and it always has the same place. For notes and for home you play the answer, in any octave."},
+    {6, 1, 1, 8, "Level", "Yellow is the level you are on. A new one comes after five right answers in a row. Tap a lower one if it is too much."},
+    {6, 1, 9, 16, "Again", "Plays the question once more, as often as you like."}, END};
 static const block LESSON[] = {{1, 6, 1, 16, "Keys to play", "The lit ones are what this page is about. All of them play. The arrows in the window go to the next page."}, END};
 static const block GAME[] = {{1, 6, 1, 16, "The game", "Play your answer here. The line at the top says what to do. Keys that are lit in a color help you."}, END};
 static const block ROLL[] = {{1, 6, 1, 16, "Notes", "A column for each step, a row for each note of the scale. Tap to draw a note or take it away. Hold one to change it. Orange is yours, light blue comes from Pulses, pink is how long it lasts."},
@@ -178,8 +182,8 @@ static const block *blocks_of(const agar_song *s, const char **title) {
         case AV_TEMPO: *title = "Tempo"; return TEMPO;
         case AV_NOTE: *title = "The note menu"; return NOTE;
         case AV_SOUND: *title = "Sound"; return SOUND;
-        case AV_KEYS: *title = s->learn.mode == LEARN_LIST ? "Learn" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
-            return s->learn.mode == LEARN_LIST ? LIST : s->learn.mode == LEARN_PAGE ? LESSON : s->learn.mode ? GAME : KEYS;
+        case AV_KEYS: *title = s->learn.mode == LEARN_LIST ? s->learn.kind ? agar_subject(agar_learn_subject(&s->learn)) : "The map" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
+            return s->learn.mode == LEARN_HEAR ? HEAR : s->learn.mode == LEARN_LIST ? s->learn.kind == LIST_CHORDS ? CHORDS_LIST : s->learn.kind ? PAGES_LIST : MAP : s->learn.mode == LEARN_PAGE ? LESSON : s->learn.mode ? GAME : KEYS;
         default: *title = "Euclid, the steps"; return STEPS;
     }
 }
@@ -234,6 +238,7 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
 
 const char *agar_help_control(const char *label, int view) {  // a key of row 8. "" if there is nothing on it
     if (view == AV_SOUND && (!strcmp(label, "Next") || !strcmp(label, "Prev"))) return label[0] == 'N' ? "The next sound of the list." : "The sound before this one in the list.";
+    if (!strcmp(label, "Mixed")) return "Questions about everything, one after the other. What you miss comes back more often.";
     if (view == AV_KEYS && !strcmp(label, "Next")) return "Goes on to the next page, or the next question.";
     for (size_t i = 0; i < sizeof CONTROLS / sizeof *CONTROLS; i++) if (!strcmp(CONTROLS[i].label, label)) return CONTROLS[i].text;
     return label[0] >= '1' && label[0] <= '9' ? "It counts before it records. Hold it to stop." : "";

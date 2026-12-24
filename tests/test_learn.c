@@ -134,19 +134,26 @@ static void examples(void) {
 static void doors(void) {
     reset(); look(); tap(KEYS); look(); CHECK(!strcmp(seen[LEARN].label, "Help") && strcmp(seen[NEXT].label, "Next") && strcmp(seen[SHOW].label, "Show me")); n_got = 0;
     agar_cell plain[96]; memcpy(plain, seen, sizeof plain);
-    learn(); CHECK(L->mode == LEARN_LIST); look(); CHECK(!strcmp(seen[NEXT].label, "Next") && strcmp(seen[SHOW].label, "Show me") && !strcmp(seen[3].label, "3rds") && !strcmp(seen[64].label, "Fade"));
-    // the list: keys choose, they don't play. Every lit key opens what it says, dark keys do nothing
-    for (int k = 0; k < 96; k++) { if (L->mode != LEARN_LIST) learn(); look(); bool lit = seen[k].color; char label[11]; strcpy(label, seen[k].label); n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST) == lit); if (L->mode == LEARN_PAGE) CHECK(!strcmp(label, agar_page_label(L->item))); if (lit && L->mode == LEARN_PAGE) CHECK(!n_got); }
-    if (L->mode != LEARN_LIST) learn(); CHECK(L->mode == LEARN_LIST); learn(); CHECK(!L->mode && S->view == AV_KEYS); seconds(2); look(); for (int k = 0; k < 96; k++) CHECK(plain[k].color == seen[k].color && !strcmp(plain[k].label, seen[k].label) && !strcmp(plain[k].under, seen[k].under)); CHECK(!unbalanced());
+    learn(); CHECK(L->mode == LEARN_LIST); look(); CHECK(!strcmp(seen[NEXT].label, "Next") && !strcmp(seen[SHOW].label, "Mixed") && !strcmp(seen[3].label, "Intervals") && !strcmp(seen[84].label, "Play"));
+    // the map: keys choose, they don't play. Every lit key opens what it says, dark keys do nothing
+    int lit_keys = 0; for (int k = 0; k < 96; k++) { start(LEARN_LIST, LIST_MAP); look(); bool lit = seen[k].color; lit_keys += lit; n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST || L->kind) == lit); if (lit) CHECK(agar_learn_subject(L) == k % 16 / 2 && L->mode == (k / 16 == TO_READ ? LEARN_LIST : k / 16 == TO_FIND ? LEARN_FIND : k / 16 == TO_HEAR ? LEARN_HEAR : k % 16 / 2 == ABOUT_SCALES ? LEARN_FADE : k % 16 / 2 == ABOUT_SOLOS ? LEARN_ECHO : LEARN_LIST)); }
+    CHECK(lit_keys == 48);
+    // the lists behind it: every page can be opened, from exactly one subject, and every progression
+    int opened[58] = {0}, chords = 0; for (int list = LIST_PAGES; list <= LIST_CHORDS; list++) for (int k = 0; k < 96; k++) { start(LEARN_LIST, list); CHECK(L->kind == list); look(); bool lit = seen[k].color; char label[11]; strcpy(label, seen[k].label); n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST) == lit); if (!lit) continue; if (list == LIST_CHORDS) { CHECK(L->mode == LEARN_FOLLOW && L->kind == k / 2); chords++; continue; } CHECK(L->mode == LEARN_PAGE && agar_learn_subject(L) == list - LIST_PAGES && !n_got); opened[L->item]++; if (label[0]) CHECK(!strcmp(label, agar_page_label(L->item))); }
+    for (int i = 0; i < 58; i++) CHECK(opened[i] == 2); CHECK(chords == 16);
+    // the list beside a page or a game leads to all of it as well
+    for (int mode = LEARN_PAGE; mode < LEARN_MODES; mode++) for (int item = 0; item < (mode == LEARN_PAGE ? 58 : mode == LEARN_FIND ? 7 : 1); item++) { start(mode, item); agar_line all[AGAR_LINES]; int n = agar_learn_lines(S, all), here = 0; CHECK(n > 2 && n < AGAR_LINES && all[0].what == LINE_MAP); for (int i = 0; i < n; i++) { here += all[i].here; CHECK(all[i].name[0] && strlen(all[i].name) < 46); } CHECK(here == (mode != LEARN_FIND || item < 6)); for (int i = 0; i < n; i++) if (all[i].what != LINE_HEADING) { start(all[i].mode, all[i].item); CHECK(L->mode == all[i].mode); } }
+    start(LEARN_LIST, LIST_MAP); tap(SHOW); CHECK(L->mode == LEARN_FIND && L->kind == AGAR_FIND_KINDS - 1); start(LEARN_LIST, LIST_MAP); CHECK(L->mode == LEARN_LIST); learn(); CHECK(!L->mode && S->view == AV_KEYS); seconds(2); look(); for (int k = 0; k < 96; k++) CHECK(plain[k].color == seen[k].color && !strcmp(plain[k].label, seen[k].label) && !strcmp(plain[k].under, seen[k].under)); CHECK(!unbalanced());
     // Next walks through all of the pages, and plays each example
     reset(); tap(KEYS); learn(); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 0 && L->example == 0); int walked = 1; while (!(L->item == 57 && L->example == 4)) { n_got = 0; tap(NEXT); walked++; CHECK(walked < 400); } CHECK(walked > 140); tap(NEXT); CHECK(L->item == 0 && L->example == 0);
     // back in the list it goes on where you were
-    start(LEARN_PAGE, 23); learn(); look(); CHECK(L->mode == LEARN_LIST); bool blinks = false; int k = 16 + 8 + 2; uint8_t was = seen[k].color; for (int i = 0; i < 20; i++) { seconds(.1); look(); blinks |= seen[k].color != was; } CHECK(blinks); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 23);
+    start(LEARN_PAGE, 23); learn(); look(); CHECK(L->mode == LEARN_LIST); bool blinks = false; int k = 8; uint8_t was = seen[k].color; for (int i = 0; i < 20; i++) { seconds(.1); look(); blinks |= seen[k].color != was; } CHECK(blinks); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 23); start(LEARN_LIST, LIST_PAGES + ABOUT_CHORDS); look(); blinks = false; k = 4; was = seen[k].color; for (int i = 0; i < 20; i++) { seconds(.1); look(); blinks |= seen[k].color != was; } CHECK(blinks); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 23);
     // Keys closes everything, so does another view; from the screen it goes back to where the grid was
     tap(SHOW); seconds(.1); CHECK(c->voice_count); tap(KEYS); CHECK(!L->mode && S->view == AV_KEYS && !c->voice_count && !unbalanced()); seconds(2); CHECK(!c->voice_count);
     // Petri again: the list, and back. Held, it opens the list from anywhere
     tap(KEYS); CHECK(L->mode == LEARN_LIST); tap(KEYS); CHECK(!L->mode && S->view == AV_KEYS);
     for (int from = 0; from < 5; from++) { reset(); if (from) tap((int[]){0, PAR + 8, CTL + 10, CTL + 11, CTL + 7}[from]); if (from == 4) { tap(KEYS); learn(); tap(0); } key(KEYS, 1); seconds(.5); key(KEYS, 0); CHECK(S->view == AV_KEYS && L->mode == LEARN_LIST); }
+    start(LEARN_LIST, LIST_PAGES + 2); key(KEYS, 1); seconds(.5); key(KEYS, 0); CHECK(L->mode == LEARN_LIST && L->kind == LIST_MAP); tap(KEYS); CHECK(!L->mode);
     tap(CTL + 10); tap(PAR + 8); start(LEARN_FADE, 0); CHECK(S->view == AV_KEYS); start(LEARN_OFF, 0); CHECK(S->view == AV_PAGE && !L->mode); start(LEARN_FIND, 1); tap(CTL + 10); CHECK(S->view == AV_STEPS && !L->mode); tap(CTL + 10); CHECK(S->view == AV_TRACKS);
     // the old meaning of the three keys everywhere else
     tap(CTL + 2); CHECK(S->view == AV_PATTERNS && !L->mode); tap(CTL + 8); CHECK(strstr(S->title, "Tempo")); tap(CTL + 10); tap(KEYS); tap(NEXT); CHECK(!L->mode && S->view == AV_PATTERNS); tap(KEYS); tap(SHOW); CHECK(S->view == AV_TEMPO && !L->mode);
@@ -157,8 +164,8 @@ static void doors(void) {
 }
 
 static void endings(void) {  // nothing hangs, whatever ends it
-    for (int how = 0; how < 7; how++) for (int what = 0; what < 4; what++) {
-        reset(); T(0).more_channels = 8; host = how % 2; start((int[]){LEARN_PAGE, LEARN_FOLLOW, LEARN_ECHO, LEARN_FADE}[what], what ? 0 : 26); block(64); if (what != 1) order(AGAR_DO_SHOW, 0); seconds(2.4); key(40, 1); key(52, 1); if (what != 3) CHECK(c->voice_count);
+    for (int how = 0; how < 7; how++) for (int what = 0; what < 5; what++) {
+        reset(); T(0).more_channels = 8; host = how % 2; start((int[]){LEARN_PAGE, LEARN_FOLLOW, LEARN_ECHO, LEARN_FADE, LEARN_HEAR}[what], what == 4 ? ABOUT_SOLOS : what ? 0 : 26); block(64); if (what != 1 && what != 4) order(AGAR_DO_SHOW, 0); seconds(2.4); key(40, 1); key(52, 1); if (what < 3) CHECK(c->voice_count);
         static char text[1 << 16]; int n;
         switch (how) { case 0: learn(); learn(); break; case 1: tap(KEYS); break; case 2: n = agar_store(c, text, sizeof text); CHECK(agar_restore(c, text, n)); block(64); CHECK(!L->mode); break; case 3: atomic_store(&c->let_go, 1); block(64); break; case 4: key(CTL + 5, 1); tap(CTL); key(CTL + 5, 0); break; case 5: start(LEARN_OFF, 0); break; default: tap(CTL + 7); break; }
         key(40, 0); key(52, 0); T(0).mute = 1; seconds(1); int held = 0; for (int i = 0; i < c->voice_count; i++) held += c->voices[i].taught || isinf(c->voices[i].off); CHECK(!held); n_got = held; host = false; seconds(3); CHECK(!c->voice_count);
@@ -211,6 +218,7 @@ static int answer(const char *q) {
     if (sscanf(q, "Find the root of %23s in %23s %23s", a, b, d) == 3) { static const char *const R[7] = {"i", "ii", "iii", "iv", "v", "vi", "vii"}; char low[24]; int i = 0; for (; a[i] && strchr("IViv", a[i]); i++) low[i] = (char)(a[i] | 0x20); low[i] = 0; for (int k = 0; k < 7; k++) if (!strcmp(low, R[k])) return (pc_of(b) + (!strcmp(d, "major") ? MAJ_ : MIN_)[k]) % 12; return -1; }
     if (sscanf(q, "Which %23s key has %d %23s", a, &n, b) == 3) { int k = b[0] == 's' ? n * 7 % 12 : n * 5 % 12; return (k + (!strcmp(a, "minor") ? 9 : 0)) % 12; }
     if (sscanf(q, "Which %23s key has no", a) == 1) return !strcmp(a, "minor") ? 9 : 0;
+    if (sscanf(q, "Find the %d%*2s note of %23s %23s", &n, a, b) == 3) return (pc_of(a) + (!strcmp(b, "minor") ? MIN_[n - 1] : MAJ_[n - 1])) % 12;
     if (!strncmp(q, "Find the ", 9)) { q += 9; const char *of = strstr(q, " of "); if (!of) return -1; char what[24]; snprintf(what, sizeof what, "%.*s", (int)(of - q), q); n = sscanf(of + 4, "%23s %23s", b, d); bool minor = n == 2 && !strcmp(d, "minor"), seven = b[strlen(b) - 1] == '7'; if (seven) b[strlen(b) - 1] = 0; int root = pc_of(b);
         for (size_t i = 0; i < sizeof UPS / sizeof *UPS; i++) if (!strcmp(what, UPS[i].name)) return (root + UPS[i].up) % 12;
         for (size_t i = 0; i < sizeof NAMES_ / sizeof *NAMES_; i++) if (!strcmp(what, NAMES_[i].name)) return (root + (minor ? MIN_ : MAJ_)[NAMES_[i].up]) % 12;
@@ -220,8 +228,8 @@ static int answer(const char *q) {
 }
 
 static void find(void) {
-    int kinds[8] = {0};
-    for (int topic = 0; topic < 5; topic++) for (int root = 0; root < 12; root += 1) {
+    int kinds[9] = {0};
+    for (int topic = 0; topic < AGAR_FIND_KINDS; topic++) for (int root = 0; root < 12; root += 1) {
         reset(); tune(root, 1 + root % 2); start(LEARN_FIND, topic); agar_pattern was = S->p; agar_words w;
         for (int i = 0; i < 24; i++) {
             agar_practice_words(S, &w); int pc = answer(w.ask), want = agar_pitch_class(L->wanted); if (pc != want) { printf("find: %s -> %d, not %d\n", w.ask, want, pc); exit(1); } kinds[L->ask]++; CHECK(L->turn == TURN_YOURS && strlen(w.ask) < 44 && !strcmp(w.ask, S->title));
@@ -235,7 +243,7 @@ static void find(void) {
         }
         start(LEARN_OFF, 0); CHECK(!memcmp(&was, &S->p, sizeof was) && !unbalanced());
     }
-    for (int k = 0; k < 8; k++) CHECK(kinds[k] > 15);
+    for (int k = 0; k < 9; k++) CHECK(kinds[k] > 15);
     // what is missed comes back more often
     reset(); start(LEARN_FIND, 1); int often[2] = {0}; for (int round = 0; round < 2; round++) for (int i = 0; i < 400; i++) { if (round && !i) for (int q = 0; q < 11; q++) { c->practice.memory.item[q].need = q == 4 ? 220 : 0; c->practice.memory.item[q].right = 9; } often[round] += L->what == 4; tap(NEXT); } CHECK(often[1] > often[0] * 3 && often[1] < 390);
     // Show me tells, and counts as a miss
@@ -293,14 +301,14 @@ static void follow(void) {
 
 static void memory(void) {
     static char text[1 << 14], again[1 << 14]; reset(); uint32_t changes = agar_memory_changes(c); int n = agar_memory_save(c, text, sizeof text); CHECK(n > 0 && n < 100);
-    start(LEARN_FIND, 4); for (int i = 0; i < 200; i++) { int pc = agar_pitch_class(L->wanted); if (rand() % 3 == 0) tap(rand() % 96); if (L->turn != TURN_RIGHT) for (int k = 0; k < 96 && L->turn != TURN_RIGHT; k++) if (note_at(k) % 12 == pc) { key(k, 1); key(k, 0); } tap(NEXT); }
+    start(LEARN_FIND, AGAR_FIND_KINDS - 1); for (int i = 0; i < 200; i++) { int pc = agar_pitch_class(L->wanted); if (rand() % 3 == 0) tap(rand() % 96); if (L->turn != TURN_RIGHT) for (int k = 0; k < 96 && L->turn != TURN_RIGHT; k++) if (note_at(k) % 12 == pc) { key(k, 1); key(k, 0); } tap(NEXT); }
     start(LEARN_FADE, 0); find_path(45); for (int r = 0; r < 9; r++) for (int i = !!r; i < path_count; i++) play(path[i]); CHECK(agar_memory_changes(c) != changes); n = agar_memory_save(c, text, sizeof text); CHECK(n > 200 && n < 4096);
     agar_memory m = c->practice.memory, k; char weak[100]; agar_memory_read(c, &k); CHECK(!memcmp(&m, &k, sizeof m)); CHECK(agar_memory_weak(&m, weak, sizeof weak) && strlen(weak) > 1);
     reset(); CHECK(agar_memory_load(c, text, n)); block(64); CHECK(!memcmp(&m, &c->practice.memory, sizeof m)); CHECK(agar_memory_save(c, again, sizeof again) == n && !memcmp(text, again, (size_t)n));
     // it is not part of the song, and opening a song leaves it alone
     static char song[1 << 16]; int q = agar_store(c, song, sizeof song); CHECK(q > 0 && !strstr(song, "learn") && agar_restore(c, song, q)); block(64); CHECK(!memcmp(&m, &c->practice.memory, sizeof m));
     CHECK(agar_memory_save(c, again, 40) == -1 && !agar_memory_load(c, "agar 3", 6) && !agar_memory_load(c, "", 0) && !agar_memory_weak(&(agar_memory){0}, weak, sizeof weak));
-    for (int i = 0; i < 400; i++) { memcpy(again, text, (size_t)n); for (int j = 0; j < 20; j++) again[rand() % n] = (char)(rand() % 256); agar_memory_load(c, again, rand() % n); block(64); start(1 + rand() % 6, rand() % 60); block(64); look(); }  // damaged: no crash
+    for (int i = 0; i < 400; i++) { memcpy(again, text, (size_t)n); for (int j = 0; j < 20; j++) again[rand() % n] = (char)(rand() % 256); agar_memory_load(c, again, rand() % n); block(64); start(1 + rand() % (LEARN_MODES - 1), rand() % 60); block(64); look(); }  // damaged: no crash
     const char *newer = "learn 2\npage 4 colour 12 13\nitem 3 50 2 1 0 9\nfade 40 2 3 4\nitem 999 1 1 1 1\nend\n"; CHECK(agar_memory_load(c, newer, (int)strlen(newer))); block(64); CHECK(c->practice.memory.last_page == 4 && c->practice.memory.item[3].need == 50);
 }
 
@@ -310,10 +318,10 @@ static void mashing(void) {
     srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 7);
     static const int OURS[] = {LEARN, NEXT, SHOW, TRK + 15, CTL + 15, CTL + 13, CTL + 14};
     for (int round = 0; round < 24; round++) {  // rows 1-6 and our own keys: the tracks stay as they are
-        reset(); T(1).v[AP_PULSES] = 5; T(0).more_channels = 2; tap(KEYS); start(1 + rand() % 6, rand() % 50); int down[128] = {0}; agar_pattern *was = malloc(sizeof *was); *was = S->p; host = round % 2;
+        reset(); T(1).v[AP_PULSES] = 5; T(0).more_channels = 2; tap(KEYS); start(1 + rand() % (LEARN_MODES - 1), rand() % 50); int down[128] = {0}; agar_pattern *was = malloc(sizeof *was); *was = S->p; host = round % 2;
         for (int i = 0; i < 6000; i++) {
             int k = rand() % 14 ? rand() % 96 : OURS[rand() % 7]; down[k] = !down[k]; agar_key(k % 2 ? &c->from_link : &c->from_screen, k, down[k]);
-            if (rand() % 60 == 0) agar_do(&c->from_screen, AGAR_DO_LEARN + rand() % 3, rand() % 3 ? AGAR_OPEN(1 + rand() % 6, rand() % 60) : rand() % 9 - 1); if (rand() % 80 == 0) agar_do(&c->from_screen, rand() % 2, rand() % 5); if (rand() % 900 == 0) atomic_store(&c->let_go, 1); if (rand() % 500 == 0) host = !host; if (rand() % 700 == 0) beat = rand() % 640 / 7.; if (rand() % 300 == 0) tempo = 40 + rand() % 200;
+            if (rand() % 60 == 0) agar_do(&c->from_screen, AGAR_DO_LEARN + rand() % 3, rand() % 3 ? AGAR_OPEN(1 + rand() % (LEARN_MODES - 1), rand() % 60) : rand() % 9 - 1); if (rand() % 80 == 0) agar_do(&c->from_screen, rand() % 2, rand() % 5); if (rand() % 900 == 0) atomic_store(&c->let_go, 1); if (rand() % 500 == 0) host = !host; if (rand() % 700 == 0) beat = rand() % 640 / 7.; if (rand() % 300 == 0) tempo = 40 + rand() % 200;
             block(32u << rand() % 7); if (S->view != AV_KEYS) { agar_do(&c->from_screen, AGAR_DO_VIEW, AV_KEYS); block(64); }
             if (i % 20 == 0) { look(); for (int q = 0; q < 128; q++) CHECK(seen[q].color < 128 && strlen(seen[q].label) < 11 && strlen(seen[q].under) < 5); agar_words w; agar_practice_words(&copy, &w); CHECK(!has_mark(w.ask) && !has_mark(w.tell)); }
             if (n_got > 300000) { for (int q = 0; q < 128; q++) if (down[q]) { down[q] = 0; key(q, 0); } start(LEARN_OFF, 0); host = false; seconds(.1); seconds(9); CHECK(!c->voice_count && !unbalanced()); n_got = 0; }

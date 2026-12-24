@@ -5,7 +5,7 @@
 //             or all tracks, rows 1-7 as on the grid. A parameter that is held shows its page, all 8 rows as on the grid
 //   Biblion   the roll (core/biblion.c, a view of its own) on rows 1-6, with Euclid's knobs and the picked note below
 //             On an MPE track the picked note's bend, pressure and slide can be drawn anew on a page of their own
-//   Petri     rows 1-6 as on the grid with the scale below. Or every interval, every degree, or the theory and games
+//   Petri     rows 1-6 as on the grid with the scale below. Or every interval, every degree, or the map of theory and games
 //
 // The bottom rows are the grid's own keys, in its colors. One thread: the screen's.
 #ifndef AGAR_WINDOW_H
@@ -29,8 +29,8 @@ typedef struct {
 #define AGAR_INK_POINTS 1200
 typedef struct { int count, points; agar_ink ink[AGAR_INKS]; float point[AGAR_INK_POINTS][2]; } agar_picture;
 
-enum { PETRI_KEYS, PETRI_INTERVALS, PETRI_DEGREES, PETRI_LEARN };
-enum { PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_LEARN, PAGE_CURVE, PAGE_HELP };
+enum { PETRI_KEYS, PETRI_INTERVALS, PETRI_DEGREES, PETRI_LEARN };  // LEARN: the map, and what is opened from there
+enum { PAGE_COLUMNS, PAGE_GRID, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_LEARN, PAGE_CURVE, PAGE_HELP, PAGE_MAP };  // LEARN: a page or a game, the host shows it. MAP: the map, its lists and the exercises by ear
 #define AGAR_WINDOW_FINGERS 10
 typedef struct { uint8_t what; int16_t index; float x, y, w, h; } agar_zone;
 typedef struct {
@@ -41,6 +41,9 @@ typedef struct {
     int help_list;                        // it lists 0 this page, 1 rows 5 to 7, 2 row 8
     int help_key, help_asked;             // the key that is explained, -1: none. The song's count when we last looked
     uint8_t lesson;                       // what was open on the grid when we last looked
+    agar_field field[AGAR_FIELDS];        // of the map, or the answers to choose from
+    int fields;
+    char weak[120];                       // what is missed most
     agar_rolled notes[AGAR_ROLLED];
     int count, now, round;                // the step and the round of the track that play now
     bool fill;                            // the Fill key is on

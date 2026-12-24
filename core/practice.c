@@ -5,7 +5,7 @@
 //   a white wave runs out from the key    right
 //   the key flickers                      wrong
 //   another key blinks white              that one was meant
-#include "agar.h"
+#include "practice.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +18,6 @@
 #define WHITE 7
 #define HUE_KEYS 9              // Next and Show me
 enum { K_NEXT = 2, K_SHOW = 8 };  // in the bottom row
-enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN };
 
 _Static_assert(AGAR_SCALES <= MEM_SCALES - 2, "the last two were for five notes once");
 
@@ -93,6 +92,8 @@ int agar_memory_save(agar_core *c, char *out, int size) {
 #define PUT(...) do { int n = snprintf(out + at, (size_t)(size - at), __VA_ARGS__); if (n < 0 || n >= size - at) return -1; at += n; } while (0)
     if (size < 1) return -1;
     PUT("learn 1\npage %d find %d echo %d follow %d\n", m.last_page, m.find_best, m.echo_best, m.follow_best);
+    PUT("read %u %u %u %u\n", m.read[0] & 0xFFFF, m.read[0] >> 16, m.read[1] & 0xFFFF, m.read[1] >> 16);
+    for (int i = 0; i < AGAR_SUBJECTS; i++) if (m.ear[i].level) PUT("hear %d %d %d %d\n", i, m.ear[i].level, m.ear[i].reached, m.ear[i].best);
     for (int i = 0; i < MEM_ITEMS; i++)
         if (m.item[i].right || m.item[i].wrong) PUT("item %d %d %d %d %d\n", i, m.item[i].need, m.item[i].right, m.item[i].wrong, m.item[i].run);
     for (int i = 0; i < MEM_SCALES; i++) for (int k = 0; k < 12; k++)
@@ -129,6 +130,13 @@ bool agar_memory_load(agar_core *c, const char *text, int length) {
             for (int k = 0; k < 4; k++) v[k] = number(&p, end, 255);
             if (i == MEM_ITEMS) continue;
             m.item[i].need = (uint8_t)v[0]; m.item[i].right = (uint8_t)v[1]; m.item[i].wrong = (uint8_t)v[2]; m.item[i].run = (uint8_t)v[3];
+        } else if (!strcmp(w, "read")) {
+            for (int k = 0; k < 4; k++) m.read[k / 2] |= (uint32_t)number(&p, end, 0xFFFF) << k % 2 * 16;
+        } else if (!strcmp(w, "hear")) {
+            int i = number(&p, end, AGAR_SUBJECTS), v[3];
+            for (int k = 0; k < 3; k++) v[k] = number(&p, end, k < 2 ? 9 : 60000);
+            if (i == AGAR_SUBJECTS) continue;
+            m.ear[i].level = (uint8_t)v[0]; m.ear[i].reached = (uint8_t)v[1]; m.ear[i].best = (uint16_t)v[2];
         } else if (!strcmp(w, "fade")) {
             int i = number(&p, end, MEM_SCALES), k = number(&p, end, 12), tenths = number(&p, end, 60000), dark = number(&p, end, 255);
             if (i == MEM_SCALES || k == 12) continue;
@@ -155,9 +163,8 @@ static void cue(agar_core *c, double at, int note, int velocity, double length, 
     if (p->cues == AGAR_CUES) return;
     int i = p->cues++;
     for (; i > p->cue_at && p->cue[i - 1].at > at; i--) p->cue[i] = p->cue[i - 1];
-    p->cue[i] = (agar_cue){.at = at, .length = (float)length, .note = (int16_t)note, .velocity = (uint8_t)clamp(velocity, 1, 127), .track = c->song.learn.track, .event = (int8_t)event};
+    p->cue[i] = (agar_cue){.at = at, .length = (float)length, .note = (int16_t)note, .velocity = (uint8_t)clamp(velocity, 1, 127), .track = (uint8_t)(c->song.learn.mode == LEARN_HEAR ? p->ear_track : c->song.learn.track), .event = (int8_t)event};
 }
-enum { ONLY_LIGHTS = -1, NEXT_CHORD = -2 };  // a cue's note
 
 double agar_practice_next(agar_core *c) { return c->practice.cue_at < c->practice.cues ? c->practice.cue[c->practice.cue_at].at : INFINITY; }
 
@@ -174,7 +181,7 @@ bool agar_practice_cue(agar_core *c, double at, agar_cue *out) {
         } else if (q.event != l->now || q.note == ONLY_LIGHTS) {
             l->now = q.event;
             l->now_ms = atomic_load(&c->now_ms) | 1;
-            if (q.event < 0 && l->turn == TURN_LISTEN) { l->turn = l->mode == LEARN_ECHO ? TURN_YOURS : TURN_WAIT; p->at = 0; }
+            if (q.event < 0 && l->turn == TURN_LISTEN) { l->turn = l->mode == LEARN_ECHO || l->mode == LEARN_HEAR ? TURN_YOURS : TURN_WAIT; p->at = 0; }
             if (q.event < 0) p->lanes = 0;
             c->dirty = true;
         }
@@ -196,7 +203,7 @@ void agar_practice_say(agar_core *c) {
 void agar_practice_stop(agar_core *c) {
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
-    if (l->turn == TURN_LISTEN) { l->turn = l->mode == LEARN_ECHO ? TURN_YOURS : TURN_WAIT; p->at = 0; }
+    if (l->turn == TURN_LISTEN) { l->turn = l->mode == LEARN_ECHO || l->mode == LEARN_HEAR ? TURN_YOURS : TURN_WAIT; p->at = 0; }
     p->cues = p->cue_at = p->lanes = 0;
     p->hush = true;
     p->then = THEN_NOTHING;
@@ -214,14 +221,26 @@ static void later(agar_core *c, double seconds, int then) { c->practice.after = 
 
 static int velocity(const agar_core *c) { return agar_get(our_track(&c->song), AP_VELOCITY, -1); }
 
-static double next_bar(agar_core *c) {  // while something runs, start with it
+uint32_t agar_dice(agar_core *c, uint32_t sides) { return dice(&c->practice, sides); }
+int agar_choose(agar_core *c, int first, int count, unsigned allowed) { return choose(c, first, count, allowed); }
+void agar_right(agar_core *c, int item) { note_right(c, item); }
+void agar_missed(agar_core *c, int item) { note_miss(c, item); }
+void agar_keep_memory(agar_core *c) { keep(c); }
+void agar_later(agar_core *c, double seconds, int then) { later(c, seconds, then); }
+double agar_second(agar_core *c) { return a_second(c); }
+int agar_loudness(const agar_core *c) { return velocity(c); }
+void agar_cue_note(agar_core *c, double at, int note, int velocity_, double length, int event) { cue(c, at, note, velocity_, length, event); }
+void agar_wave(agar_core *c, int key) { wave(c, key); }
+void agar_shake(agar_core *c, int key) { shake(c, key); }
+
+double agar_next_bar(agar_core *c) {  // while something runs, start with it
     double start = c->clock + .06 * a_second(c), place = atomic_load(&c->place) + start - c->clock;
     return atomic_load(&c->running) ? start + ceil(place / 16 - 1e-6) * 16 - place : start;
 }
 
 static void play_rhythm(agar_core *c, const agar_example *x) {
     agar_practice *p = &c->practice;
-    double start = next_bar(c);
+    double start = agar_next_bar(c);
     int root = 48 + our_track(&c->song)->v[AP_ROOT];
     p->lanes = x->lanes;
     p->rhythm_from = start;
@@ -443,10 +462,11 @@ static int middle_key(agar_core *c, int pc, int up) {  // with room on the grid 
 static bool right_key(const agar_core *c, int key) { return mod(agar_learn_note(&c->song, key), 12) == agar_pitch_class(c->song.learn.wanted); }
 
 static void ask(agar_core *c) {
-    static const uint8_t KINDS[5][8] = {  // what each kind of question is made of
-        {ASK_NOTE, ASK_NOTE, ASK_EVERY, ASK_NAME, ASK_NOTE, ASK_EVERY, ASK_NAME, ASK_NOTE}, {ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL},
-        {ASK_CHORD, ASK_CHORD, ASK_CHORD, ASK_NUMERAL, ASK_CHORD, ASK_CHORD, ASK_NUMERAL, ASK_CHORD}, {ASK_SIGNATURE, ASK_SIGNATURE, ASK_RELATIVE, ASK_SIGNATURE, ASK_RELATIVE, ASK_SIGNATURE, ASK_SIGNATURE, ASK_SIGNATURE},
-        {ASK_NOTE, ASK_INTERVAL, ASK_CHORD, ASK_SIGNATURE, ASK_INTERVAL, ASK_CHORD, ASK_NAME, ASK_EVERY}};
+    static const uint8_t KINDS[AGAR_FIND_KINDS][8] = {  // what the questions on each subject are made of. The last: about all of them
+        {ASK_NOTE, ASK_NOTE, ASK_EVERY, ASK_NOTE, ASK_NOTE, ASK_EVERY, ASK_NOTE, ASK_NOTE}, {ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL, ASK_INTERVAL},
+        {ASK_DEGREE, ASK_NAME, ASK_DEGREE, ASK_DEGREE, ASK_NAME, ASK_DEGREE, ASK_NAME, ASK_DEGREE}, {ASK_SIGNATURE, ASK_SIGNATURE, ASK_RELATIVE, ASK_SIGNATURE, ASK_RELATIVE, ASK_SIGNATURE, ASK_SIGNATURE, ASK_SIGNATURE},
+        {ASK_CHORD, ASK_CHORD, ASK_CHORD, ASK_CHORD, ASK_CHORD, ASK_CHORD, ASK_CHORD, ASK_CHORD}, {ASK_NUMERAL, ASK_NUMERAL, ASK_NUMERAL, ASK_NUMERAL, ASK_NUMERAL, ASK_NUMERAL, ASK_NUMERAL, ASK_NUMERAL},
+        {ASK_NOTE, ASK_INTERVAL, ASK_CHORD, ASK_SIGNATURE, ASK_NUMERAL, ASK_DEGREE, ASK_NAME, ASK_EVERY}};
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
     agar_home_key k = agar_key_of(&c->song, l->track);
@@ -455,7 +475,7 @@ static void ask(agar_core *c) {
     l->turn = TURN_YOURS;
     l->blink = l->from_key = NO_KEY;
     for (int tries = 0; tries < 6; tries++) {  // not the same one twice in a row
-        l->ask = KINDS[clamp(l->kind, 0, 4)][dice(p, 8)];
+        l->ask = KINDS[clamp(l->kind, 0, AGAR_FIND_KINDS - 1)][dice(p, 8)];
         l->minor = k.minor;
         l->from = k.root;
         switch (l->ask) {
@@ -487,8 +507,8 @@ static void ask(agar_core *c) {
                 l->wanted = agar_degree_name(k, l->what);
                 p->thing = MEM_NUMERAL + l->what;
                 break;
-            case ASK_NAME:
-                l->what = (uint8_t)choose(c, MEM_NAME, 7, k.minor ? 0x3E : 0x7E);
+            case ASK_NAME: case ASK_DEGREE:
+                l->what = (uint8_t)choose(c, MEM_NAME, 7, k.minor && l->ask == ASK_NAME ? 0x3E : 0x7E);
                 l->wanted = agar_degree_name(k, l->what);
                 p->thing = MEM_NAME + l->what;
                 break;
@@ -670,7 +690,7 @@ static void begin_follow(agar_core *c) {
     l->turn = TURN_YOURS;
     c->practice.landed = true;
     c->practice.last_line = 60;
-    c->practice.change_at = next_bar(c);
+    c->practice.change_at = agar_next_bar(c);
     cue(c, c->practice.change_at, NEXT_CHORD, 1, 0, -1);
 }
 
@@ -781,6 +801,7 @@ static void begin(agar_core *c) {
         case LEARN_FIND: l->best = c->practice.memory.find_best; ask(c); break;
         case LEARN_ECHO: l->best = c->practice.memory.echo_best; if (l->count < 2) l->count = 3; new_phrase(c); break;
         case LEARN_FOLLOW: l->best = c->practice.memory.follow_best; begin_follow(c); break;
+        case LEARN_HEAR: agar_ear_begin(c); break;
         default: break;
     }
 }
@@ -795,9 +816,9 @@ static void open_item(agar_core *c, int mode, int item) {
     l->back = (uint8_t)back;
     l->now = -1;
     l->wave = l->shake = l->blink = l->from_key = l->line = NO_KEY;
-    if (mode <= LEARN_OFF || mode > LEARN_FOLLOW) {
+    if (mode <= LEARN_OFF || mode >= LEARN_MODES) {
         s->view = back;
-        snprintf(s->title, sizeof s->title, "%s", s->view == AV_KEYS ? "Keys" : "Learn is closed");
+        snprintf(s->title, sizeof s->title, "%s", s->view == AV_KEYS ? "Keys" : "The map is closed");
         snprintf(s->detail, sizeof s->detail, "%s", s->view == AV_KEYS ? "The scale is yours to play" : "");
         c->dirty = true;
         return;
@@ -813,8 +834,12 @@ static void open_item(agar_core *c, int mode, int item) {
     l->mode = (uint8_t)mode;
     l->track = (uint8_t)s->cur;
     l->item = (uint8_t)(mode == LEARN_PAGE ? mod(item, agar_pages()) : mode == LEARN_LIST ? p->memory.last_page : 0);
-    l->kind = (uint8_t)(mode == LEARN_FIND ? clamp(item, 0, 4) : mode == LEARN_FOLLOW ? mod(item, AGAR_KINDS) : 0);
-    if (mode == LEARN_PAGE && p->memory.last_page != l->item + 1) { p->memory.last_page = (uint8_t)(l->item + 1); keep(c); }
+    l->kind = (uint8_t)(mode == LEARN_FIND ? clamp(item, 0, AGAR_FIND_KINDS - 1) : mode == LEARN_FOLLOW ? mod(item, AGAR_KINDS) : mode == LEARN_HEAR ? clamp(item, 0, AGAR_SUBJECTS - 1) : mode == LEARN_LIST ? clamp(item, 0, LIST_CHORDS) : 0);
+    if (mode == LEARN_PAGE && (p->memory.last_page != l->item + 1 || !(p->memory.read[l->item / 32] >> l->item % 32 & 1))) {
+        p->memory.last_page = (uint8_t)(l->item + 1);
+        p->memory.read[l->item / 32] |= 1u << l->item % 32;
+        keep(c);
+    }
     begin(c);
     agar_practice_say(c);
 }
@@ -841,6 +866,7 @@ static void go_on(agar_core *c) {  // Next
             break;
         case LEARN_FIND: agar_practice_stop(c); ask(c); break;
         case LEARN_ECHO: new_phrase(c); break;
+        case LEARN_HEAR: agar_ear_ask(c); break;
         default: open_item(c, LEARN_FOLLOW, l->kind + 1); break;
     }
     agar_practice_say(c);
@@ -854,6 +880,7 @@ static void show_me(agar_core *c) {
         case LEARN_FADE: fade_show(c); break;
         case LEARN_FIND: if (l->turn != TURN_RIGHT) find_miss(c, l->from_key == NO_KEY ? 55 : l->from_key); break;
         case LEARN_ECHO: play_phrase(c); break;
+        case LEARN_HEAR: agar_ear_show(c); break;
         default:
             if (p->cue_at == p->cues) begin_follow(c);
             p->line = p->line ? 0 : 1;
@@ -862,27 +889,23 @@ static void show_me(agar_core *c) {
     agar_practice_say(c);
 }
 
-// The list on the grid: eight chapters, two in a row, a key for each page. Row 5 has the four games, with a key for every
-// kind they have. Row 6 has the last chapter, about the rhythm paper.
-static bool listed(int key, int *mode, int *item) {
-    int r = key / 16, x = key % 16;
-    if (r == 4) {
-        *mode = x < 2 ? LEARN_FADE : x < 7 ? LEARN_FIND : x < 8 ? LEARN_ECHO : LEARN_FOLLOW;
-        *item = x < 2 ? 0 : x < 7 ? x - 2 : x < 8 ? 0 : x - 8;
+static bool listed(agar_core *c, int key, int *mode, int *item) {  // what this key of the map opens
+    agar_field all[AGAR_FIELDS];
+    int n = agar_list_fields(&c->song, &c->practice.memory, all);
+    for (int i = 0; i < n; i++) {
+        if (key < all[i].key || key >= all[i].key + all[i].wide) continue;
+        *mode = all[i].mode;
+        *item = all[i].item;
         return true;
     }
-    int chapter = r * 2 + x / 8 - (r > 4 ? 2 : 0);
-    if (chapter >= agar_chapters() || x % 8 >= agar_chapter_at(chapter)->count) return false;
-    *mode = LEARN_PAGE;
-    *item = agar_chapter_at(chapter)->first + x % 8;
-    return true;
+    return false;
 }
 
 bool agar_practice_key(agar_core *c, int key, int note) {
     int mode, item;
     if (!open_now(c)->mode) return false;
     if (open_now(c)->mode == LEARN_LIST) {
-        if (listed(key, &mode, &item)) open_item(c, mode, item);
+        if (listed(c, key, &mode, &item)) open_item(c, mode, item);
         return true;
     }
     if (note < 0 || note > 127) return false;
@@ -891,6 +914,7 @@ bool agar_practice_key(agar_core *c, int key, int note) {
         case LEARN_FIND: find_key(c, key); break;
         case LEARN_ECHO: echo_key(c, key, note); break;
         case LEARN_FOLLOW: follow_key(c, key, note); return false;
+        case LEARN_HEAR: return agar_ear_key(c, key, note);
         default: return false;
     }
     agar_practice_say(c);
@@ -900,6 +924,7 @@ bool agar_practice_key(agar_core *c, int key, int note) {
 bool agar_practice_control(agar_core *c, int x) {
     int mode = open_now(c)->mode;
     if (x == K_NEXT && mode) go_on(c);
+    else if (x == K_SHOW && mode == LEARN_LIST && !open_now(c)->kind) open_item(c, LEARN_FIND, AGAR_FIND_KINDS - 1);  // Mixed
     else if (x == K_SHOW && mode > LEARN_LIST) show_me(c);
     else return false;
     return true;
@@ -907,7 +932,7 @@ bool agar_practice_control(agar_core *c, int x) {
 
 bool agar_practice_do(agar_core *c, int command, int value) {
     agar_learn *l = open_now(c);
-    if (command == AGAR_DO_LEARN) { open_item(c, value >> 8, value & 0xFF); return true; }
+    if (command == AGAR_DO_LEARN) { open_item(c, value >> 8, value & 0xFF); return true; }  // LEARN_LIST with 0: the map
     if (command == AGAR_DO_NEXT) { if (l->mode) go_on(c); return true; }
     if (command != AGAR_DO_SHOW) return false;
     if (l->mode <= LEARN_LIST) return true;
@@ -939,7 +964,7 @@ void agar_practice_tick(agar_core *c) {
     if (memcmp(basis, p->basis, sizeof basis)) {
         bool tune = memcmp(basis, p->basis, 4 * sizeof *basis) != 0, layout = basis[4] != p->basis[4], moved = basis[5] != p->basis[5] || basis[6] != p->basis[6];
         memcpy(p->basis, basis, sizeof basis);
-        bool again = l->mode == LEARN_FADE ? tune || layout : l->mode == LEARN_ECHO ? tune || layout || moved : l->mode > LEARN_PAGE && tune;
+        bool again = l->mode == LEARN_FADE ? tune || layout : l->mode == LEARN_ECHO ? tune || layout || moved : l->mode > LEARN_PAGE && (tune || (l->mode == LEARN_HEAR && l->kind == ABOUT_NOTES && moved));
         if (again || (l->mode == LEARN_PAGE && (tune || moved))) agar_practice_stop(c);
         if (l->mode == LEARN_PAGE && l->example >= agar_page_examples(&c->song, l->item)) l->example = 0;
         l->blink = moved || again ? NO_KEY : l->blink;
@@ -955,6 +980,8 @@ void agar_practice_tick(agar_core *c) {
         if (then == THEN_ASK) ask(c);
         if (then == THEN_PHRASE) new_phrase(c);
         if (then == THEN_LISTEN) play_phrase(c);
+        if (then == THEN_HEAR) agar_ear_ask(c);
+        if (then == THEN_AGAIN) agar_ear_play(c);
         agar_practice_say(c);
     }
 
@@ -974,17 +1001,18 @@ void agar_practice_tick(agar_core *c) {
 static const struct { const char *name, *about; int hue; } GAMES[AGAR_GAMES] = {
     {"Fade", "Play the scale up and down. When it is clean, lights go out. A slip brings some back. The goal is to play it in the dark.", 2},
     {"Find it", "Petri asks, you answer on the grid. What you miss comes back more often.", 9},
-    {"Echo", "Petri plays a phrase and lights only its first note. Play it back. It gets longer.", 12},
-    {"Follow the chords", "Petri plays a progression. The lights show the notes of each chord while it lasts. Play over it.", 14}};
+    {"Echo", "Petri plays a phrase and lights only its first note. Play it back. It gets longer.", 10},
+    {"Follow the chords", "Petri plays a progression. The lights show the notes of each chord while it lasts. Play over it.", 12},
+    {"Hear it", "Petri plays something, you say what it was. After five right ones in a row it gets a little harder.", 9}};
 static int game(int mode) { return clamp(mode - LEARN_FADE, 0, AGAR_GAMES - 1); }
 const char *agar_game_name(int mode) { return GAMES[game(mode)].name; }
 const char *agar_game_about(int mode) { return GAMES[game(mode)].about; }
 int agar_game_hue(int mode) { return GAMES[game(mode)].hue; }
 
 const char *agar_kind_name(const agar_song *s, int mode, int kind, char out[40]) {
-    static const char *const FINDS[5] = {"Notes", "Intervals", "Chords", "Keys", "Everything"};
     out[0] = 0;
-    if (mode == LEARN_FIND) snprintf(out, 40, "%s", FINDS[clamp(kind, 0, 4)]);
+    if (mode == LEARN_FIND) snprintf(out, 40, "%s", agar_subject(kind < AGAR_FIND_KINDS - 1 ? kind : ABOUT_EVERYTHING));
+    if (mode == LEARN_HEAR) snprintf(out, 40, "%s", agar_subject(kind));
     if (mode != LEARN_FOLLOW) return out;
     agar_home_key k = agar_key_of(s, s->learn.mode == LEARN_FOLLOW ? s->learn.track : s->cur);
     if (!agar_twelve_bars(k, kind)) snprintf(out, 40, "%s", agar_chords_to_follow(k, kind));
@@ -992,6 +1020,7 @@ const char *agar_kind_name(const agar_song *s, int mode, int kind, char out[40])
     return out;
 }
 
+int agar_kinds(int mode) { return mode == LEARN_FIND ? AGAR_FIND_KINDS : mode == LEARN_FOLLOW ? AGAR_KINDS : 0; }
 int agar_job_color(int job) { return job >= 0 && job < 4 ? agar_interval_color((const char *[]){"R", "M3", "P5", "m7"}[job]) : 0; }
 
 static void seconds(int tenths, char out[12]) { snprintf(out, 12, "%d.%d", tenths / 10, tenths % 10); }
@@ -1053,6 +1082,7 @@ static void find_words(const agar_song *s, agar_words *w) {
             break;
         case ASK_NUMERAL: ASK("Find the root of %s in %s", NUMERALS[l->minor & 1][what % 7], key); snprintf(about, sizeof about, "note %d of the scale", what % 7 + 1); break;
         case ASK_NAME: ASK("Find the %s of %s", NAMES[what % 7], key); snprintf(about, sizeof about, "note %d of the scale", what % 7 + 1); break;
+        case ASK_DEGREE: ASK("Find the %s note of %s", (const char *[]){"1st", "2nd", "3rd", "4th", "5th", "6th", "7th"}[what % 7], key); snprintf(about, sizeof about, "the %s", NAMES[what % 7]); break;
         case ASK_RELATIVE: ASK("Find the relative %s of %s", l->minor ? "major" : "minor", key); snprintf(about, sizeof about, "3 half steps %s %s", l->minor ? "above" : "below", from); break;
         default:
             what -= 7;
@@ -1095,7 +1125,11 @@ void agar_practice_words(const agar_song *s, agar_words *w) {
     char title[48], text[400], page[48];
     memset(w, 0, sizeof *w);
     switch (l->mode) {
-        case LEARN_LIST: ASK("Learn"); TELL("Tap a page, a game or the rhythm paper. Petri closes"); break;
+        case LEARN_LIST:
+            if (l->kind == LIST_CHORDS) { ASK("Follow the chords"); TELL("Tap the ones to play over"); }
+            else if (l->kind) { ASK("%s, the pages", agar_subject(l->kind - LIST_PAGES)); TELL("Tap one. Bright ones you have read. Hold Petri for the map"); }
+            else { ASK("Map"); TELL("A subject in every column, something to do in every row. Petri closes it"); }
+            break;
         case LEARN_PAGE:
             agar_page_words(s, l->item, -1, page, text);
             agar_page_words(s, l->item, l->example, title, text);
@@ -1106,6 +1140,7 @@ void agar_practice_words(const agar_song *s, agar_words *w) {
         case LEARN_FIND: find_words(s, w); break;
         case LEARN_ECHO: echo_words(s, w); break;
         case LEARN_FOLLOW: follow_words(s, w); break;
+        case LEARN_HEAR: agar_ear_words(s, w); break;
         default: break;
     }
 }
@@ -1122,11 +1157,12 @@ bool agar_memory_weak(const agar_memory *m, char *out, size_t size) {
         if (k < 4) best[k] = i;
     }
     for (int k = 0; k < 4 && best[k] >= 0; k++) {
-        char name[24], root[5];
+        char name[32], root[5];
         int i = best[k];
         if (i < MEM_NOTE) snprintf(name, sizeof name, "%s", i == 11 ? "octave" : ASKED[i].name);
         else if (i < MEM_MAJOR) snprintf(name, sizeof name, "%s", AGAR_NOTE_NAMES[i - MEM_NOTE]);
         else if (i < MEM_NAME) { bool minor = i >= MEM_MINOR; agar_spell(agar_best_name(i - (minor ? MEM_MINOR : MEM_MAJOR), minor), root); snprintf(name, sizeof name, "%s %s", root, minor ? "minor" : "major"); }
+        else if (i >= EAR_NOTE) agar_ear_item(i, name);
         else snprintf(name, sizeof name, "%s", i < MEM_NUMERAL ? NAMES[i - MEM_NAME] : NUMERALS[i - MEM_NUMERAL]);
         int n = snprintf(out + at, size - at, "%s%s", at ? ", " : "", name);
         if (n < 0 || (size_t)n >= size - at) break;
@@ -1143,19 +1179,21 @@ static void put_cell(agar_cell *k, uint8_t color, const char *label, const char 
     snprintf(k->label, sizeof k->label, "%s", label);
     snprintf(k->under, sizeof k->under, "%s", under);
 }
+void agar_put_cell(agar_cell *k, uint8_t color, const char *label, const char *under) { put_cell(k, color, label, under); }
 
-static void list_view(const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]) {
-    for (int k = 0; k < LEARN_KEYS; k++) {
-        int mode, item;
-        char kind[40];
-        blank(&out[k]);
-        out[k].label[0] = 0;
-        if (!listed(k, &mode, &item)) continue;
-        bool page = mode == LEARN_PAGE, last = page && item + 1 == s->learn.item && now / 400 % 2;
-        int hue = page ? agar_chapter_at(agar_page_chapter(item))->hue : agar_game_hue(mode);
-        const char *label = page ? agar_page_label(item) : mode == LEARN_FADE ? "Fade" : mode == LEARN_ECHO ? "Echo" : mode == LEARN_FIND ? agar_kind_name(s, mode, item, kind) : "Follow", *under = mode == LEARN_FIND ? "Find" : "";
-        if (mode == LEARN_FOLLOW) snprintf(kind, 5, "%d", item + 1), under = kind;
-        put_cell(&out[k], last ? WHITE : AGAR_COLOR(hue, page ? 4 : 6), label, under);
+static void list_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]) {
+    agar_field all[AGAR_FIELDS];
+    agar_memory m;
+    agar_memory_read(c, &m);
+    int n = agar_list_fields(s, &m, all);
+    for (int k = 0; k < LEARN_KEYS; k++) { blank(&out[k]); out[k].label[0] = 0; }
+    for (int i = 0; i < n; i++) {
+        const agar_field *f = &all[i];
+        bool last = f->mode == LEARN_PAGE ? f->item + 1 == s->learn.item : f->mode == LEARN_LIST && s->learn.item && f->item == LIST_PAGES + agar_learn_subject(&(agar_learn){.mode = LEARN_PAGE, .item = (uint8_t)(s->learn.item - 1)});
+        for (int x = 0; x < f->wide; x++) {
+            int far = f->mode == LEARN_PAGE || s->learn.kind ? 0 : agar_progress(&m, f->key / 16, f->key % 16 / 2) - x * 50, level = f->color % 8 + clamp((far + 12) * 4 / 50, 0, 4);
+            put_cell(&out[f->key + x], last && now / 400 % 2 ? WHITE : AGAR_COLOR(f->color / 8, level), x < 2 ? f->label[x] : "", "");
+        }
     }
 }
 
@@ -1262,7 +1300,7 @@ static void follow_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
         }
         if (change && agar_pitch_class(next->root) == pc) {  // and one beat ahead
             agar_spell(next->root, name);
-            put_cell(&out[k], (uint8_t)(now / 110 % 2 ? agar_job_color(JOB_ROOT) : 0), name, "next");
+            put_cell(&out[k], (uint8_t)(now / 170 % 2 ? agar_job_color(JOB_ROOT) : 0), name, "next");
         }
     }
     if (l->line != NO_KEY && l->line < LEARN_KEYS && now - l->line_ms < FLASH_MS) out[l->line].color = WHITE;
@@ -1275,9 +1313,10 @@ void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
     bool down[128] = {false};
     if (!l->mode) return;
     put_cell(&out[112 + K_NEXT], AGAR_COLOR(HUE_KEYS, 4), "Next", "");
-    if (l->mode > LEARN_LIST) put_cell(&out[112 + K_SHOW], AGAR_COLOR(HUE_KEYS, l->turn == TURN_LISTEN || (l->mode == LEARN_PAGE && l->now >= 0) ? 7 : 4), "Show me", "");
+    if (l->mode > LEARN_LIST) put_cell(&out[112 + K_SHOW], AGAR_COLOR(HUE_KEYS, (l->turn == TURN_LISTEN && l->mode != LEARN_HEAR) || (l->mode == LEARN_PAGE && l->now >= 0) ? 7 : 4), "Show me", "");
     switch (l->mode) {
-        case LEARN_LIST: list_view(s, now, out); return;
+        case LEARN_LIST: list_view(c, s, now, out); if (!l->kind) put_cell(&out[112 + K_SHOW], AGAR_COLOR(HUE_KEYS, 4), "Mixed", ""); return;
+        case LEARN_HEAR: if (agar_ear_chooses(l)) { agar_ear_view(c, s, now, out); return; } agar_ear_view(c, s, now, out); break;
         case LEARN_PAGE: page_view(c, s, now, out); break;
         case LEARN_FADE: fade_view(s, t, now, out); break;
         case LEARN_FIND: find_view(s, out); break;
@@ -1294,6 +1333,6 @@ void agar_practice_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
         float far = hypotf((float)(k % 16 - l->wave % 16), (float)(k / 16 - l->wave / 16)), ring = (float)since * 9 / WAVE_MS;
         if (fabsf(far - ring) < .8f) out[k].color = WHITE;
     }
-    if (l->shake < LEARN_KEYS && now - l->shake_ms < SHAKE_MS) out[l->shake].color = now / 55 % 2 ? WHITE : 0;
+    if (l->shake < LEARN_KEYS && now - l->shake_ms < SHAKE_MS) out[l->shake].color = (now - l->shake_ms) / 140 % 2 ? WHITE : 0;  // twice, like everything that flashes: no faster than three times a second
     if (l->blink < LEARN_KEYS) out[l->blink].color = now / 170 % 2 ? WHITE : 0;
 }

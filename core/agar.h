@@ -217,6 +217,7 @@ const char *agar_chord_name(int value);
 void agar_set_sound(agar_track *t, int sound);
 void agar_keep_sound(agar_track *to, const agar_track *from);
 bool agar_is_sound(int param);
+bool agar_sings(const agar_track *t);  // it has one clear pitch for every note: no drums, and none that plays a whole chord
 void agar_first_sounds(agar_pattern *p);
 
 void agar_track_reset(agar_track *t, int index);

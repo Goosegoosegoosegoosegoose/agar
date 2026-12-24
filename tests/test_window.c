@@ -32,12 +32,12 @@ static void tab(int i) { agar_window_tab(&w, c, i); frame(); frame(); }
 static void key(int k) { touch(Z_KEY, k, 1); }
 static const double SIZES[][2] = {{872, 519}, {582, 347}, {740, 900}, {1000, 700}, {400, 640}, {1300, 900}, {620, 300}};
 #define N_SIZES 7
-static const char *STORY[] = {"", "all tracks", "biblion", "petri", "intervals", "degrees", "learn", "a parameter's page", "length", "the note menu"};
+static const char *STORY[] = {"", "all tracks", "biblion", "petri", "intervals", "degrees", "the map", "a parameter's page", "length", "the note menu"};
 static void go(int i) { switch (i) { case 0: break; case 1: tab(1); break; case 2: key(123); break; case 3: key(124); break; case 4: key(124); tab(1); break; case 5: key(124); tab(2); break; case 6: key(124); tab(3); break; case 7: touch(Z_KEY, 80 + 13, 14); break; case 8: key(119); break; default: touch(Z_KEY, 0, 14); } }
 
 // The window shows what the grid shows: a key that is lit there or has a name is here too, and a dark one leaves its place empty.
 static void same_as_grid(const char *page) {
-    int from = w.page == PAGE_COLUMNS ? 64 : w.page == PAGE_GRID || w.page == PAGE_TRACKS || w.page == PAGE_KEYS ? 0 : 96;
+    int from = w.page == PAGE_COLUMNS ? 64 : w.page == PAGE_GRID || w.page == PAGE_TRACKS || w.page == PAGE_KEYS || w.page == PAGE_MAP ? 0 : 96;
     for (int k = from; k < 128; k++) if (!!find(Z_KEY, k) != (cells[k].color || cells[k].label[0])) { printf("%s: row %d key %d \"%s\" is not as on the grid\n", page, k / 16 + 1, k % 16 + 1, cells[k].label); CHECK(false); }
     if (w.page == PAGE_COLUMNS) for (int k = 0; k < 64; k++) CHECK(!!find(Z_KEY, k) == (k < T(c->song.cur).v[AP_STEPS]));
     if (w.page == PAGE_GRID) for (int k = 0; k < p.count; k++) CHECK(p.ink[k].kind != INK_ARC || c->song.view == AV_PAGE || c->song.view == AV_MIX);  // no knobs but those of the open page
@@ -52,7 +52,7 @@ static void every_page(void) {  // each parameter's page and its columns, the ot
 
 // The grid's keys that a page shows are where the grid has them, can all be pressed, and nothing sticks out.
 static void places(void) {
-    static const int WANT[10] = {PAGE_COLUMNS, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS, PAGE_LEARN, PAGE_GRID, PAGE_GRID, PAGE_GRID};
+    static const int WANT[10] = {PAGE_COLUMNS, PAGE_TRACKS, PAGE_ROLL, PAGE_KEYS, PAGE_FACTS, PAGE_FACTS, PAGE_MAP, PAGE_GRID, PAGE_GRID, PAGE_GRID};
     for (int z = 0; z < N_SIZES; z++) for (int i = 0; i < 10; i++) {
         fresh(SIZES[z][0], SIZES[z][1]); go(i); if (w.page != WANT[i]) { printf("page %s\n", STORY[i]); CHECK(false); }
         double each = (wide + 4) / 16; int shown = 0;
@@ -60,6 +60,17 @@ static void places(void) {
         CHECK(shown > 16); same_as_grid(STORY[i]);
         for (int q = 0; q < p.count; q++) { const agar_ink *k = &p.ink[q]; if (k->kind == INK_LINE) { CHECK(fmin(k->x, k->w) > -4 && fmax(k->x, k->w) < wide + 4 && fmin(k->y, k->h) > -4 && fmax(k->y, k->h) < high + 4); continue; } double r = k->kind == INK_ARC ? k->w : 0; if (k->kind == INK_SHAPE) continue; CHECK(k->x - r > -4 && k->y - r > -4 && k->x + k->w < wide + 4 && k->y + (r ? r : k->h) < high + 4 && !isnan(k->x + k->y + k->w + k->h)); if (k->text[0]) CHECK(k->w > 5 && k->h > 5 && k->size > 9); }
         CHECK(room[2] > 0 && room[3] > high * .4 && room[1] + room[3] < high);
+    }
+}
+
+// The map, its lists and every exercise by ear, in every size: the same fields as on the grid, their words in one piece.
+static void maps(void) {
+    for (int z = 0; z < N_SIZES; z++) for (int i = 0; i < 10 + 8 * 8; i++) {
+        int mode = i < 10 ? LEARN_LIST : LEARN_HEAR, item = i < 10 ? i : (i - 10) / 8, level = (i - 10) % 8; if (i >= 10 && level >= agar_ear_levels(item)) continue;
+        fresh(SIZES[z][0], SIZES[z][1]); T(0).v[AP_ROOT] = (int16_t)(i % 12); T(0).v[AP_SCALE] = (int16_t)(1 + i % 2); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(mode, item)); frame(); if (i >= 10 && level) { agar_key(&c->from_screen, 80 + level, 1); frame(); agar_key(&c->from_screen, 80 + level, 0); } for (int q = 0; q < 24; q++) frame(); CHECK(w.page == PAGE_MAP); if (i >= 10) CHECK(c->song.learn.level == level + 1);
+        double each = (wide + 4) / 16; for (int k = 0; k < 128; k++) { const agar_zone *q = find(Z_KEY, k); if (q) CHECK(fabs(q->x + 2 - k % 16 * each) < .6 && fabs(q->w - each) < .6 && q->y >= -2.1 && q->y + q->h <= high + 2.1 && q->h > 14); if (k > 15 && q) { const agar_zone *above = find(Z_KEY, k - 16); if (above) CHECK(q->y >= above->y + above->h - .1); } }
+        same_as_grid("the map"); for (int q = 0; q < p.count; q++) { const agar_ink *k = &p.ink[q]; if (k->text[0]) CHECK(k->w > 5 && k->h > 5 && k->size > 9 && k->x > -4 && k->y > -4 && k->x + k->w < wide + 4 && k->y + k->h < high + 4); }
+        for (int q = 0; q < w.fields; q++) { bool there = i >= 10 && item == ABOUT_RHYTHM; char all[80] = ""; for (int j = 0; j < p.count && !there; j++) { there = !strcmp(p.ink[j].text, w.field[q].name); if (j && p.ink[j].text[0]) { snprintf(all, sizeof all, "%s %s", p.ink[j - 1].text, p.ink[j].text); there |= !strcmp(all, w.field[q].name); } } CHECK(there); }
     }
 }
 
@@ -106,7 +117,7 @@ static void petri(void) {
     // every interval and degree says something, and can be shown on the keys
     for (int page = 1; page < 3; page++) for (int scale = 0; scale < AGAR_SCALES; scale++) { fresh(872, 519); T(0).v[AP_SCALE] = (int16_t)scale; if (scale == 7) T(0).user_scale = 0x891; T(0).v[AP_ROOT] = (int16_t)(scale % 12); c->dirty = true; key(124); tab(page); for (int i = 0; i < (page == 1 ? AGAR_INTERVALS : 7); i++) { if (!find(Z_FACT, i)) { CHECK(page == 2); continue; } touch(Z_FACT, i, 1); CHECK((page == 1 ? w.interval : w.degree) == i); int shows = -1; for (int k = 0; k < w.zones; k++) if (w.zone[k].what == Z_SHOW) shows = w.zone[k].index; CHECK(shows >= 0); if (page == 1) CHECK(shows == i); touch(Z_SHOW, shows, 1); CHECK(w.page == PAGE_KEYS && c->song.point == shows + 1); tab(page); CHECK(!c->song.point && w.page == PAGE_FACTS); } }
     // Learn: opened on the grid it comes to the front, the keys can still be reached, and closing it gives them back
-    fresh(872, 519); touch(Z_KEY, 124, 14); CHECK(w.page == PAGE_LEARN && c->song.learn.mode == LEARN_LIST); tab(0); CHECK(w.page == PAGE_KEYS && !c->song.learn.mode); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 1)); frame(); frame(); CHECK(w.page == PAGE_LEARN); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.mode == LEARN_FIND); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, 0); frame(); frame(); CHECK(w.page == PAGE_KEYS || w.page == PAGE_COLUMNS);
+    fresh(872, 519); touch(Z_KEY, 124, 14); CHECK(w.page == PAGE_MAP && c->song.learn.mode == LEARN_LIST); tab(0); CHECK(w.page == PAGE_KEYS && !c->song.learn.mode); tab(3); CHECK(w.page == PAGE_MAP); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_FIND, 1)); frame(); frame(); CHECK(w.page == PAGE_LEARN); tab(0); CHECK(w.page == PAGE_KEYS && c->song.learn.mode == LEARN_FIND); tab(3); CHECK(w.page == PAGE_LEARN); agar_do(&c->from_screen, AGAR_DO_LEARN, 0); frame(); frame(); CHECK(w.page == PAGE_KEYS || w.page == PAGE_COLUMNS);
 }
 
 static void mashing(void) {
@@ -143,6 +154,6 @@ static void more(void) {
 
 int main(void) {
     c = calloc(1, sizeof *c); srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 3);
-    places(); every_page(); knobs(); euclid(); petri(); more(); mashing();
+    places(); maps(); every_page(); knobs(); euclid(); petri(); more(); mashing();
     printf("window: all checks pass. A picture is %d KB\n", (int)sizeof p / 1024); agar_free(c); free(c); return 0;
 }

@@ -17,7 +17,7 @@ static void name(char out[40]) {
     static const char *const VIEW[8] = {"The steps", "", "", "Length", "All tracks", "Keys", "Biblion", "Map"};
     if (s->view == AV_MIX) sprintf(out, "%s, all tracks", PAR[s->par]);
     else if (s->view == AV_PAGE) sprintf(out, "%s", PAR[s->par]);
-    else if (s->view == AV_KEYS && l->mode == LEARN_LIST) sprintf(out, "Learn");
+    else if (s->view == AV_KEYS && l->mode == LEARN_LIST) sprintf(out, l->kind ? "%s, the list" : "The map", agar_subject(agar_learn_subject(l)));
     else if (s->view == AV_KEYS && l->mode == LEARN_PAGE) sprintf(out, "Learn: %s", agar_chapter_at(agar_page_chapter(l->item))->name);
     else if (s->view == AV_KEYS && l->mode) sprintf(out, "Game: %s", agar_game_name(l->mode));
     else sprintf(out, "%s", VIEW[s->view]);

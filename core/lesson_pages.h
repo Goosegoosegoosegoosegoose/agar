@@ -8,8 +8,8 @@
 
 // The hue is a topic: intervals, scales, chords, soloing, rhythm. The game of the same hue practices it.
 static const agar_chapter CHAPTERS[] = {
-    {"Steps and intervals", 9, 0, 8}, {"Scales", 2, 8, 5}, {"Keys", 2, 13, 8}, {"Chords", 14, 21, 5},
-    {"Chords of a key", 14, 26, 4}, {"Progressions", 14, 30, 5}, {"Soloing", 12, 35, 7}, {"Rhythm", 5, 42, 8},
+    {"Steps and intervals", 9, 0, 8}, {"Scales", 2, 8, 5}, {"Keys", 3, 13, 8}, {"Chords", 14, 21, 5},
+    {"Chords of a key", 12, 26, 4}, {"Progressions", 12, 30, 5}, {"Soloing", 10, 35, 7}, {"Rhythm", 5, 42, 8},
     {"The rhythm paper", 8, 50, 8}};
 
 static const page PAGES[] = {

@@ -1901,7 +1901,7 @@ static bool several(agar_core *c, int step) {  // is another step held as well?
 static void hold(agar_core *c, int key) {
     agar_song *s = &c->song;
     if (!holdable(s, key)) return;  // something else happened since it was pressed
-    if (key == 112 + K_PETRI) { if (s->learn.mode != LEARN_LIST) open_list(c); return; }
+    if (key == 112 + K_PETRI) { if (s->learn.mode != LEARN_LIST || s->learn.kind) open_list(c); return; }
     if (key == 112 + K_BIBLION) { agar_rec_switch(c); return; }
     if (key == 112 + K_OURS) {  // Layout: its tap has changed the layout already
         s->lights = (s->lights + LIGHTS_COUNT - 1) % LIGHTS_COUNT;
@@ -1916,10 +1916,15 @@ static void hold(agar_core *c, int key) {
     else if (!chosen_step(s, key)) pick_more(s, key);  // steps held together are picked together
 }
 
+static bool is_choice(const agar_song *s, int key) {  // on the Keys page: it plays no note, it answers or opens something
+    const agar_learn *l = &s->learn;
+    return l->mode == LEARN_LIST || (l->mode == LEARN_HEAR && (key / 16 == 5 || agar_ear_chooses(l)));
+}
+
 // Help: held as long as its key is held, or tapped until the next tap. The other keys are explained in the window then.
 static bool help(agar_core *c, int key, bool is_down) {
     agar_song *s = &c->song;
-    if (is_down && (s->view != AV_KEYS || key / 16 > 5 || s->learn.mode == LEARN_LIST || s->help)) agar_answer_touch(c, key);  // keys that play are white anyway
+    if (is_down && (s->view != AV_KEYS || key / 16 > 5 || is_choice(s, key) || s->help)) agar_answer_touch(c, key);  // keys that play are white anyway
     if (key == AGAR_HELP_KEY) {
         c->dirty = true;
         if (is_down == !!atomic_load(&c->down[key])) return true;
@@ -1980,7 +1985,7 @@ void agar_pages_key(agar_core *c, int key, bool is_down) {
         bool waits = c->pending[key] && r < 7 && (view == AV_TRACKS || r < 4);  // letting go decides between tap and hold
         if (view == AV_KEYS && r < agar_view_rows(s)) {
             int note = key_note(s, key);
-            if (s->learn.mode == LEARN_LIST) c->acted = key;
+            if (is_choice(s, key)) c->acted = key;
             if (agar_practice_key(c, key, note)) {}  // a choice from its list
             else if (note >= 0 && note < 128) { c->live = key + 1; c->live_new = note; if (s->learn.mode <= LEARN_PAGE) say_keys(c, note); }
         } else if (!waits) {

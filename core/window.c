@@ -788,6 +788,104 @@ static void entry(pen *d, const agar_help_item *q, const char *number, double x,
     t->align = 0; t->lines = 0;
 }
 
+// ---------------------------------------------------------------- the map, its lists, and what is asked by ear
+
+static agar_ink *words(pen *d, double x, double y, double w, double h, const char *what, int font, double size, uint32_t color) {  // from the left
+    agar_ink *q = text(d, x, y, w, h, what, font, size, color);
+    q->align = 0;
+    return q;
+}
+
+// Keys that belong together are one field here. Every key of it still is that key.
+static void field(pen *d, const agar_field *f, double y, double each) {
+    const agar_window *w = d->w;
+    const agar_cell *cell = &w->cell[f->key];
+    double wide = column_wide(w), x = f->key % 16 * wide, across = f->wide * wide - GAP, high = f->high * each - GAP;
+    uint32_t c = screen(cell->color), ink = bright(c) ? BLACK : WHITE;
+    bool two = f->about[0] && high > 44;
+    box(d, x, y, across, high, 9, c);
+    double size = limit(high * (two ? .27 : .4), 12, 23), below = limit(high * .19, 11, 17);
+    char name[2][40] = {"", ""};  // in one row, or in two that are about as long
+    int length = (int)strlen(f->name), cut = 0;
+    if (length * size * AGAR_LETTER * 1.1 > across - 8 && high > 38) for (int i = 1; i < length; i++) if (f->name[i] == ' ' && abs(2 * i - length) < abs(2 * cut - length)) cut = i;
+    snprintf(name[0], sizeof name[0], "%.*s", cut ? cut : length, f->name);
+    if (cut) snprintf(name[1], sizeof name[1], "%s", f->name + cut + 1);
+    double mid = (cut ? 2 : 1) * size * 1.12, all = mid + (two ? below * 1.3 * lines_of(f->about, below, across - 8) : 0);
+    if (two && all > high - 4) { two = false; all = mid; }
+    for (int i = 0; i <= !!cut; i++) text(d, x + 4, y + (high - all) / 2 + i * size * 1.12, across - 8, size * 1.12, name[i], FONT_BOLD, size, ink);
+    if (two) text(d, x + 4, y + (high - all) / 2 + mid, across - 8, all - mid, f->about, FONT_HAND, below, ink)->lines = lines_of(f->about, below, across - 8) == 1;
+    for (int r = 0; r < f->high; r++) for (int k = 0; k < f->wide; k++) zone(d, Z_KEY, f->key + r * 16 + k, x + k * wide - GAP / 2, y + r * each - GAP / 2, wide, each);
+}
+
+static void map_page(pen *d, double room) {
+    agar_window *w = d->w;
+    const agar_learn *l = &w->song.learn;
+    double wide = column_wide(w), head = limit(room * .037, 14, 21), size = head * .86, y = 0;
+    if (l->kind) {  // the pages of a subject, or the chords to follow
+        int rows = 0, row = -1;
+        for (int i = 0; i < w->fields; i++) if (w->field[i].key / 16 != row) { row = w->field[i].key / 16; rows++; }
+        double each = fmin((room - rows * head) / fmax(rows, 1), 150);
+        row = -1;
+        for (int i = 0; i < w->fields; i++) {
+            const agar_field *f = &w->field[i];
+            if (f->key / 16 != row) {
+                if (row >= 0) y += each;
+                row = f->key / 16;
+                words(d, 2, y, w->width - 4, head, f->mode == LEARN_PAGE ? agar_chapter_at(agar_page_chapter(f->item))->name : "Which chords?", FONT_BOLD, size, THEME(T_TITLE));
+                y += head;
+            }
+            field(d, f, y, each);
+        }
+        return;
+    }
+    int built = 0;
+    for (int t = 0; t < AGAR_THINGS; t++) for (int i = 0; i < w->fields; i++) if (w->field[i].key / 16 == t) { built++; break; }
+    double weak = w->weak[0] && room > 420 ? head * 1.5 : 0, each = fmin((room - (AGAR_THINGS + 1) * head - weak) / built, 92);
+    for (int s = 0; s < AGAR_SUBJECTS; s++) text(d, s * 2 * wide, y, 2 * wide - GAP, head, agar_subject(s), FONT_BOLD, size, THEME(T_INK));
+    y += head;
+    for (int t = 0; t < AGAR_THINGS; t++) {
+        const char *about, *name = agar_thing(t, &about);
+        bool any = false;
+        char line[96];
+        for (int i = 0; i < w->fields; i++) any |= w->field[i].key / 16 == t;
+        words(d, 2, y, wide * 2 - 6, head, name, FONT_BOLD, size, THEME(T_TITLE));
+        snprintf(line, sizeof line, "%s%s", about, any ? "" : ". Not built yet");
+        words(d, limit(strlen(name) * size * .55 + 12, 46, 80), y, w->width - 90, head, line, FONT_HAND, size * .94, THEME(T_SOFT));
+        y += head;
+        for (int i = 0; i < w->fields; i++) if (w->field[i].key / 16 == t) field(d, &w->field[i], y, each);
+        if (any) y += each;
+    }
+    if (weak > 0) {
+        char line[200];
+        snprintf(line, sizeof line, "You miss these most, so they come up more often: %s", w->weak);
+        words(d, 2, y + head * .4, w->width - 4, head, line, FONT_HAND, size, THEME(T_SOFT));
+    }
+}
+
+static void ear_page(pen *d, double room) {
+    agar_window *w = d->w;
+    const agar_learn *l = &w->song.learn;
+    agar_words say;
+    agar_practice_words(&w->song, &say);
+    double big = limit(room * .085, 21, 46), size = limit(room * .043, 14, 24), head = limit(room * .037, 14, 21), y = 0, bottom = limit(room * .13, 30, 60);
+    words(d, 2, y, w->width - 4, big * 1.15, say.ask, FONT_BOLD, big, THEME(T_INK));
+    y += big * 1.2;
+    int rows = lines_of(say.tell, size, w->width - 4), most = room > 380 ? 2 : 1;
+    agar_ink *q = words(d, 2, y, w->width - 4, size * 1.2 * most, say.tell, FONT_HAND, size, THEME(T_INK));
+    q->lines = rows == 1 || most == 1;
+    y += size * 1.2 * most + 6;
+    double space = room - y - head - bottom - 4, each = fmin((space + GAP) / 5, 74);
+    if (!agar_ear_chooses(l)) keys(d, 0, 5, y, each * 5 - GAP, 0);
+    else if (l->kind == ABOUT_RHYTHM) keys(d, 0, 5, y, each * 5 - GAP, 0);
+    else for (int i = 0; i < w->fields; i++) field(d, &w->field[i], y + w->field[i].key / 16 * each, each);
+    y = room - bottom - head;
+    words(d, 2, y, w->width - 4, head, say.facts, FONT_BOLD, head * .86, THEME(T_TITLE));
+    y += head;
+    for (int k = 80; k < EAR_AGAIN; k++) key(d, k, k % 16 * column_wide(w), y, column_wide(w) - GAP, bottom - GAP);
+    agar_field again = {.key = EAR_AGAIN, .wide = 8, .high = 1, .name = "Again"};
+    field(d, &again, y, bottom);
+}
+
 static void help_page(pen *d) {
     agar_window *w = d->w;
     agar_help_item list[AGAR_HELP + 1], one;
@@ -915,7 +1013,7 @@ static parts lay_out(const agar_window *w) {
     parts p = {.control = h - k8, .key = k8, .row = k7, .name = w->page == PAGE_GRID && w->song.view == AV_NOTE ? h < 420 ? 15 : 19 : 0};
     p.tracks = p.control - GAP - k7;
     double room = p.tracks - 9;
-    p.main = w->page == PAGE_TRACKS ? p.control - 9 : w->page == PAGE_LEARN ? room : w->page == PAGE_ROLL ? room * .85 : w->page == PAGE_CURVE ? room * .77 : room * .8;
+    p.main = w->page == PAGE_TRACKS ? p.control - 9 : w->page == PAGE_LEARN || w->page == PAGE_MAP ? room : w->page == PAGE_ROLL ? room * .85 : w->page == PAGE_CURVE ? room * .77 : room * .8;
     p.below = p.main + 8;
     p.below_high = room - p.below;
     p.parameters = p.tracks - GAP - p.name - k7;
@@ -950,6 +1048,8 @@ void agar_window_draw(agar_window *w, const agar_core *c, agar_picture *out) {
     }
     if (w->page == PAGE_KEYS) keys(d, 0, 6, 0, p.main, 0);
     if (w->page == PAGE_FACTS) facts(d, p.main);
+    if (w->page == PAGE_MAP && w->song.learn.mode == LEARN_LIST) map_page(d, p.main);
+    if (w->page == PAGE_MAP && w->song.learn.mode == LEARN_HEAR) ear_page(d, p.main);
     if (w->page == PAGE_KEYS || w->page == PAGE_FACTS) scale_strip(d, p.below, p.below_high);
     if (w->page == PAGE_ROLL) below_roll(d, p.below, p.below_high);
     if (w->page == PAGE_CURVE) { curve_plot(d, c, p.main); below_curve(d, p.below, p.below_high); }
@@ -990,7 +1090,14 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
     if (!song->learn.mode && w->petri == PETRI_LEARN) w->petri = PETRI_KEYS;
     if (points) w->petri = PETRI_KEYS;
     w->lesson = song->learn.mode;
-    if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
+    bool ours = song->learn.mode == LEARN_LIST || song->learn.mode == LEARN_HEAR;  // drawn here, not by the host
+    if (song->view == AV_KEYS && w->petri == PETRI_LEARN && ours) {
+        agar_memory m;
+        agar_memory_read(c, &m);
+        w->fields = song->learn.mode == LEARN_LIST ? agar_list_fields(song, &m, w->field) : agar_ear_fields(song, w->field);
+        if (!agar_memory_weak(&m, w->weak, sizeof w->weak)) w->weak[0] = 0;
+    }
+    if (song->view == AV_KEYS) w->page = w->petri == PETRI_LEARN ? ours ? PAGE_MAP : PAGE_LEARN : w->petri == PETRI_KEYS ? PAGE_KEYS : PAGE_FACTS;
     else if (song->view == AV_PATTERNS || song->view == AV_TEMPO || song->view == AV_NOTE) w->page = PAGE_GRID;
     else w->page = song->view == AV_ROLL ? w->curve ? PAGE_CURVE : PAGE_ROLL : song->view == AV_TRACKS ? PAGE_TRACKS : song->view == AV_STEPS ? PAGE_COLUMNS : PAGE_GRID;
     if (song->help_asked != w->help_asked) {  // Help was opened, or a key of the grid was pressed in it
@@ -1010,7 +1117,7 @@ void agar_window_show(agar_window *w, agar_core *c, const agar_song *song, const
 }
 
 int agar_window_tabs(const agar_window *w, const char *names[4], unsigned *lit) {
-    static const char *const EUCLID[3] = {"One track", "All tracks", "Patterns"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Learn"};
+    static const char *const EUCLID[3] = {"One track", "All tracks", "Patterns"}, *const BIBLION[4] = {"Notes", "Velocity", "Rec", "MPE"}, *const PETRI[4] = {"Keys", "Intervals", "Degrees", "Map"};
     int view = w->song.view == AV_NOTE ? w->song.note.from : w->song.view, count = view == AV_ROLL || view == AV_KEYS ? 4 : 3;
     for (int i = 0; i < count; i++) names[i] = view == AV_ROLL ? BIBLION[i] : view == AV_KEYS ? PETRI[i] : EUCLID[i];
     *lit = view == AV_KEYS ? 1u << w->petri : view == AV_ROLL ? 0 : view == AV_TRACKS ? 2 : view == AV_PATTERNS ? 4 : view == AV_TEMPO ? 0 : 1;
@@ -1027,7 +1134,7 @@ void agar_window_tab(agar_window *w, agar_core *c, int tab) {
         if (tab == 2) agar_do(r, AGAR_DO_RECORD, 0);
         if (tab == 3) agar_do(r, AGAR_DO_MPE, 0);
     } else if (w->song.view == AV_KEYS) {
-        if (tab == PETRI_LEARN && !w->song.learn.mode) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0));
+        if (tab == PETRI_LEARN && (!w->song.learn.mode || w->petri == PETRI_LEARN)) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0));
         if (tab != PETRI_LEARN && w->song.learn.mode == LEARN_LIST) agar_do(r, AGAR_DO_LEARN, AGAR_OPEN(LEARN_OFF, 0));
         w->petri = tab;  // a page or a game stays open, so its keys can be played here
         if (tab != PETRI_KEYS && w->song.point) agar_do(r, AGAR_DO_VIEW, AV_KEYS);
