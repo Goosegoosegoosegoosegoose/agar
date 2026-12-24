@@ -12,7 +12,7 @@ Three modes look at the same song:
 | --- | --- | --- |
 | Euclid | 11 | Makes patterns: hits spread evenly over the steps, shaped by 15 parameters |
 | Biblion | 12 | The piano roll: the same notes, one by one |
-| Petri | 13 | Playing and learning: scales, intervals, and the map: theory, ear training, games |
+| Petri | 13 | Playing and learning: scales, intervals, and the map: theory, exercises on the keys, on a staff and by ear, games |
 
 Judge a new feature by whether it serves this idea.
 
@@ -72,7 +72,7 @@ Judge a new feature by whether it serves this idea.
 - The keys are not themed: they have the grid's colors. `tests/test_window.c` checks that their columns are the grid's, in seven window sizes.
 - **Cinzel has no small letters.** Never use it for notes, intervals or chords: Bb, m3 and ii would read BB, M3 and II.
 - **A heading font of the user's own** can be loaded by holding the word Petri in the window. No such font may be in the repository, a build, a release or a log. `AgarGreek` is the only place that knows which font it is.
-- Only free, openly licensed material. The ornaments are drawn by code.
+- Only free, openly licensed material. The ornaments are drawn by code. The music symbols are outlines of the font Bravura (SIL Open Font License): `tools/glyphs.py` makes `core/glyphs.h` from them, and `core/glyphs-OFL.txt` has to stay with it.
 
 ## Next
 

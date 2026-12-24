@@ -42,10 +42,10 @@ static bool moved(void) {
     return a.s.view != b.s.view || (b.s.view == AV_PAGE && a.s.par != b.s.par) || a.s.learn.mode != b.s.learn.mode || a.s.learn.item != b.s.learn.item || a.s.learn.kind != b.s.learn.kind || a.s.help != b.s.help || a.s.cur != b.s.cur || a.s.cycle != b.s.cycle;
 }
 static bool set(void) {  // something else that stays: when patterns change, the count-in, the pads
-    return a.s.wait != b.s.wait || a.s.count_in != b.s.count_in || a.s.click != b.s.click || a.pads != b.pads || a.s.learn.level != b.s.learn.level;
+    return a.s.wait != b.s.wait || a.s.count_in != b.s.count_in || a.s.click != b.s.click || a.pads != b.pads || a.s.learn.level != b.s.learn.level || a.s.learn.staff != b.s.learn.staff;
 }
 
-static bool plays(void) { const agar_learn *l = &a.s.learn; return a.s.view == AV_KEYS && l->mode != LEARN_LIST && !(l->mode == LEARN_HEAR && (key_ / 16 == 5 || agar_ear_chooses(l))); }  // the keys of rows 1 to 6 are notes
+static bool plays(void) { const agar_learn *l = &a.s.learn; return a.s.view == AV_KEYS && l->mode != LEARN_LIST && (!agar_exercise(l->mode) || agar_ear_plays(l, key_)); }  // the keys of rows 1 to 6 are notes
 
 static void judge(void) {
     bool answered = b.s.answer.number != a.s.answer.number;
@@ -139,8 +139,10 @@ int main(int argc, char **argv) {
     back(); tap(PET); page("Petri");
     back(); hold(PET); page("The map");
     static const struct { int mode, item, level; const char *name; } LEARN[] = {{LEARN_LIST, LIST_PAGES + ABOUT_RHYTHM, 0, "Pages of rhythm"}, {LEARN_LIST, LIST_CHORDS, 0, "Chords to follow"}, {LEARN_HEAR, ABOUT_INTERVALS, 5, "Hear intervals"},
-        {LEARN_HEAR, ABOUT_CHORDS, 1, "Hear chords"}, {LEARN_HEAR, ABOUT_RHYTHM, 3, "Hear rhythms"}, {LEARN_HEAR, ABOUT_NOTES, 3, "Hear notes"}, {LEARN_HEAR, ABOUT_KEYS, 3, "Hear home"}, {LEARN_FIND, 6, 0, "Find it"}, {LEARN_PAGE, 3, 0, "A theory page"}};
-    for (int i = 0; i < 9; i++) { back(); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN[i].mode, LEARN[i].item)); run(.01); if (LEARN[i].level > 1) tap(79 + LEARN[i].level); page(LEARN[i].name); }
+        {LEARN_HEAR, ABOUT_CHORDS, 1, "Hear chords"}, {LEARN_HEAR, ABOUT_RHYTHM, 3, "Hear rhythms"}, {LEARN_HEAR, ABOUT_NOTES, 3, "Hear notes"}, {LEARN_HEAR, ABOUT_KEYS, 3, "Hear home"}, {LEARN_FIND, 6, 0, "Praxis"}, {LEARN_PAGE, 3, 0, "A theory page"},
+        {LEARN_NAME, ABOUT_NOTES, 5, "Name notes"}, {LEARN_NAME, ABOUT_CHORDS, 7, "Name chords"}, {LEARN_NAME, ABOUT_KEYS, 2, "Name keys"}, {LEARN_NAME, ABOUT_RHYTHM, 3, "Name rhythms"},
+        {LEARN_BUILD, ABOUT_CHORDS, 3, "Build chords"}, {LEARN_BUILD, ABOUT_SCALES, 1, "Build scales"}, {LEARN_BUILD, ABOUT_RHYTHM, 1, "Build rhythms"}};
+    for (int i = 0; i < (int)(sizeof LEARN / sizeof *LEARN); i++) { back(); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN[i].mode, LEARN[i].item)); run(.01); if (LEARN[i].level > 1) tap(79 + LEARN[i].level); page(LEARN[i].name); }
 
     // The words, one by one.
     page_ = "words";

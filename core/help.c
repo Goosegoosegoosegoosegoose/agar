@@ -139,12 +139,31 @@ static const block TRACKS[] = {{1, 7, 1, 16, "All tracks", "A row for each track
 static const block KEYS[] = {{1, 6, 1, 16, "Keys to play", "They play the chosen track's synth. One key right is a half step, one row up is a fourth. Yellow is the root, pink the 3rd, light blue the 5th, green the 7th. Dark ones play too."},
     {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the layout One position."}, END};
 static const block MAP[] = {{1, 1, 1, 16, "Theōria", "Short pages with examples to play. Every color is a subject, with the same two keys in every row: notes, intervals, scales, keys, chords, progressions, solos, rhythm. They get brighter as you get better."},
-    {2, 1, 1, 16, "Praxis", "Petri asks for a note, you press it."}, {5, 1, 1, 16, "Hear", "Petri plays something, you say what it was."}, {6, 1, 1, 16, "Play", "Games in time with the music."}, END};
+    {2, 1, 1, 16, "Praxis", "Petri asks for a note, you press it."}, {3, 1, 1, 16, "Name", "Keys light up, or notes on a staff, and you say what they are."}, {4, 1, 1, 16, "Build", "Petri gives a name, and you play all of its notes."}, {5, 1, 1, 16, "Akroāsthai", "To listen. Petri plays something, you say what it was."}, {6, 1, 1, 16, "Paizein", "To play. Games in time with the music."}, END};
 static const block PAGES_LIST[] = {{1, 3, 1, 16, "Pages", "Two keys for each page of this subject. Bright ones you have read. For the map hold Petri."}, END};
 static const block CHORDS_LIST[] = {{1, 1, 1, 16, "Chords to follow", "Two keys for each progression. The window shows their chords."}, END};
+#define LEVEL {6, 1, 1, 12, "Level", "Yellow is the level you are on. Two right answers in a row open the next one, until your first mistake. Then it takes five. Tap any level to go there."}
 static const block HEAR[] = {{1, 5, 1, 16, "Your answer", "Each field is one answer, and it always has the same place. For notes and for home you play the answer, in any octave."},
-    {6, 1, 1, 12, "Level", "Yellow is the level you are on. Two right answers in a row open the next one, until your first mistake. Then it takes five. Tap any level to go there."},
+    LEVEL,
     {6, 1, 13, 16, "Again", "Plays the question once more, as often as you like."}, END};
+static const block NAME_IT[] = {{1, 3, 1, 16, "The question", "The keys that are lit, as one hand would play them. Yellow is the root, or the note to count from. You can play them."},
+    {4, 2, 1, 16, "Your answer", "Each field is one answer, and it always has the same place."},
+    LEVEL,
+    {6, 1, 13, 14, "Staff", "Changes between lit keys and notes on a staff. The window shows the staff."},
+    {6, 1, 15, 16, "Hear it", "Plays what this is about, as often as you like."}, END};
+static const block NAME_ROW[] = {{1, 4, 1, 16, "Your answer", "Four rhythms, one in each row. The window has the one to look for. Tap anywhere in its row."},
+    {5, 1, 1, 16, "The beats", "Where each beat begins."},
+    LEVEL,
+    {6, 1, 13, 14, "Staff", "Changes between lit keys and notes on a staff. The window shows the staff."},
+    {6, 1, 15, 16, "Hear it", "Plays what this is about, as often as you like."}, END};
+static const block BUILD_IT[] = {{1, 5, 1, 16, "Keys to play", "Play its notes here, in any octave. What is right stays lit. After two wrong ones the right key blinks."},
+    LEVEL,
+    {6, 1, 13, 14, "Staff", "Changes between lit keys and notes on a staff. The window shows the staff."},
+    {6, 1, 15, 16, "Hear it", "Plays what this is about, as often as you like."}, END};
+static const block BUILD_ROW[] = {{1, 5, 1, 16, "The steps", "A column for each step of the bar. Tap the ones that belong to the rhythm. The brighter ones are where a beat begins."},
+    LEVEL,
+    {6, 1, 13, 14, "Staff", "Changes between lit keys and notes on a staff. The window shows the staff."},
+    {6, 1, 15, 16, "Hear it", "Plays what this is about, as often as you like."}, END};
 static const block LESSON[] = {{1, 6, 1, 16, "Keys to play", "The lit ones are what this page is about. All of them play. The arrows in the window go to the next page."}, END};
 static const block GAME[] = {{1, 6, 1, 16, "The game", "Play your answer here. The line at the top says what to do. Keys that are lit in a color help you."}, END};
 static const block ROLL[] = {{1, 6, 1, 16, "Notes", "A column for each step, a row for each note of the scale. Tap to draw a note or take it away. Hold one to change it. Orange is yours, light blue comes from Pulses, pink is how long it lasts."},
@@ -183,6 +202,8 @@ static const block *blocks_of(const agar_song *s, const char **title) {
         case AV_NOTE: *title = "The note menu"; return NOTE;
         case AV_SOUND: *title = "Sound"; return SOUND;
         case AV_KEYS: *title = s->learn.mode == LEARN_LIST ? s->learn.kind ? agar_subject(agar_learn_subject(&s->learn)) : "The map" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
+            if (s->learn.mode == LEARN_NAME) return s->learn.kind == ABOUT_RHYTHM ? NAME_ROW : NAME_IT;
+            if (s->learn.mode == LEARN_BUILD) return s->learn.kind == ABOUT_RHYTHM ? BUILD_ROW : BUILD_IT;
             return s->learn.mode == LEARN_HEAR ? HEAR : s->learn.mode == LEARN_LIST ? s->learn.kind == LIST_CHORDS ? CHORDS_LIST : s->learn.kind ? PAGES_LIST : MAP : s->learn.mode == LEARN_PAGE ? LESSON : s->learn.mode ? GAME : KEYS;
         default: *title = "Euclid, the steps"; return STEPS;
     }

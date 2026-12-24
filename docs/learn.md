@@ -7,23 +7,34 @@ The list of pages and games became a map: a subject in every two columns, someth
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Theōria | - | pages | pages | pages | pages | pages | pages | pages, the paper |
 | Praxis | note | interval | degree | signature | chord note | numeral | - | - |
-| Name | - | - | - | - | - | - | - | - |
-| Build | - | - | - | - | - | - | - | - |
-| Hear | note | interval | scale | major or minor | chord | progression | mode | rhythm |
-| Play | - | - | Fade | - | - | Follow | Echo | - |
+| Name | note | interval | scale | signature | chord | numeral | mode | rhythm |
+| Build | written notes | intervals up and down | scale | its sharps | chord | progression | mode | rhythm |
+| Akroāsthai | note | interval | scale | major or minor | chord | progression | mode | rhythm |
+| Paizein | - | - | Fade | - | - | Follow | Echo | - |
 
 - `core/map.c` has the table of what is built (`PLACES`), the progress of each field, and `agar_learn_lines`: the list beside a page or a game, for the iPad and the browser alike.
 - `core/ear.c` has the exercises by ear. Each has its levels in one table: what can be asked, and how it is played.
 - A field that isn't built is dark. A row with nothing in it says "Not built yet" in the window.
 - Key 9 in row 8 is Mixed in the map (every question of Praxis), and Show me in everything else.
 
-### Hear
+### Akroāsthai
+In the code it is Hear.
 - Answers are large fields with fixed places, so a hand learns them, or keys to play when the answer is a note. Fields appear with the level; they never move.
-- Five right in a row: next level. Row 6 has the levels (keys 1-7) and Again (keys 9-16).
+- Two right in a row: next level. After the first mistake it takes five (`slipped` in `agar_rank`). Row 6 has the levels (keys 1-12) and Again (keys 13-16).
 - Wrong: the wrong one is played, then the question again. Wrong twice, or Show me: Petri tells it.
 - Nothing on the grid or the pads may give the answer away. `tests/test_ear.c` checks that.
 - It needs a sound with a clear pitch: `agar_sings` in `core/sounds.c`. If the chosen track has drums, `ear_track` takes another.
-- `tests/test_ear.c` answers over 2,000 questions only from the notes that were sent, at every level of every subject.
+- `tests/test_ear.c` answers nearly 4,000 questions only from the notes that were sent, at every level of every subject.
+
+### Name and Build
+- `core/see.c`. The levels are two tables at its top: which answers there are, how many parts, and how it is shown.
+- Every question is a list of written notes (`agar_learn.note`: letter, sharp or flat, octave). The grid lights them, the window writes them on a staff, and Hear it plays them, all from the same list.
+- Roots are chosen so that nothing needs a double sharp or flat.
+- Name: rows 1-3 show it, rows 4 and 5 have the answers. Build: rows 1-5 are keys, or the steps of a rhythm. Notes of a chord come in any order (`group`).
+- After a right answer it plays, so the ear learns with the eye.
+- A quick look goes dark after a moment. Hear it shows it once more.
+- Staff (row 6, keys 13 and 14) is remembered for both. The staff is drawn in `core/staff.h` from the shapes in `core/glyphs.h`.
+- `tests/test_see.c` solves 3,500 questions only from the lit keys, the written notes or the words, with tables of its own.
 
 # The first version
 Pages were the row Read then, and Praxis was called Find it.

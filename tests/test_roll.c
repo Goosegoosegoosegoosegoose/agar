@@ -421,7 +421,7 @@ static void mashing(void) {
             if (rand() % 300 == 0) tempo = 20 + rand() % 280;
             if (rand() % 900 == 0) atomic_store(&c->let_go, 1);
             block(32u << rand() % 7);
-            if (i % 40 == 0) { sane(); agar_read(c, &s); agar_view(c, &s, seen); for (int k = 0; k < 128; k++) CHECK(seen[k].color < 128 && strlen(seen[k].label) < 11); }
+            if (i % 40 == 0) { sane(); agar_read(c, &s); agar_view(c, &s, seen); for (int k = 0; k < 128; k++) CHECK(seen[k].color < 128 && strlen(seen[k].label) < 12); }
             if (i % 1000 == 0) { int n = agar_store(c, text, sizeof text); CHECK(n > 0); if (rand() % 4 == 0) CHECK(agar_restore(c, text, n)); }
             if (n_got > 500000) { last_frame = 0; block_frames = 1; agar_silence(c, emit, NULL); CHECK(!hanging()); n_got = 0; }
         }

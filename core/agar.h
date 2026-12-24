@@ -153,7 +153,7 @@ typedef struct {  // the note menu, see note.c
     uint64_t has_it;          // these steps
 } agar_note_menu;
 
-typedef struct { uint8_t color, calm; char label[11], under[5]; } agar_cell;  // calm: the color without what flashes as an answer
+typedef struct { uint8_t color, calm; char label[16], under[5]; } agar_cell;  // calm: the color without what flashes as an answer
 
 // What the last thing that was done has led to: one of four answers, the same on the grid, in the window and in the browser.
 enum { AGAR_NO_ANSWER, AGAR_CHANGED, AGAR_ALREADY, AGAR_CANT, AGAR_WAITS };

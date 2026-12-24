@@ -205,15 +205,21 @@ Tap **Random** for its page. Row 1 moves the notes along the scale, row 2 change
 The **Map**, in Petri mode, is where everything to learn and practice is. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
 
 - **A subject is always the same two columns:** Notes, Intervals, Scales, Keys, Chords, Progressions, Solos, Rhythm.
-- **Something to do is always the same row:** Theōria, Praxis, Name, Build, Hear, Play. Name and Build aren't built yet.
+- **Something to do is always the same row:** Theōria, Praxis, Name, Build, Akroāsthai, Paizein.
 - **Mixed** (row 8, key 9) asks everything in the row Praxis, mixed, and most often what you miss.
 
 | Row | What it is |
 | --- | --- |
 | Theōria | 57 short pages, spelled for the key of your track. **Show me** lights an example on the grid and plays it |
 | Praxis | Petri asks for a note, an interval, a chord note, a key: you press it |
-| Hear | Petri plays something and you say what it was. Eight exercises with 4 to 7 levels each. Five right in a row open the next level, and row 6 chooses one by hand. **Again** plays it once more |
-| Play | Games in time with the music: Fade, Follow the chords, Echo |
+| Name | Keys light up and you say what they are: notes, intervals, scales, keys, chords, numerals, modes, rhythms |
+| Build | Petri gives a name, such as F#m7 or ii V I, and you play all of its notes. In Rhythm you tap its steps |
+| Akroāsthai | To listen. Petri plays something and you say what it was. **Again** plays it once more |
+| Paizein | To play. Games in time with the music: Fade, Follow the chords, Echo |
+
+Name, Build and Akroāsthai have an exercise for every subject, and about 200 levels together. Two right answers in a row open the next level, until your first mistake. After that it takes five. Row 6 has the levels, and you can tap any of them.
+
+**Staff** (row 6, keys 13 and 14) writes Name and Build as notes on a staff in the window, in four clefs. Off, they are lit keys. **Hear it**, next to it, plays what is asked.
 
 A wrong answer by ear is played too, so you hear the difference, and then the question again. Petri remembers what you miss and asks it more often. The exercises by ear use the track you have chosen. If it plays drums, they take another one.
 
@@ -272,4 +278,4 @@ The messages between the plugin and the grid are listed at the top of `core/agar
 
 Plans, decisions and how to work on it: [NOTES.md](NOTES.md).
 
-The letters are Cinzel and Patrick Hand, both under the SIL Open Font License (`plugin/fonts/`).
+The letters are Cinzel and Patrick Hand, both under the SIL Open Font License (`plugin/fonts/`). The music symbols come from the font Bravura, under the same license (`core/glyphs.h`, `core/glyphs-OFL.txt`).

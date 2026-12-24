@@ -179,7 +179,7 @@ static void ask(int kind, int level, int root, int scale) {
         for (int k = 0; k < n; k++) { CHECK(L->done == k && (k || lose || !L->shown)); count = 0; tap(keys[k]); if (!agar_ear_chooses(L)) CHECK(count); else CHECK(!count || kind == ABOUT_RHYTHM); }  // fields make no sound of their own
         CHECK(L->turn == TURN_RIGHT && L->streak == (lose ? 0 : streak + 1)); look(); if (agar_ear_chooses(L) && kind != ABOUT_RHYTHM) CHECK(seen[keys[n - 1]].color == 7);
         agar_words w; agar_practice_words(S, &w); CHECK(!strncmp(w.tell, "Yes, ", 5) && strlen(w.tell) < 150 && strlen(w.facts) < 150);
-        if (L->fresh && level < agar_ear_levels(kind)) { CHECK(L->level == level && strstr(w.facts, "now")); seconds(3); CHECK(L->level == level + 1 && !L->fresh && L->turn != TURN_RIGHT); tap(LEVELS + level - 1); CHECK(L->level == level); before = -1; }  // stay on this one
+        if (L->fresh && level < agar_levels(LEARN_HEAR, kind)) { CHECK(L->level == level && strstr(w.facts, "now")); seconds(3); CHECK(L->level == level + 1 && !L->fresh && L->turn != TURN_RIGHT); tap(LEVELS + level - 1); CHECK(L->level == level); before = -1; }  // stay on this one
         else { tap(keys[0]); CHECK(L->turn == TURN_RIGHT); seconds(L->fresh ? 3 : 1.5); }
         CHECK(L->mode == LEARN_HEAR);
     }
@@ -190,7 +190,7 @@ static void ask(int kind, int level, int root, int scale) {
 static void one_right(void) { listen(); count = 0; tap(EAR_AGAIN); listen(); int keys[8], n = answer(0, keys); for (int k = 0; k < n; k++) tap(keys[k]); CHECK(L->turn == TURN_RIGHT); }
 static void levels(void) {  // two right ones in a row bring the next level. After the first mistake it takes five. All of it is remembered
     for (int kind = 0; kind < AGAR_SUBJECTS; kind++) {
-        reset(9, 2); start(kind, 1); int most = agar_ear_levels(kind), all = 0; CHECK(most >= 8 && most <= AGAR_LEVELS);
+        reset(9, 2); start(kind, 1); int most = agar_levels(LEARN_HEAR, kind), all = 0; CHECK(most >= 8 && most <= AGAR_LEVELS);
         for (int level = 1; level <= most; level++) {
             int wanted = 2;
             if (level > 3) { wanted = 5; if (level == 4) { one_right(); seconds(3); tap(SHOW); CHECK(L->left == 5); tap(NEXT); all = 0; } }
@@ -199,7 +199,7 @@ static void levels(void) {  // two right ones in a row bring the next level. Aft
                 one_right(); all++; if (i < wanted - 1) CHECK(!L->fresh); else CHECK(L->fresh); agar_practice_words(S, &w); CHECK(!strncmp(w.tell, "Yes, ", 5)); seconds(3);
             }
         }
-        CHECK(L->level == most && L->reached == most + 1); agar_memory m; agar_memory_read(c, &m); CHECK(agar_progress(&m, TO_HEAR, kind) == 100 && m.ear[kind].best >= all && m.ear[kind].slipped);
+        CHECK(L->level == most && L->reached == most + 1); agar_memory m; agar_memory_read(c, &m); CHECK(agar_progress(&m, TO_HEAR, kind) == 100 && m.rank[0][kind].best >= all && m.rank[0][kind].slipped);
         static char text[1 << 14]; int length = agar_memory_save(c, text, sizeof text); CHECK(length > 0);
         reset(9, 2); CHECK(agar_memory_load(c, text, length)); block(64); start(kind, most); CHECK(L->reached == most + 1 && L->left == 5); look(); int bright = 0; agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN_LIST, 0)); look(); for (int x = 0; x < 2; x++) bright += seen[64 + kind * 2 + x].color % 8; CHECK(bright == 14);  // both keys of it are as bright as they get
     }
@@ -210,7 +210,7 @@ int main(void) {
     c = calloc(1, sizeof *c);
     agar_init(c);
     int asked = 0;
-    for (int kind = 0; kind < AGAR_SUBJECTS; kind++) for (int level = 1; level <= agar_ear_levels(kind); level++) for (int i = 0; i < 2; i++) { tempo = i ? 90 : 120; ask(kind, level, rand() % 12, 1 + i); asked += 26; }
+    for (int kind = 0; kind < AGAR_SUBJECTS; kind++) for (int level = 1; level <= agar_levels(LEARN_HEAR, kind); level++) for (int i = 0; i < 2; i++) { tempo = i ? 90 : 120; ask(kind, level, rand() % 12, 1 + i); asked += 26; }
     tempo = 120;
     levels();
     // Show me tells it and counts as a miss, Next brings another one, and the level is a setting like any other: with a card

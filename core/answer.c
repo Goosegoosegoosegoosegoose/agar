@@ -202,7 +202,7 @@ static bool elsewhere(const agar_song *a, const agar_song *b) {  // another page
            (a->cur != b->cur && b->view != AV_TRACKS && b->view != AV_MIX) || a->cycle != b->cycle;
 }
 static bool shifted(const agar_song *a, const agar_song *b) {  // another part of it: nearly every key looks different then
-    return a->window != b->window || a->roll_low != b->roll_low || a->octave != b->octave || a->keys_octave != b->keys_octave || (a->bank != b->bank && a->sheet == b->sheet) || a->learn.level != b->learn.level;
+    return a->window != b->window || a->roll_low != b->roll_low || a->octave != b->octave || a->keys_octave != b->keys_octave || (a->bank != b->bank && a->sheet == b->sheet) || a->learn.level != b->learn.level || a->learn.staff != b->learn.staff;
 }
 bool agar_many(const char *name) { return name[0] && name[strlen(name) - 1] == 's'; }  // "Steps are", "Time is"
 

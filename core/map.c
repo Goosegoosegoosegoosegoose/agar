@@ -16,10 +16,10 @@ static const struct { const char *name, *label; uint8_t hue; } SUBJECTS[AGAR_SUB
 static const struct { const char *name, *about; } THINGS[AGAR_THINGS] = {
     {"Theōria", "Short pages with examples to play"},
     {"Praxis", "Petri asks for a note, you press it"},
-    {"Name", "Keys light up, you say what they are"},
+    {"Name", "Keys or written notes, you say what they are"},
     {"Build", "You play all of its notes yourself"},
-    {"Hear", "Petri plays something, you say what it was"},
-    {"Play", "Games in time with the music"}};
+    {"Akroāsthai", "Petri plays something, you say what it was"},
+    {"Paizein", "Games in time with the music"}};
 // What is built so far. The other places on the map stay dark.
 static const struct { uint8_t thing, subject, mode, item; const char *name; } PLACES[] = {
     {TO_READ, ABOUT_INTERVALS, LEARN_LIST, LIST_PAGES + ABOUT_INTERVALS, "Steps, 3rds, 5ths"}, {TO_READ, ABOUT_SCALES, LEARN_LIST, LIST_PAGES + ABOUT_SCALES, "Major, minor"},
@@ -28,6 +28,10 @@ static const struct { uint8_t thing, subject, mode, item; const char *name; } PL
     {TO_READ, ABOUT_RHYTHM, LEARN_LIST, LIST_PAGES + ABOUT_RHYTHM, "Meter, the paper"},
     {TO_FIND, ABOUT_NOTES, LEARN_FIND, ABOUT_NOTES, "Find F#"}, {TO_FIND, ABOUT_INTERVALS, LEARN_FIND, ABOUT_INTERVALS, "Find a 5th"}, {TO_FIND, ABOUT_SCALES, LEARN_FIND, ABOUT_SCALES, "Find the 4th note"},
     {TO_FIND, ABOUT_KEYS, LEARN_FIND, ABOUT_KEYS, "Which has 3 sharps?"}, {TO_FIND, ABOUT_CHORDS, LEARN_FIND, ABOUT_CHORDS, "Find the 3rd"}, {TO_FIND, ABOUT_PROGRESSIONS, LEARN_FIND, ABOUT_PROGRESSIONS, "Find ii"},
+    {TO_NAME, ABOUT_NOTES, LEARN_NAME, ABOUT_NOTES, "This note"}, {TO_NAME, ABOUT_INTERVALS, LEARN_NAME, ABOUT_INTERVALS, "This interval"}, {TO_NAME, ABOUT_SCALES, LEARN_NAME, ABOUT_SCALES, "This scale"}, {TO_NAME, ABOUT_KEYS, LEARN_NAME, ABOUT_KEYS, "This key"},
+    {TO_NAME, ABOUT_CHORDS, LEARN_NAME, ABOUT_CHORDS, "This chord"}, {TO_NAME, ABOUT_PROGRESSIONS, LEARN_NAME, ABOUT_PROGRESSIONS, "This numeral"}, {TO_NAME, ABOUT_SOLOS, LEARN_NAME, ABOUT_SOLOS, "This mode"}, {TO_NAME, ABOUT_RHYTHM, LEARN_NAME, ABOUT_RHYTHM, "This rhythm"},
+    {TO_BUILD, ABOUT_NOTES, LEARN_BUILD, ABOUT_NOTES, "Play F# A D"}, {TO_BUILD, ABOUT_INTERVALS, LEARN_BUILD, ABOUT_INTERVALS, "A 6th up"}, {TO_BUILD, ABOUT_SCALES, LEARN_BUILD, ABOUT_SCALES, "Bb major"}, {TO_BUILD, ABOUT_KEYS, LEARN_BUILD, ABOUT_KEYS, "Its sharps"},
+    {TO_BUILD, ABOUT_CHORDS, LEARN_BUILD, ABOUT_CHORDS, "F#m7"}, {TO_BUILD, ABOUT_PROGRESSIONS, LEARN_BUILD, ABOUT_PROGRESSIONS, "ii V I"}, {TO_BUILD, ABOUT_SOLOS, LEARN_BUILD, ABOUT_SOLOS, "D Dorian"}, {TO_BUILD, ABOUT_RHYTHM, LEARN_BUILD, ABOUT_RHYTHM, "Tap 1 2& 4"},
     {TO_HEAR, ABOUT_NOTES, LEARN_HEAR, ABOUT_NOTES, "Which note?"}, {TO_HEAR, ABOUT_INTERVALS, LEARN_HEAR, ABOUT_INTERVALS, "Which interval?"}, {TO_HEAR, ABOUT_SCALES, LEARN_HEAR, ABOUT_SCALES, "Which scale?"},
     {TO_HEAR, ABOUT_KEYS, LEARN_HEAR, ABOUT_KEYS, "Major or minor?"}, {TO_HEAR, ABOUT_CHORDS, LEARN_HEAR, ABOUT_CHORDS, "Which chord?"}, {TO_HEAR, ABOUT_PROGRESSIONS, LEARN_HEAR, ABOUT_PROGRESSIONS, "Which chords?"},
     {TO_HEAR, ABOUT_SOLOS, LEARN_HEAR, ABOUT_SOLOS, "Which mode?"}, {TO_HEAR, ABOUT_RHYTHM, LEARN_HEAR, ABOUT_RHYTHM, "Which rhythm?"},
@@ -63,7 +67,7 @@ int agar_learn_subject(const agar_learn *l) {
         case LEARN_FADE: return ABOUT_SCALES;
         case LEARN_ECHO: return ABOUT_SOLOS;
         case LEARN_FOLLOW: return ABOUT_PROGRESSIONS;
-        case LEARN_FIND: case LEARN_HEAR: return l->kind;
+        case LEARN_FIND: case LEARN_HEAR: case LEARN_NAME: case LEARN_BUILD: return l->kind;
         default: return ABOUT_EVERYTHING;
     }
 }
@@ -91,7 +95,8 @@ int agar_progress(const agar_memory *m, int thing, int subject) {
         case ABOUT_PROGRESSIONS: return known(m, MEM_NUMERAL + 1, 6);
         default: return 0;
     }
-    if (thing == TO_HEAR) return clamp((m->ear[subject].reached - 1) * 100 / agar_ear_levels(subject), 0, 100);
+    int mode = thing == TO_HEAR ? LEARN_HEAR : thing == TO_NAME ? LEARN_NAME : thing == TO_BUILD ? LEARN_BUILD : 0;
+    if (mode) return clamp((m->rank[mode - LEARN_HEAR][subject].reached - 1) * 100 / agar_levels(mode, subject), 0, 100);
     if (thing != TO_PLAY) return 0;
     if (subject == ABOUT_PROGRESSIONS) return clamp(m->follow_best, 0, 100);
     if (subject == ABOUT_SOLOS) return clamp(m->echo_best * 100 / 8, 0, 100);
@@ -144,7 +149,8 @@ int agar_list_fields(const agar_song *s, const agar_memory *m, agar_field out[AG
         snprintf(f->label[0], sizeof f->label[0], "%s", THINGS[PLACES[i].thing].name);
         snprintf(f->label[1], sizeof f->label[1], "%s", SUBJECTS[x].label);
         int far = agar_progress(m, PLACES[i].thing, x);
-        if (PLACES[i].thing == TO_HEAR) snprintf(f->about, sizeof f->about, far == 100 ? "All levels done" : "Level %d of %d", clamp(m->ear[x].level, 1, AGAR_LEVELS), agar_ear_levels(x));
+        int mode = PLACES[i].mode;
+        if (agar_exercise(mode)) snprintf(f->about, sizeof f->about, far == 100 ? "All levels done" : "Level %d of %d", clamp(m->rank[mode - LEARN_HEAR][x].level, 1, AGAR_LEVELS), agar_levels(mode, x));
         else if (far) snprintf(f->about, sizeof f->about, PLACES[i].thing == TO_READ ? "%d%% read" : "%d%%", far);
     }
     return count;
@@ -179,7 +185,7 @@ int agar_learn_lines(const agar_song *s, agar_line out[AGAR_LINES]) {
         if (!agar_on_map(t, subject, &mode, &item, &name)) continue;
         bool chords = mode == LEARN_LIST;
         agar_line *q = say(out, &count, LINE_THING, hue, mode, item, name);
-        if (t == TO_HEAR) snprintf(q->name, sizeof q->name, "%s: %s", THINGS[t].name, name);
+        if (agar_exercise(mode)) snprintf(q->name, sizeof q->name, "%s: %s", THINGS[t].name, name);
         q->here = chords ? l->mode == LEARN_FOLLOW : l->mode == mode;
     }
     for (int c = 0; c < agar_chapters(); c++) chapters += subject_of(c) == subject;

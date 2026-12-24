@@ -26,7 +26,7 @@ typedef struct {
     char text[260];
 } agar_ink;
 #define AGAR_INKS 1000
-#define AGAR_INK_POINTS 1200
+#define AGAR_INK_POINTS 3200
 typedef struct { int count, points; agar_ink ink[AGAR_INKS]; float point[AGAR_INK_POINTS][2]; } agar_picture;
 
 enum { PETRI_KEYS, PETRI_INTERVALS, PETRI_DEGREES, PETRI_LEARN };  // LEARN: the map, and what is opened from there

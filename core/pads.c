@@ -108,7 +108,7 @@ void agar_pads_want(agar_core *c, const agar_song *s, const agar_cell cells[AGAR
         agar_example x;
         if (!agar_page_example(s, q->item, q->example, &x) || x.kind == SHOWN_RHYTHM) out->exact = false;
     }
-    if (keys && (q->mode == LEARN_LIST || q->mode == LEARN_HEAR)) out->exact = false;  // fields to choose from are no notes
+    if (keys && (q->mode == LEARN_LIST || agar_exercise(q->mode))) out->exact = false;  // fields to choose from are no notes
     for (int n = 0; n < 128; n++) {
         const agar_degree *d = agar_find_degree(&l, n % 12);
         bool shown = d && (!d->up || !keys || s->lights < LIGHTS_CHORD || (s->lights == LIGHTS_CHORD && strchr("357", d->shortname[1])));

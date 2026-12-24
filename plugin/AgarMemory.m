@@ -29,7 +29,7 @@ static NSString *const kKey = @"learn";
 - (void)save {
     uint32_t changes = agar_memory_changes(&_state->core);
     if (changes == _saved) return;
-    char text[8192];
+    char text[AGAR_MEMORY_TEXT];
     int length = agar_memory_save(&_state->core, text, sizeof text);
     if (length <= 0) return;
     _saved = changes;

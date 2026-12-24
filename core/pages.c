@@ -1918,7 +1918,7 @@ static void hold(agar_core *c, int key) {
 
 static bool is_choice(const agar_song *s, int key) {  // on the Keys page: it plays no note, it answers or opens something
     const agar_learn *l = &s->learn;
-    return l->mode == LEARN_LIST || (l->mode == LEARN_HEAR && (key / 16 == 5 || agar_ear_chooses(l)));
+    return l->mode == LEARN_LIST || (agar_exercise(l->mode) && !agar_ear_plays(l, key));
 }
 
 // Help: held as long as its key is held, or tapped until the next tap. The other keys are explained in the window then.

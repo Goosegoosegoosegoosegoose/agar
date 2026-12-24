@@ -27,10 +27,17 @@ await g(121); ok('undo', (await ev(()=>petri.words.title)).length>0 && (await ev
 // the map, by clicks on the grid and in the window: a page with its list, back, and a question by ear
 await ev(()=>petri.P.web_do(32,1<<8)); await wait(250); ok('the map opens', await ev(()=>petri.page==='MAP'), await ev(()=>petri.words.title));
 await g(4); await g(2); ok('a page, two clicks away', await ev(()=>petri.page==='LEARN' && petri.state.mode===2), await ev(()=>petri.state.title));
-const list=await ev(()=>[...document.querySelectorAll('#pages .row')].map(b=>b.textContent)); ok('what else there is on it', list.length===9 && list.some(t=>t.includes('Which scale?')), list.join(', '));
+const list=await ev(()=>[...document.querySelectorAll('#pages .row')].map(b=>b.textContent)); ok('what else there is on it', list.length===11 && list.some(t=>t.includes('Which scale?')), list.join(', '));
 await p.locator('#pages .row').first().click(); await wait(250); ok('back to the map', await ev(()=>petri.page==='MAP'));
 { const b=await p.locator('#board').boundingBox(), hear=await ev(()=>{ petri.P.web_do(32,7<<8|1); return 1; }); await wait(3200); ok('a question by ear', hear && await ev(()=>petri.page==='MAP' && petri.words.title==='Which interval?'), await ev(()=>petri.words.title+' '+petri.words.detail));
   for(const k of [3,7,13]) { await p.locator('#board').click({position:{x:(k+1)*b.width/16,y:b.height*.36}}); await wait(300); if(/^Yes/.test(await ev(()=>petri.words.detail))) break; } ok('answered in the window', /^Yes, (Major 3rd|Perfect 5th|Octave)/.test(await ev(()=>petri.words.detail)), await ev(()=>petri.words.detail)); await ev(()=>petri.P.web_do(32,0)); await wait(200); }
+// name it and build it, on the keys and on the staff
+await ev(()=>petri.P.web_do(32,8<<8|4)); await wait(250); ok('a chord to name', await ev(()=>petri.page==='MAP' && petri.words.title==='Which chord is this?'), await ev(()=>petri.words.detail));
+{ const b=await p.locator('#board').boundingBox(), shapes=()=>ev(()=>{ let n=0; const s=petri.P.web_ink(), v=new DataView(petri.P.memory.buffer), one=(petri.P.web_points()-s)/1000|0; for(let i=0;i<petri.P.web_inks();i++) if(v.getUint8(s+i*one)===3) n++; return n; }), before=await shapes();
+  await g(92); await wait(200); ok('on the staff', await shapes()>before+3 && await ev(()=>petri.words.detail==='It is written below'), before+' and '+await shapes()+' shapes'); await g(92);
+  for(let i=0;i<16;i++) { await g(48+i*2); if(/^Yes/.test(await ev(()=>petri.words.detail))) break; } ok('named on the grid', /^Yes, [A-G][#b]? (major|minor|diminished|augmented)$/.test(await ev(()=>petri.words.detail)), await ev(()=>petri.words.detail)); }
+await ev(()=>petri.P.web_do(32,9<<8|7)); await wait(250); ok('a rhythm to build', await ev(()=>/^Tap 1/.test(petri.words.title)), await ev(()=>petri.words.title));
+for(let i=0;i<8;i++) await g(i*2); ok('built', await ev(()=>/^Yes/.test(petri.words.detail)), await ev(()=>petri.words.detail)); await ev(()=>petri.P.web_do(32,0)); await wait(200);
 // help
 await p.evaluate(()=>scrollTo(0,0)); await p.locator('#help').click(); await wait(200); ok('help opens', await ev(()=>petri.page==='HELP')); await p.locator('#help').click(); await wait(200); ok('help closes', await ev(()=>petri.page!=='HELP'));
 // MIDI

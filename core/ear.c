@@ -14,14 +14,13 @@
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 #define PAUSE 1.3     // seconds to the next question
 #define WHITE 7
-#define FAST .55      // of the normal length
+#define RANK(p, l) (p)->memory.rank[(l)->mode - LEARN_HEAR][(l)->kind]
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int mod(int a, int n) { return ((a % n) + n) % n; }
 
 // ---------------------------------------------------------------- the answers there are
 
-// Where it is on the grid: its column and row, both from 0. level: the first one that asks for it.
-typedef struct { const char *name, *label, *about; uint8_t hue, level, x, y; const char *notes; } answer;
+typedef agar_choice answer;
 
 // A column for every number, with the minor one under the major one.
 static const answer INTERVALS[12] = {
@@ -77,15 +76,36 @@ static const char *const LEVELS[AGAR_SUBJECTS][AGAR_LEVELS + 1] = {
     {"Dorian, Phrygian, Mixolydian", "Lydian, major and minor too", "All seven", "Harmonic and melodic minor too", "All fourteen", "Without the low note", "Quick", "Two in a row"},
     {"Short ones", "Long ones", "The same number of hits", "The same rhythm, turned", "Triplets", "Only one hit is different", "In five or seven", "In five or seven, one hit is different"}};
 
-int agar_ear_levels(int subject) {
+int agar_levels(int mode, int subject) {
     int n = 0;
     subject = clamp(subject, 0, AGAR_SUBJECTS - 1);
-    while (n < AGAR_LEVELS && LEVELS[subject][n]) n++;
+    const agar_level *see = mode == LEARN_HEAR ? NULL : agar_see_levels(mode, subject);
+    while (n < AGAR_LEVELS && (see ? see[n].name : LEVELS[subject][n])) n++;
     return n;
 }
-const char *agar_ear_level(int subject, int level) { return LEVELS[clamp(subject, 0, AGAR_SUBJECTS - 1)][clamp(level, 1, agar_ear_levels(subject)) - 1]; }
+const char *agar_level_name(int mode, int subject, int level) {
+    subject = clamp(subject, 0, AGAR_SUBJECTS - 1);
+    level = clamp(level, 1, agar_levels(mode, subject)) - 1;
+    return mode == LEARN_HEAR ? LEVELS[subject][level] : agar_see_levels(mode, subject)[level].name;
+}
 
-bool agar_ear_chooses(const agar_learn *l) { return l->mode == LEARN_HEAR && l->kind != ABOUT_NOTES && !(l->kind == ABOUT_KEYS && l->level > 2); }
+bool agar_ear_chooses(const agar_learn *l) { return l->mode == LEARN_NAME || (l->mode == LEARN_HEAR && l->kind != ABOUT_NOTES && !(l->kind == ABOUT_KEYS && l->level > 2)); }
+bool agar_ear_plays(const agar_learn *l, int key) {
+    if (l->mode == LEARN_NAME) return key < 48 && l->kind != ABOUT_RHYTHM;  // what it shows
+    if (l->mode == LEARN_BUILD) return key < 80 && l->kind != ABOUT_RHYTHM;
+    return key < 80 && !agar_ear_chooses(l);
+}
+
+const agar_choice *agar_answers(int set, bool minor, int *count) {
+    switch (set) {
+        case SET_INTERVALS: *count = COUNT(INTERVALS); return INTERVALS;
+        case SET_SCALES: *count = COUNT(SCALES); return SCALES;
+        case SET_CHORDS: *count = COUNT(CHORDS); return CHORDS;
+        case SET_NUMERALS: *count = COUNT(NUMERALS[0]); return NUMERALS[minor];
+        case SET_MODES: *count = COUNT(MODES); return MODES;
+        default: *count = 0; return INTERVALS;
+    }
+}
 
 static const agar_track *our_track(const agar_song *s) { return &s->p.t[s->learn.track]; }
 
@@ -117,6 +137,8 @@ static unsigned asked_now(const agar_song *s) {  // the answers of this level, o
 
 int agar_ear_fields(const agar_song *s, agar_field out[AGAR_FIELDS]) {
     const agar_learn *l = &s->learn;
+    if (l->mode != LEARN_HEAR && l->kind != ABOUT_RHYTHM) return l->mode == LEARN_NAME ? agar_see_fields(s, out) : 0;
+    if (l->mode == LEARN_BUILD) return 0;
     int n, count = 0;
     const answer *all = answers(s, &n);
     unsigned asked = asked_now(s);
@@ -142,7 +164,7 @@ int agar_ear_fields(const agar_song *s, agar_field out[AGAR_FIELDS]) {
 
 // ---------------------------------------------------------------- what is played
 
-static void note(agar_tune *t, double at, int pitch, double length, int louder) {
+void agar_tune_note(agar_tune *t, double at, int pitch, double length, int louder) {
     if (t->count == COUNT(t->note)) return;
     while (pitch < 24) pitch += 12;
     while (pitch > 108) pitch -= 12;
@@ -153,16 +175,18 @@ static void note(agar_tune *t, double at, int pitch, double length, int louder) 
     t->note[t->count++].event = 0;
     if (at + length > t->length) t->length = at + length;
 }
-static int read(const char *notes, int out[16]) {  // "0 4 7"
+int agar_read_steps(const char *notes, int out[16]) {
     int n = 0;
     for (char *end; *notes && n < 16; notes = end) { out[n] = (int)strtol(notes, &end, 10); if (end == notes) break; n++; }
     return n;
 }
 
+#define read agar_read_steps
+
 static void play_chord(agar_tune *t, double at, const agar_chord *h, double length) {  // F3 to E4, so the chords move in small steps
     int root = agar_pitch_class(h->root);
-    note(t, at, 36 + root + (root < 4 ? 12 : 0), length, -10);
-    for (int i = 0; i < h->count; i++) note(t, at, 53 + mod(agar_pitch_class(h->note[i]) - 5, 12), length, -22);
+    agar_tune_note(t, at, 36 + root + (root < 4 ? 12 : 0), length, -10);
+    for (int i = 0; i < h->count; i++) agar_tune_note(t, at, 53 + mod(agar_pitch_class(h->note[i]) - 5, 12), length, -22);
 }
 static double play_chords(agar_tune *t, double at, agar_home_key k, const char *numerals, double each) {
     agar_chord all[8];
@@ -192,16 +216,16 @@ static double play_part(agar_core *c, agar_tune *t, double at, int part, int cho
     switch (l->kind) {
         case ABOUT_NOTES: {
             double each = level == 9 || level > 10 ? .42 : l->count > 2 ? .6 : .75;
-            if (!part) { note(t, at, p->ear_root, each * .94, 0); at += each; }
-            note(t, at, from, each * .94, 0);
+            if (!part) { agar_tune_note(t, at, p->ear_root, each * .94, 0); at += each; }
+            agar_tune_note(t, at, from, each * .94, 0);
             return at + each;
         }
         case ABOUT_INTERVALS: {
             bool once = p->ear_way == 2;
             int to = from + way * (choice + 1 + (level == 6 ? 12 : 0));
             double each = once ? level == 7 ? .55 : 1.5 : level == 7 ? .24 : l->count > 1 ? .7 : .8;
-            if (!part || alone) { note(t, at, from, each * .94, 0); if (!once) at += each; }
-            note(t, at, to, each * (l->count > 1 ? .94 : 1.1), 0);
+            if (!part || alone) { agar_tune_note(t, at, from, each * .94, 0); if (!once) at += each; }
+            agar_tune_note(t, at, to, each * (l->count > 1 ? .94 : 1.1), 0);
             return at + each * 1.1;
         }
         case ABOUT_SCALES: {
@@ -210,31 +234,31 @@ static double play_part(agar_core *c, agar_tune *t, double at, int part, int cho
             if (level > 6) {
                 int8_t order[32];
                 int k = shuffle(p->ear_way, n, order);
-                for (int i = 0; i < k; i++, at += each) note(t, at, p->ear_root + up[order[i]], i + 1 == k ? .8 : each * .95, 0);
+                for (int i = 0; i < k; i++, at += each) agar_tune_note(t, at, p->ear_root + up[order[i]], i + 1 == k ? .8 : each * .95, 0);
                 at += .8;
-                note(t, begin, p->ear_root - 12, at - begin, -12);
+                agar_tune_note(t, begin, p->ear_root - 12, at - begin, -12);
                 return at;
             }
             int first = level == 5 ? n - 1 : 0, last = level == 6 ? n : 2 * n - 1;
-            for (int i = first; i < last; i++, at += each) note(t, at, p->ear_root + up[i < n ? i : 2 * n - 2 - i], i == last - 1 ? .7 : each * .95, i == first ? 8 : 0);
+            for (int i = first; i < last; i++, at += each) agar_tune_note(t, at, p->ear_root + up[i < n ? i : 2 * n - 2 - i], i == last - 1 ? .7 : each * .95, i == first ? 8 : 0);
             return at + .5;
         }
         case ABOUT_CHORDS: {
             n = read(list[choice].notes, up);
             for (int i = 0; i < way; i++) { int low = up[0] + 12; for (int k = 0; k + 1 < n; k++) up[k] = up[k + 1]; up[n - 1] = low; }  // the lowest note goes on top
             if (level == 10) for (int i = 1; i < n; i += 2) up[i] += 12;
-            if (level < 6) for (int i = 0; i < n; i++, at += .24) note(t, at, from + up[i], .23, 0);
+            if (level < 6) for (int i = 0; i < n; i++, at += .24) agar_tune_note(t, at, from + up[i], .23, 0);
             double each = level == 12 ? .5 : level == 11 ? 1.1 : 1.3;
-            for (int i = 0; i < n; i++) note(t, at, from + up[i], each, -8);
+            for (int i = 0; i < n; i++) agar_tune_note(t, at, from + up[i], each, -8);
             return at + each + .1;
         }
         case ABOUT_SOLOS: {  // a phrase with all of its notes over a low root
             static const int8_t PHRASE[5][16] = {{0, 1, 2, 3, 4, 5, 6, 7, 6, 4, 2, 1, 0, -1}, {0, 2, 4, 3, 5, 6, 4, 3, 2, 1, 0, -1}, {0, 4, 5, 6, 7, 5, 3, 2, 1, 0, -1}, {0, 1, 0, 6, 5, 4, 3, 2, 3, 1, 0, -1}, {0, 2, 1, 3, 2, 4, 3, 5, 6, 7, 6, 0, -1}};
             read(list[choice].notes, up);
             double each = level == 7 ? .14 : .27, begin = at;
-            for (const int8_t *q = PHRASE[way % 5]; *q >= 0; q++, at += each) note(t, at, from + up[*q], q[1] < 0 ? 1 : each * .96, 0);
+            for (const int8_t *q = PHRASE[way % 5]; *q >= 0; q++, at += each) agar_tune_note(t, at, from + up[*q], q[1] < 0 ? 1 : each * .96, 0);
             at += .75;
-            if (level != 6) note(t, begin, from - 12, at - begin, -12);
+            if (level != 6) agar_tune_note(t, begin, from - 12, at - begin, -12);
             return at + .1;
         }
         default: return at;
@@ -278,7 +302,7 @@ static double play_home(agar_core *c, agar_tune *t, double at, bool minor) {
     }
     if (level == 5) return play_chords(t, at, k, LONG_WAY[minor][way], .75);
     if (level % 2) return play_chords(t, at, k, (level == 1 ? CHORDS_HOME : NOT_HOME)[minor][way], .85);
-    for (const int8_t *q = (level == 2 ? HOME : AWAY)[way]; *q < 99; q++, at += .34) note(t, at, p->ear_root + (*q < 0 ? -1 : UP[minor][*q]), q[1] == 99 ? .9 : .33, 0);
+    for (const int8_t *q = (level == 2 ? HOME : AWAY)[way]; *q < 99; q++, at += .34) agar_tune_note(t, at, p->ear_root + (*q < 0 ? -1 : UP[minor][*q]), q[1] == 99 ? .9 : .33, 0);
     return at + .6;
 }
 
@@ -292,14 +316,14 @@ static void question(agar_core *c, agar_tune *t) {
     if (at > t->length) t->length = at;
 }
 
-static void sound(agar_core *c, const agar_tune *t) {
+void agar_play_tune(agar_core *c, const agar_tune *t) {
     double second = agar_second(c), start = c->clock + .06 * second;
     for (int i = 0; i < t->count; i++) agar_cue_note(c, start + t->note[i].at * second, t->note[i].note, agar_loudness(c) + t->note[i].velocity - 64, t->note[i].length * second, 0);
     agar_cue_note(c, start + t->length * second, ONLY_LIGHTS, 1, 0, -1);
     c->song.learn.turn = TURN_LISTEN;
 }
 
-static void sound_rhythm(agar_core *c, int which) {  // two bars. The low note is the first beat
+void agar_sound_rhythm(agar_core *c, int which) {  // two bars. The low note is the first beat
     agar_practice *p = &c->practice;
     const agar_learn *l = &c->song.learn;
     int steps = l->row_steps, root = 48 + our_track(&c->song)->v[AP_ROOT];
@@ -318,7 +342,8 @@ static void sound_rhythm(agar_core *c, int which) {  // two bars. The low note i
 
 void agar_ear_play(agar_core *c) {
     agar_practice_stop(c);
-    if (c->song.learn.kind == ABOUT_RHYTHM) sound_rhythm(c, c->song.learn.answer[0]); else sound(c, &c->practice.heard);
+    const agar_learn *l = &c->song.learn;
+    if (l->kind == ABOUT_RHYTHM) agar_sound_rhythm(c, l->mode == LEARN_BUILD ? 0 : l->answer[0]); else agar_play_tune(c, &c->practice.heard);
 }
 
 // ---------------------------------------------------------------- asking
@@ -328,7 +353,7 @@ static uint16_t spread(int hits, int steps, int turn) {  // as Pulses and Rotate
     for (int i = 0; i < steps; i++) if (i * hits % steps < hits) out |= 1u << (i + turn) % steps;
     return (uint16_t)out;
 }
-static uint16_t nudge(agar_core *c, uint16_t row, int steps) {  // one hit, but not the first one, goes to the step beside it
+uint16_t agar_nudge(agar_core *c, uint16_t row, int steps) {  // one hit, but not the first one, goes to the step beside it
     for (int tries = 0; tries < 100; tries++) {
         int from = 1 + (int)agar_dice(c, (uint32_t)steps - 1), to = from + (agar_dice(c, 2) ? 1 : -1);
         if (!(row >> from & 1) || to < 1 || to >= steps || row >> to & 1) continue;
@@ -352,7 +377,7 @@ static void ask_rhythm(agar_core *c) {
         uint16_t q;
         if (level == 3) q = agar_dice(c, 3) ? FIVE[agar_dice(c, 6)] : spread(5, 16, 0);
         else if (level == 4) q = spread(hits, 16, (int)agar_dice(c, 16));
-        else if (level == 6 || level == 8) q = i ? nudge(c, first, wide) : first;
+        else if (level == 6 || level == 8) q = i ? agar_nudge(c, first, wide) : first;
         else q = spread(2 + (int)agar_dice(c, (uint32_t)(wide == 8 ? 6 : wide > 12 ? 9 : 7)), wide, level > 4 ? (int)agar_dice(c, 3) : 0);
         bool other = true;
         for (int k = 0; k < i; k++) other &= l->row[k] != q;
@@ -437,20 +462,12 @@ static void ask_home(agar_core *c) {
 // What usually follows a chord of the key, so that a longer way sounds like music. One bit for each degree.
 static const uint8_t FOLLOWS[2][7] = {{0x3E, 0x10, 0x28, 0x53, 0x25, 0x1A, 0x21}, {0x78, 0x10, 0x28, 0x51, 0x21, 0x5E, 0x24}};
 
-void agar_ear_ask(agar_core *c) {
+static void ask_by_ear(agar_core *c) {
     static const int THINGS[AGAR_SUBJECTS] = {EAR_NOTE, EAR_INTERVAL, EAR_SCALE, EAR_KEY, EAR_CHORD, EAR_NUMERAL, EAR_MODE, EAR_RHYTHM};
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
-    if (l->fresh) l->level = p->memory.ear[l->kind].level;
-    l->fresh = false;
     uint8_t was = l->answer[0];
     int was_root = p->ear_root, level = l->level;
-    l->blink = l->from_key = l->picked = NO_KEY;
-    l->shown = false;
-    l->done = 0;
-    l->count = 1;
-    p->tries = 0;
-    p->missed = false;
     if (l->kind == ABOUT_NOTES) ask_note(c);
     else if (l->kind == ABOUT_RHYTHM) ask_rhythm(c);
     else for (int again = 0; again < 5; again++) {  // hardly ever the same one twice
@@ -491,24 +508,39 @@ void agar_ear_ask(agar_core *c) {
         }
         if (l->answer[0] != was || __builtin_popcount(allowed) < 3 || p->ear_root != was_root) break;
     }
-    l->busy = atomic_load(&c->running);
+    p->things = l->count;
     if (l->kind != ABOUT_RHYTHM) question(c, &p->heard);
-    l->runs = p->memory.item[p->ear_thing[0]].run;
     agar_ear_play(c);
 }
 
-static int run_wanted(const agar_practice *p, int subject) { return p->memory.ear[subject].slipped ? 5 : 2; }
+void agar_ear_ask(agar_core *c) {
+    agar_practice *p = &c->practice;
+    agar_learn *l = &c->song.learn;
+    if (l->fresh) l->level = RANK(p, l).level;
+    l->fresh = l->shown = false;
+    l->blink = l->from_key = l->picked = NO_KEY;
+    l->done = 0;
+    l->count = 1;
+    p->tries = 0;
+    p->missed = false;
+    l->busy = atomic_load(&c->running);
+    if (l->mode == LEARN_HEAR) ask_by_ear(c); else agar_see_ask(c);
+    l->runs = p->memory.item[p->ear_thing[0]].run;
+}
+
+static int run_wanted(const agar_practice *p, const agar_learn *l) { return RANK(p, l).slipped ? 5 : 2; }
 
 void agar_ear_begin(agar_core *c) {
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
-    int most = agar_ear_levels(l->kind);
-    l->reached = (uint8_t)clamp(p->memory.ear[l->kind].reached, 1, most + 1);
-    l->level = (uint8_t)clamp(p->memory.ear[l->kind].level, 1, most);
-    l->best = p->memory.ear[l->kind].best;
+    int most = agar_levels(l->mode, l->kind);
+    l->reached = (uint8_t)clamp(RANK(p, l).reached, 1, most + 1);
+    l->level = (uint8_t)clamp(RANK(p, l).level, 1, most);
+    l->best = RANK(p, l).best;
     p->ear_run = 0;
-    l->left = (uint8_t)run_wanted(p, l->kind);
+    l->left = (uint8_t)run_wanted(p, l);
     p->ear_track = l->track;
+    l->staff = p->memory.staff;
     for (int i = 0; i < AGAR_TRACKS && !agar_sings(&c->song.p.t[p->ear_track]); i++) p->ear_track = i;
     if (!agar_sings(&c->song.p.t[p->ear_track])) p->ear_track = l->track;
     agar_ear_ask(c);
@@ -516,10 +548,10 @@ void agar_ear_begin(agar_core *c) {
 
 // ---------------------------------------------------------------- answering
 
-static void solved(agar_core *c) {
+void agar_solved(agar_core *c, double pause) {
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
-    int most = agar_ear_levels(l->kind);
+    int most = agar_levels(l->mode, l->kind);
     l->turn = TURN_RIGHT;
     l->picked = NO_KEY;
     l->blink = NO_KEY;
@@ -527,32 +559,33 @@ static void solved(agar_core *c) {
     if (!p->missed) {
         l->streak++;
         p->ear_run++;
-        if (l->streak > p->memory.ear[l->kind].best) p->memory.ear[l->kind].best = l->streak;
-        l->best = p->memory.ear[l->kind].best;
-        for (int i = 0; i < l->count; i++) agar_right(c, p->ear_thing[i]);
-        if (p->ear_run >= run_wanted(p, l->kind)) {
+        if (l->streak > RANK(p, l).best) RANK(p, l).best = l->streak;
+        l->best = RANK(p, l).best;
+        for (int i = 0; i < p->things; i++) agar_right(c, p->ear_thing[i]);
+        if (p->ear_run >= run_wanted(p, l)) {
             p->ear_run = 0;
-            if (l->level + 1 > l->reached) { l->reached = p->memory.ear[l->kind].reached = (uint8_t)(l->level + 1); l->fresh = true; agar_keep_memory(c); }
-            if (l->fresh && l->level < most) p->memory.ear[l->kind].level = (uint8_t)(l->level + 1);  // it begins with the next question
+            if (l->level + 1 > l->reached) { l->reached = RANK(p, l).reached = (uint8_t)(l->level + 1); l->fresh = true; }
+            if (l->fresh && l->level < most) RANK(p, l).level = (uint8_t)(l->level + 1);  // it begins with the next question
+            if (l->fresh) agar_keep_memory(c);
         }
     }
-    l->left = (uint8_t)(run_wanted(p, l->kind) - p->ear_run);
-    agar_later(c, l->fresh ? 2.8 : PAUSE, THEN_HEAR);
+    l->left = (uint8_t)(run_wanted(p, l) - p->ear_run);
+    agar_later(c, l->fresh ? fmax(pause, 2.8) : pause, THEN_HEAR);
 }
 
-static void wrong(agar_core *c) {
+void agar_wrong(agar_core *c, int thing) {
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
     l->turn = TURN_WRONG;
     l->streak = 0;
     p->ear_run = 0;
-    p->memory.ear[l->kind].slipped = 1;
-    l->left = (uint8_t)run_wanted(p, l->kind);
-    if (!p->missed) agar_missed(c, p->ear_thing[l->done]);
+    RANK(p, l).slipped = 1;
+    l->left = (uint8_t)run_wanted(p, l);
+    if (!p->missed) agar_missed(c, p->ear_thing[clamp(thing, 0, p->things - 1)]);
     p->missed = true;
     if (++p->tries > 1) l->shown = true;
 }
-static void part_done(agar_core *c) {  // the next part is a question of its own
+void agar_part_done(agar_core *c) {  // the next part is a question of its own
     agar_learn *l = &c->song.learn;
     c->practice.tries = 0;
     l->shown = false;
@@ -577,8 +610,9 @@ static void show_key(agar_core *c, int from) {  // the key that is meant
 void agar_ear_show(agar_core *c) {
     agar_learn *l = &c->song.learn;
     if (l->turn == TURN_RIGHT) return;
+    if (l->mode != LEARN_HEAR) { agar_see_show(c); return; }
     c->practice.tries = 1;
-    wrong(c);
+    agar_wrong(c, l->done);
     l->picked = NO_KEY;
     show_key(c, l->from_key);
 }
@@ -589,21 +623,21 @@ static void choose(agar_core *c, int choice) {
     if (l->turn == TURN_RIGHT || p->then == THEN_HEAR) return;
     agar_practice_stop(c);
     if (choice == l->answer[l->done]) {
-        part_done(c);
-        if (l->done == l->count) solved(c);
+        agar_part_done(c);
+        if (l->done == l->count) agar_solved(c, PAUSE);
         return;
     }
     l->picked = (uint8_t)choice;
     l->picked_ms = atomic_load(&c->now_ms) | 1;
-    wrong(c);
-    if (l->kind == ABOUT_RHYTHM) { sound_rhythm(c, choice); l->turn = TURN_WRONG; agar_later(c, 38 / agar_second(c), THEN_AGAIN); return; }
+    agar_wrong(c, l->done);
+    if (l->kind == ABOUT_RHYTHM) { agar_sound_rhythm(c, choice); l->turn = TURN_WRONG; agar_later(c, 38 / agar_second(c), THEN_AGAIN); return; }
     agar_tune t;  // yours, and then the question once more
     memset(&t, 0, sizeof t);
     double at = l->kind == ABOUT_KEYS ? play_home(c, &t, .1, choice) : l->kind == ABOUT_PROGRESSIONS ? play_progression(c, &t, .1, choice, false) : play_part(c, &t, .1, l->done, choice, true);
     at += .45;
-    for (int i = 0; i < p->heard.count; i++) note(&t, at + p->heard.note[i].at, p->heard.note[i].note, p->heard.note[i].length, p->heard.note[i].velocity - 64);
+    for (int i = 0; i < p->heard.count; i++) agar_tune_note(&t, at + p->heard.note[i].at, p->heard.note[i].note, p->heard.note[i].length, p->heard.note[i].velocity - 64);
     t.length = at + p->heard.length;
-    sound(c, &t);
+    agar_play_tune(c, &t);
     l->turn = TURN_WRONG;
 }
 
@@ -616,7 +650,7 @@ static void set_level(agar_core *c, int level) {
     bool other = level != l->level;
     if (other) {
         l->fresh = false;
-        l->level = p->memory.ear[l->kind].level = (uint8_t)level;
+        l->level = RANK(p, l).level = (uint8_t)level;
         p->ear_run = 0;
         agar_keep_memory(c);
         agar_practice_stop(c);
@@ -624,20 +658,29 @@ static void set_level(agar_core *c, int level) {
     }
     agar_practice_say(c);
     agar_tell(&c->song, "Level", was, now);
-    snprintf(c->song.answer.who, sizeof c->song.answer.who, "%s", agar_ear_level(l->kind, level));
+    snprintf(c->song.answer.who, sizeof c->song.answer.who, "%s", agar_level_name(l->mode, l->kind, level));
 }
 
 bool agar_ear_key(agar_core *c, int key, int pitch) {
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
-    if (key >= EAR_AGAIN) { if (l->turn != TURN_RIGHT && !p->then) { agar_ear_play(c); agar_practice_say(c); } return true; }
-    if (key >= 80) { if (key - 80 < agar_ear_levels(l->kind)) set_level(c, key - 79); return true; }
+    if (key >= EAR_AGAIN && key < EAR_AGAIN + 2 && l->mode != LEARN_HEAR) {  // Staff
+        l->staff = p->memory.staff = !p->memory.staff;
+        agar_keep_memory(c);
+        agar_practice_say(c);
+        agar_tell(&c->song, "Staff", l->staff ? "off" : "on", l->staff ? "on" : "off");
+        return true;
+    }
+    if (key >= EAR_AGAIN) { if (l->turn != TURN_RIGHT && (!p->then || p->then == THEN_GONE)) { l->gone = false; agar_ear_play(c); if (l->mode == LEARN_NAME) agar_see_look(c); agar_practice_say(c); } return true; }
+    if (key >= 80) { if (key - 80 < agar_levels(l->mode, l->kind)) set_level(c, key - 79); return true; }
+    if (l->mode == LEARN_BUILD) return agar_see_key(c, key, pitch);
+    if (l->mode == LEARN_NAME && agar_ear_plays(l, key)) return false;
     if (agar_ear_chooses(l)) {
         agar_field all[AGAR_FIELDS];
         int n = agar_ear_fields(&c->song, all);
         for (int i = 0; i < n; i++) {
             if (key / 16 < all[i].key / 16 || key / 16 >= all[i].key / 16 + all[i].high || key % 16 < all[i].key % 16 || key % 16 >= all[i].key % 16 + all[i].wide) continue;
-            choose(c, all[i].item);
+            if (l->mode == LEARN_NAME) agar_see_choose(c, all[i].item); else choose(c, all[i].item);
             agar_practice_say(c);
             break;
         }
@@ -646,11 +689,11 @@ bool agar_ear_key(agar_core *c, int key, int pitch) {
     if (l->turn == TURN_RIGHT || p->then) return false;  // it was answered. The key plays anyway
     if (l->turn == TURN_LISTEN) agar_practice_stop(c);
     if (mod(pitch, 12) == l->answer[l->done]) {
-        part_done(c);
-        if (l->done == l->count) { agar_wave(c, key); solved(c); }
+        agar_part_done(c);
+        if (l->done == l->count) { agar_wave(c, key); agar_solved(c, PAUSE); }
     } else {
         agar_shake(c, key);
-        wrong(c);
+        agar_wrong(c, l->done);
         show_key(c, key);
         agar_later(c, .8, THEN_AGAIN);
     }
@@ -671,10 +714,10 @@ static void name_note(const agar_song *s, int pc, char out[24]) {  // "E, the ma
     snprintf(out, 24, "%s, the %s", d ? d->name : AGAR_NOTE_NAMES[pc], low);
 }
 
-void agar_ear_words(const agar_song *s, agar_words *w) {
+static void words_by_ear(const agar_song *s, agar_words *w) {
     static const char *const ASK[AGAR_SUBJECTS] = {"Which note was that?", "Which interval?", "Which scale?", "Major or minor?", "Which chord?", "Which chord?", "Which mode?", "Which rhythm?"};
     const agar_learn *l = &s->learn;
-    int n, most = agar_ear_levels(l->kind);
+    int n;
     const answer *all = answers(s, &n);
     char one[24], key[16];
     bool keys = !agar_ear_chooses(l);
@@ -713,15 +756,20 @@ void agar_ear_words(const agar_song *s, agar_words *w) {
     else if (l->kind == ABOUT_RHYTHM) TELL("It plays twice. The low note is where it starts");
     else TELL("%s", l->turn == TURN_LISTEN ? "Listen" : "Take your time. Again plays it once more");
     if (l->busy && !l->done && !l->shown && l->turn != TURN_RIGHT && l->turn != TURN_WRONG) snprintf(w->tell + strlen(w->tell), sizeof w->tell - strlen(w->tell), ". Stop the music with Play to hear it better");
-    if (l->turn == TURN_RIGHT && l->fresh) snprintf(w->facts, sizeof w->facts, l->level < most ? "Level %d now: %s" : "That was the last level", l->level + 1, agar_ear_level(l->kind, l->level + 1));
-    else {
-        int at = snprintf(w->facts, sizeof w->facts, "Level %d of %d: %s. ", l->level, most, agar_ear_level(l->kind, l->level));
-        if (l->level < most && l->level == l->reached) snprintf(w->facts + at, sizeof w->facts - (size_t)at, "%d more for level %d", l->left, l->level + 1);
-        else snprintf(w->facts + at, sizeof w->facts - (size_t)at, "In a row: %d", l->streak);
-    }
+}
+
+void agar_ear_words(const agar_song *s, agar_words *w) {
+    const agar_learn *l = &s->learn;
+    int most = agar_levels(l->mode, l->kind);
+    if (l->mode == LEARN_HEAR) words_by_ear(s, w); else agar_see_words(s, w);
+    if (l->turn == TURN_RIGHT && l->fresh) { snprintf(w->facts, sizeof w->facts, l->level < most ? "Level %d now: %s" : "That was the last level", l->level + 1, agar_level_name(l->mode, l->kind, l->level + 1)); return; }
+    int at = snprintf(w->facts, sizeof w->facts, "Level %d of %d: %s. ", l->level, most, agar_level_name(l->mode, l->kind, l->level));
+    if (l->level < most && l->level == l->reached) snprintf(w->facts + at, sizeof w->facts - (size_t)at, "%d more for level %d", l->left, l->level + 1);
+    else snprintf(w->facts + at, sizeof w->facts - (size_t)at, "In a row: %d", l->streak);
 }
 
 const char *agar_ear_item(int item, char out[32]) {
+    if (item >= SEE_NAME) return agar_see_item(item, out);
     const answer *q = item < EAR_NOTE ? NULL : item < EAR_INTERVAL ? &INTERVALS[item - EAR_NOTE] : item < EAR_SCALE ? &INTERVALS[item - EAR_INTERVAL] : item < EAR_KEY ? &SCALES[item - EAR_SCALE]
         : item < EAR_CHORD ? &HOMES[(item - EAR_KEY) % 2] : item < EAR_CHORD + COUNT(CHORDS) ? &CHORDS[item - EAR_CHORD] : item < EAR_NUMERAL ? &TURNS[item - EAR_CHORD - COUNT(CHORDS)]
         : item < EAR_MODE ? &NUMERALS[0][item - EAR_NUMERAL] : item < EAR_RHYTHM ? &MODES[item - EAR_MODE] : NULL;
@@ -739,7 +787,8 @@ void agar_ear_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out
     const agar_learn *l = &s->learn;
     bool keys = !agar_ear_chooses(l), on_off = now / 340 % 2;
     for (int k = 0; k < LEARN_KEYS; k++) agar_put_cell(&out[k], keys && k < 80 ? AGAR_COLOR(0, 1) : 0, "", "");
-    if (l->kind == ABOUT_NOTES) {  // what it may have been is lit in the colors of the scale, and the root
+    if (l->mode != LEARN_HEAR) agar_see_view(c, s, now, out);
+    else if (l->kind == ABOUT_NOTES) {  // what it may have been is lit in the colors of the scale, and the root
         agar_lesson t;
         agar_teach(s, &t);
         unsigned asked = notes_asked(s, &t) | 1;
@@ -769,15 +818,17 @@ void agar_ear_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out
             agar_put_cell(&out[i * 16 + x], shows && column == x / each ? WHITE : hit ? color : AGAR_COLOR(f->color / 8, 1), "", "");
         }
     }
-    if (l->kind == ABOUT_RHYTHM) {
+    if (l->kind == ABOUT_RHYTHM && l->mode != LEARN_BUILD) {
         int steps = l->row_steps ? l->row_steps : 16, each = 16 / steps, beat = steps % 4 ? 2 : steps / 4, column = atomic_load(&c->practice.column[0]);
         for (int x = 0; x < each * steps; x++) agar_put_cell(&out[64 + x], column == x / each ? WHITE : x / each % beat ? 0 : AGAR_COLOR(0, 2), "", "");
     }
     // The bottom row: the levels, and once more.
-    for (int i = 1; i <= agar_ear_levels(l->kind); i++) {
+    for (int i = 1; i <= agar_levels(l->mode, l->kind); i++) {
         char number[4];
         snprintf(number, sizeof number, "%d", i % 100);
         agar_put_cell(&out[79 + i], i == l->level ? AGAR_COLOR(3, 7) : AGAR_COLOR(3, i <= l->reached ? 3 : 1), number, "");
     }
-    for (int k = EAR_AGAIN; k < LEARN_KEYS; k++) agar_put_cell(&out[k], AGAR_COLOR(9, l->turn == TURN_LISTEN ? 7 : 4), k == EAR_AGAIN ? "Again" : "", "");
+    bool see = l->mode != LEARN_HEAR;
+    for (int k = EAR_AGAIN; k < LEARN_KEYS; k++) agar_put_cell(&out[k], AGAR_COLOR(9, l->turn == TURN_LISTEN ? 7 : 4), k == EAR_AGAIN + 2 && see ? "Hear it" : k == EAR_AGAIN && !see ? "Again" : "", "");
+    for (int k = EAR_AGAIN; see && k < EAR_AGAIN + 2; k++) agar_put_cell(&out[k], AGAR_COLOR(6, l->staff ? 7 : 2), k == EAR_AGAIN ? "Staff" : "", "");
 }

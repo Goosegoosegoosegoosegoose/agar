@@ -3,7 +3,7 @@
 #define AGAR_PRACTICE_H
 #include "agar.h"
 
-enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN, THEN_HEAR, THEN_AGAIN };
+enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN, THEN_HEAR, THEN_AGAIN, THEN_GONE };
 
 uint32_t agar_dice(agar_core *c, uint32_t sides);
 int agar_choose(agar_core *c, int first, int count, unsigned allowed);  // of the memory's items: what was missed comes up most
@@ -20,7 +20,13 @@ void agar_wave(agar_core *c, int key);
 void agar_shake(agar_core *c, int key);
 void agar_put_cell(agar_cell *k, uint8_t color, const char *label, const char *under);  // any thread
 
-// ear.c
+// An answer there is: its column and row by ear, both from 0. level: the first one there that asks for it.
+typedef struct { const char *name, *label, *about; uint8_t hue, level, x, y; const char *notes; } agar_choice;
+enum { SET_NOTES, SET_INTERVALS, SET_SCALES, SET_MAJOR, SET_MINOR, SET_CHORDS, SET_NUMERALS, SET_MODES, SET_RHYTHMS };
+const agar_choice *agar_answers(int set, bool minor, int *count);
+int agar_read_steps(const char *notes, int out[16]);  // "0 4 7"
+
+// ear.c: also what Hear, Name and Build have in common
 void agar_ear_begin(agar_core *c);
 void agar_ear_ask(agar_core *c);
 void agar_ear_play(agar_core *c);                                       // the question, once more
@@ -29,4 +35,28 @@ bool agar_ear_key(agar_core *c, int key, int note);                     // true 
 void agar_ear_words(const agar_song *s, agar_words *w);                 // any thread
 void agar_ear_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]);  // any thread
 const char *agar_ear_item(int item, char out[32]);                      // what in the memory it is
+void agar_solved(agar_core *c, double pause);                           // all of it is right. Then the next question
+void agar_wrong(agar_core *c, int thing);                               // which of ear_thing it was about
+void agar_part_done(agar_core *c);
+void agar_tune_note(agar_tune *t, double at, int pitch, double length, int louder);
+void agar_play_tune(agar_core *c, const agar_tune *t);
+void agar_sound_rhythm(agar_core *c, int row);
+uint16_t agar_nudge(agar_core *c, uint16_t row, int steps);             // the same rhythm with one hit a step away
+
+// see.c
+typedef struct { const char *name; uint8_t as, parts; int how; } agar_level;  // as: which answers there are. parts: how many of them
+const agar_level *agar_see_levels(int mode, int subject);               // the last one has no name
+void agar_see_ask(agar_core *c);
+void agar_see_choose(agar_core *c, int choice);
+bool agar_see_key(agar_core *c, int key, int pitch);
+void agar_see_show(agar_core *c);
+void agar_see_look(agar_core *c);                                       // a quick look begins
+int agar_see_fields(const agar_song *s, agar_field out[AGAR_FIELDS]);
+void agar_see_words(const agar_song *s, agar_words *w);
+void agar_see_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]);  // the question, or the keys to play
+const char *agar_see_item(int item, char out[32]);
+bool agar_see_shows(const agar_learn *l, int note);                     // this written note can be seen now
+int agar_pitch(const agar_written *n);
+enum { SEE_LOW = 1, SEE_BOTH = 2, SEE_RARE = 4, SEE_SIGN = 8, SEE_TURN = 16, SEE_RICH = 32, SEE_WIDE = 64, SEE_QUICK = 128, SEE_DOWN = 256, SEE_FAR = 512, SEE_ROOT = 1024, SEE_MINOR = 2048,
+    SEE_PAIR = 4096, SEE_FIRST = 8192, SEE_THIRDS = 16384, SEE_EAR = 32768, SEE_ORDER = 65536 };
 #endif
