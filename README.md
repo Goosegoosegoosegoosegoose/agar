@@ -54,6 +54,17 @@ To get the older Petri back: `first("petri.lua")`, then unplug and replug. Nothi
 3. In AUM's MIDI routing, connect **Agar notes** to a synth. Leave **Agar grid lights** alone; it is only a second way to reach the grid.
 4. Press play in AUM. Track 1 starts with a small arpeggio in A minor.
 
+### Petri with sounds
+
+The app installs a second plugin, **Petri with sounds**. It is the same Petri, but an instrument: load it in an AUM audio channel, and it plays its tracks itself, without a synth. It still sends every note, so other synths can play along. A new one starts with the song of the Petri you saved or opened last, and every track gets a sound.
+
+- **Sound** (row 7, key 8) opens the sounds of the chosen track: rows 1 and 2 have 22 of them, row 3 their settings, row 5 the values. The same sound again brings back the settings it came with. **MIDI** (row 1, key 1) means the track only sends notes.
+- **Harmonics, Timbre and Morph** mean something else for every sound, and the window says what. **Decay** is how slowly it fades, **Hold** how much stays while a note is held, **Color** the end of the sound, **Blend** mixes in its second sound.
+- On an MPE track every note bends by itself, pressure makes it louder and slide brighter.
+- A keyboard that AUM connects to Petri with sounds plays the sound of the chosen track.
+
+Use one of the two plugins, not both: only one Petri has the grid, the newest or the one whose window you opened last. The sound models are open code by Emilie Gillet, under the MIT license ([dsp/LICENSE](dsp/LICENSE)).
+
 Track 1 plays on MIDI channel 1, track 2 on channel 2, and so on. To give each synth its own track, open the synth's MIDI connections in AUM and set the Channel filter at the bottom of the list.
 
 ### The keys
@@ -97,7 +108,7 @@ Keys 11, 12 and 13 of the bottom row are the three modes: Euclid, Biblion and Pe
 - **Euclid** makes the patterns: the steps, the parameters and everything on this page so far. Tap it from anywhere to get to the steps. Tap it again for all tracks: it shows all 7 tracks at once, on rows 1-7. Tap to add or remove a hit in any of them. Hold a key to open its track.
 - **Petri** is for playing and for learning scales, on rows 1-6. The notes are laid out in fourths: a half step per key, a fourth per row. It plays the chosen track's channel, and row 7 still chooses the track. The scale is the track's own.
   - A note's color says how far it is above the root: root yellow, 3rd pink, 5th light blue, 7th green. The 2nd, 4th and 6th are dark blue. Notes outside the scale are dark, sounding ones white. Chords use the same colors, counted from the chord's root.
-  - **Layout** steps through five pictures: the first five notes, one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root. **Hold Layout** for the scales and the root; tap Petri to go back.
+  - **Layout** steps through four pictures: one hand position, the full scale, only its chord notes (root, 3rd, 5th, 7th), and only the root. **Ctrl** shows the plain notes instead, like the white keys of a piano. **Move** (row 7, key 16) puts the hand position somewhere else. Under each note name stands its interval from the root. **Hold Layout** for the scales and the root; tap Petri to go back.
   - The window shows the circle of fifths, all 19 scales, the intervals, the half and whole steps and the chords of the key. It names the notes, intervals and chords you hold.
 - **Biblion** is a piano roll for the chosen track, on rows 1-6. Tap to draw a note. **Hold** one for the note menu, see below. For its length, press it and tap further right in its row right away. Notes you drew are orange, notes from Pulses are light blue. **Freeze** turns the light blue ones into yours. **Up** and **Down** move through the notes, Prev and Next through the steps. Everything else works on drawn notes too. A tap on a light blue note makes it yours; the next tap takes it away.
 
@@ -142,6 +153,8 @@ The room that is left has one panel about the open page: a picture, what it is s
 Notes outside the track's scale go to the nearest note that is in it, and you hear that too. Choose the scale Chrom to keep every note. Notes are kept to the step: for finer timing use a smaller Division. A track has 64 steps at most, 4 bars of 16ths.
 
 **Which instrument goes where:** tap Channel for its page. Row 1 is the channel the track plays on. Row 3 is the channel it records from. "Any in" takes everything while the track is shown. With a channel chosen, the track records that channel all the time, so two people can record two tracks at once.
+
+**Lights on its pads:** if the instrument has pads that can be lit, and is connected by USB, the Channel page has a key **Pads** (row 4, key 5). Then the pads show the track's scale in the colors of Petri, white for the notes it plays, and what Learn shows. Petri asks the instrument for its layout when you switch the lights on. After a change of octave or tuning there, switch them off and on again.
 
 **MPE:** turn on **MPE** in the Biblion window or on the Channel page (row 4, key 3). Then every note keeps its own bend, pressure and slide, and plays them back. The track then plays through its own output, **Agar MPE**: connect that to a synth in MPE mode, with the same bend range as your controller (usually 48). All MPE tracks share this one output and its 15 channels, so use one MPE synth.
 

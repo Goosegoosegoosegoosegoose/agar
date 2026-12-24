@@ -61,7 +61,7 @@ static void sentences(void) {
     for (int par = 0; par < 16; par++) for (int p = 0; p < AP_COUNT; p++) for (int v = AGAR_PARAMS[p].lo; v <= AGAR_PARAMS[p].hi; v++) {
         if (!v || p == AP_TIE) reset(); agar_set(&T(0), p, -1, v); S->par = par; S->view = v % 2 ? AV_PAGE : AV_STEPS; agar_about(S, title, text); CHECK(title[0] && text[0] && strlen(title) < 70 && strlen(text) < 200 && !strstr(title, "  1 ")); S->view = AV_STEPS;
     }
-    static const int VIEWS[] = {AV_LENGTH, AV_PATTERNS, AV_TEMPO, AV_MIX, AV_NOTE}; for (int i = 0; i < 5; i++) { reset(); S->view = VIEWS[i]; agar_about(S, title, text); CHECK(title[0] && text[0]); }
+    static const int VIEWS[] = {AV_LENGTH, AV_PATTERNS, AV_TEMPO, AV_MIX, AV_NOTE, AV_SOUND}; for (int i = 0; i < 6; i++) { reset(); S->view = VIEWS[i]; agar_about(S, title, text); CHECK(title[0] && text[0]); }
 }
 
 int main(void) {
@@ -70,7 +70,7 @@ int main(void) {
     rhythms(); sentences();
     reset(); explained("Euclid");
     for (int i = 0; i < 16; i++) { reset(); T(0).v[AP_CYCLES] = 4; open_par(i); CHECK(S->view == AV_PAGE); explained(P[i]); hold(PAR + i); CHECK(S->view == (i == 2 || i == 5 || i > 12 ? AV_PAGE : AV_MIX)); if (S->view == AV_MIX) explained(P[i]); }
-    reset(); tap(EUCLID); explained("All tracks"); tap(BIB); explained("Biblion"); tap(PETRI); explained("Keys"); hold(PETRI); explained("Learn"); tap(3); explained("A theory page"); tap(PETRI); tap(EUCLID); tap(114); explained("Patterns"); tap(120); explained("Tempo"); tap(119); explained("Length");
+    reset(); tap(EUCLID); explained("All tracks"); tap(BIB); explained("Biblion"); tap(PETRI); explained("Keys"); hold(PETRI); explained("Learn"); tap(3); explained("A theory page"); tap(PETRI); tap(EUCLID); tap(114); explained("Patterns"); tap(120); explained("Tempo"); tap(119); explained("Length"); tap(103); CHECK(S->view == AV_SOUND); explained("Sound");
     reset(); hold(0); CHECK(S->view == AV_NOTE); explained("The note menu"); reset(); tap(CTRL); tap(0); explained("A picked step"); tap(CLEAR); explained("Copy");
     for (int g = 0; g < 4; g++) { reset(); tap(PETRI); tap(PETRI); tap((int[]){64, 67, 71, 73}[g]); CHECK(S->learn.mode > LEARN_PAGE); explained("A game"); }
     // the button: held as long as it is held, tapped until the next tap. The page below goes on, keys can be read about
