@@ -31,7 +31,14 @@ static void look(void) { c->dirty = true; block(64); agar_look(c, &copy); agar_s
 static int note_at(int k) { return 30 + 5 * (7 - k / 16) + k % 16; }
 static int key_of(int pc, int rows) { for (;;) { int k = rand() % (rows * 16); if (note_at(k) % 12 == pc) return k; } }
 
+static bool four_rows(void) {  // rhythms to choose from: none is empty, no two are the same
+    if (L->kind != ABOUT_RHYTHM || (L->mode != LEARN_NAME && L->mode != LEARN_HEAR)) return true;
+    for (int i = 0; i < 4; i++) { if (!L->row[i]) return false; for (int k = 0; k < i; k++) if (L->row[i] == L->row[k]) return false; }
+    return true;
+}
+
 static bool answer(void) {  // the question that is open, right at once. false: only Next goes on from here
+    CHECK(four_rows());
     if (L->turn == TURN_RIGHT || L->between) return false;
     if (L->mode == LEARN_FIND) {
         int pc = agar_pitch_class(L->wanted), rows = L->race ? 5 : 6;
@@ -57,7 +64,7 @@ static int go_through(int item, int answers) {  // a day, to its end
         CHECK(L->day == item + 1 && L->tasks && L->task < L->tasks && !L->between && parts < AGAR_TASKS);
         const agar_task t = L->plan[L->task]; int task = L->task, end = 0; CHECK(!was[task] && !(L->over >> task & 1)); was[task] = true; parts++;
         CHECK(S->view == AV_KEYS && L->mode == (t.mode == LEARN_RACE ? LEARN_FIND : t.mode) && (t.mode == LEARN_PAGE ? L->item : L->kind) == t.item && L->race == (t.mode == LEARN_RACE ? RACE_WAITS : RACE_OFF));
-        if (agar_exercise(t.mode)) { CHECK(L->level == t.level && (!t.staff || L->staff)); look(); int lit = 0; for (int k = 80; k < 92; k++) lit += seen[k].color != 0; CHECK(lit == L->tasks && seen[80 + task].color == AGAR_COLOR(3, 7)); CHECK(strstr(facts(), "Part ") && strlen(facts()) < 158); }
+        if (agar_exercise(t.mode)) { seconds(.15); CHECK(L->level == t.level && (!t.staff || L->staff)); look(); int lit = 0; for (int k = 80; k < 92; k++) lit += seen[k].color != 0; CHECK(lit == L->tasks && seen[80 + task].color == AGAR_COLOR(3, 7)); CHECK(strstr(facts(), "Part ") && strlen(facts()) < 158); }
         CHECK(strlen(asks()) < 62 && strlen(tells()) < 158);
         if (L->race) {
             for (int i = 0; i < 200 && L->race != RACE_OVER; i++) { answer(); seconds(.6); } CHECK(L->race == RACE_OVER && L->score > 30 && strstr(asks(), "right")); double t0 = now_; while (L->race == RACE_OVER && L->day) block(256); CHECK(now_ - t0 > 3 && now_ - t0 < 5); continue;
@@ -179,6 +186,11 @@ static void leaving(void) {
     const char *old = "learn 1\npage 12 find 9 echo 5 follow 60\nread 5 0 0 0\nitem 3 90 2 3 0\nitem 14 0 9 0 5\nfade 1 0 95 2\nend\n"; reset(); CHECK(agar_memory_load(c, old, (int)strlen(old))); agar_today(c, 20000); block(64); CHECK(M->find_best == 9 && M->item[3].need == 90 && M->date == 20000); open_(LEARN_DAY, AGAR_TODAY); bool there = false; for (int i = 0; i < 8; i++) there |= L->plan[i].mode == LEARN_FIND && L->plan[i].item == ABOUT_INTERVALS; CHECK(there);
 }
 
+static void rhythms(void) {  // thousands of them, at every level
+    static const int MODES[2] = {LEARN_NAME, LEARN_HEAR}; reset();
+    for (int m = 0; m < 2; m++) for (int level = 1; level <= agar_levels(MODES[m], ABOUT_RHYTHM); level++) { open_(MODES[m], ABOUT_RHYTHM); if (level > 1) tap(79 + level); for (int i = 0; i < 400; i++) { CHECK(L->level == level && four_rows()); tap(NEXT); } }
+}
+
 static void mashing(void) {
     srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 7);
     for (int round = 0; round < 24; round++) {
@@ -194,6 +206,6 @@ static void mashing(void) {
 
 int main(void) {
     c = calloc(1, sizeof *c); agar_init(c); srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 3);
-    courses(); today(); races(); leaving(); mashing();
+    courses(); today(); races(); leaving(); rhythms(); mashing();
     printf("train: all checks pass\n"); agar_free(c); free(c); return 0;
 }

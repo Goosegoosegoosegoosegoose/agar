@@ -110,8 +110,8 @@ static int pairs(void) {
         for (int i = 0; i < 6; i++) {
             agar_field all[AGAR_FIELDS]; int n = agar_ear_fields(S, all), known[16], left = n / 2, streak = L->streak, turns = 0, at = 0; bool found[16] = {false}, clumsy = i == 4; CHECK(n == 2 * PAIRS[level - 1] && L->count == n / 2); memset(known, -1, sizeof known);
             look(); for (int k = 0; k < 80; k++) CHECK(seen[k].color < 128 && (!seen[k].color || seen[k].color / 8 == 14)); for (int q = 0; q < n; q++) CHECK(!strcmp(all[q].name, "?"));  // nothing shows before
-            for (int waste = 0; clumsy && waste < 3 * n; waste++) { turn_over(rand() % n, level == 8); seconds(rand() % 2); if (!L->done) continue; }
-            if (clumsy) { seconds(2); for (int q = 0; q < n; q++) found[q] = L->have >> q & 1; left = L->count - L->done; if (L->phrase[0] != NO_KEY) { turn_over(L->phrase[0] ? 0 : 1, level == 8); seconds(2); for (int q = 0; q < n; q++) found[q] = L->have >> q & 1; left = L->count - L->done; } }
+            for (int waste = 0; clumsy && waste < 3 * n && L->done < L->count - 2; waste++) { turn_over(rand() % n, level == 8); seconds(rand() % 2); if (!L->done) continue; }
+            if (clumsy) { seconds(2); for (int q = 0; q < n; q++) found[q] = L->have >> q & 1; left = L->count - L->done; if (L->phrase[0] != NO_KEY) { int other = 0; while (found[other] || other == L->phrase[0]) other++; turn_over(other, level == 8); seconds(2); for (int q = 0; q < n; q++) found[q] = L->have >> q & 1; left = L->count - L->done; } }
             while (left) {
                 int a = -1, b = -1; for (int x = 0; x < n; x++) for (int y = 0; y < x; y++) if (known[x] >= 0 && known[x] == known[y] && !found[x] && !found[y]) a = x, b = y;
                 turns++;

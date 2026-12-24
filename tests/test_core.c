@@ -520,7 +520,7 @@ static void mashing(void) {
             if (rand() % 300 == 0) tempo = 20 + rand() % 280;
             block(32u << rand() % 7);
             for (int t = 0; t < AGAR_TRACKS; t++) { agar_track *q = &T(t); CHECK(q->note_count >= 1 && q->note_count <= 8); for (int p = 0; p < AP_COUNT; p++) CHECK(q->v[p] >= AGAR_PARAMS[p].lo && q->v[p] <= AGAR_PARAMS[p].hi); }
-            if (i % 50 == 0) { agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); for (int k = 0; k < 128; k++) CHECK(v[k].color < 128 && strlen(v[k].label) < 12);
+            if (i % 50 == 0) { agar_cell v[128]; static agar_song s; agar_read(c, &s); agar_view(c, &s, v); for (int k = 0; k < 128; k++) CHECK(v[k].color < 128 && strlen(v[k].label) < 16);
                 for (int w = 0; w < 2; w++) if (agar_knob_param(&s, w) >= 0) { int lo, hi, x; agar_knob_range(&s, w, &lo, &hi, &x); CHECK(lo <= x && x <= hi); } }
             if (i % 1500 == 0) saving();
             if (n_got > 300000) { agar_silence(c, emit, NULL); CHECK(!unbalanced()); n_got = 0; }

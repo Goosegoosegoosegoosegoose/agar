@@ -364,13 +364,14 @@ static void ask_rhythm(agar_core *c, const agar_level *q) {
         for (int i = 0; i < steps; i++) if (l->row[0] >> i & 1) want(l, i, 0);
         return;
     }
-    for (int i = 0; i < 4; i++) for (int tries = 0; tries < 200; tries++) {
-        bool other = true;
-        uint16_t row = i && (as == 4 || as == 7) ? agar_nudge(c, l->row[0], steps) : some_rhythm(c, as, steps);
-        for (int k = 0; k < i; k++) other &= l->row[k] != row;
-        if (!other) continue;
-        l->row[i] = row;
-        break;
+    while (!l->row[3]) for (int i = 0; i < 4 && (!i || l->row[i - 1]); i++) {  // some have no three neighbors: then it starts with another one
+        l->row[i] = 0;
+        for (int tries = 0; tries < 200 && !l->row[i]; tries++) {
+            uint16_t row = i && (as == 4 || as == 7) ? agar_nudge(c, l->row[0], steps) : some_rhythm(c, as, steps);
+            bool other = true;
+            for (int k = 0; k < i; k++) other &= l->row[k] != row;
+            if (other) l->row[i] = row;
+        }
     }
     int at = (int)agar_dice(c, 4);  // the one they come from isn't always on top
     uint16_t first = l->row[0]; l->row[0] = l->row[at]; l->row[at] = first;

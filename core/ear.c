@@ -370,23 +370,27 @@ static void ask_rhythm(agar_core *c) {
     static const uint16_t FIVE[6] = {0x1449, 0x1489, 0x2449, 0x4449, 0x1451, 0x0C49};
     agar_practice *p = &c->practice;
     agar_learn *l = &c->song.learn;
-    int level = l->level, odd = agar_dice(c, 2) ? 10 : 14, hits = 3 + (int)agar_dice(c, 5), wide;
+    int level = l->level, odd = agar_dice(c, 2) ? 10 : 14, hits, wide;
     l->row_steps = (uint8_t)(level == 1 ? 8 : level == 5 ? 12 : level > 6 ? odd : 16);
     wide = l->row_steps;
-    if (level == 4 && hits % 2 == 0) hits++;  // 4 would be the same again after four steps
-    uint16_t first = agar_dice(c, 2) || wide != 16 ? spread(hits, wide, 0) : FIVE[agar_dice(c, 6)];
     memset(l->row, 0, sizeof l->row);
-    for (int i = 0; i < 4; i++) for (int tries = 0; tries < 200; tries++) {
-        uint16_t q;
-        if (level == 3) q = agar_dice(c, 3) ? FIVE[agar_dice(c, 6)] : spread(5, 16, 0);
-        else if (level == 4) q = spread(hits, 16, (int)agar_dice(c, 16));
-        else if (level == 6 || level == 8) q = i ? agar_nudge(c, first, wide) : first;
-        else q = spread(2 + (int)agar_dice(c, (uint32_t)(wide == 8 ? 6 : wide > 12 ? 9 : 7)), wide, level > 4 ? (int)agar_dice(c, 3) : 0);
-        bool other = true;
-        for (int k = 0; k < i; k++) other &= l->row[k] != q;
-        if (!other) continue;
-        l->row[i] = q;
-        break;
+    while (!l->row[3]) {  // some have no three neighbors: then it starts with another one
+        hits = 3 + (int)agar_dice(c, 5);
+        if (level == 4 && hits % 2 == 0) hits++;  // 4 would be the same again after four steps
+        uint16_t first = agar_dice(c, 2) || wide != 16 ? spread(hits, wide, 0) : FIVE[agar_dice(c, 6)];
+        memset(l->row, 0, sizeof l->row);
+        for (int i = 0; i < 4 && (!i || l->row[i - 1]); i++) for (int tries = 0; tries < 200; tries++) {
+            uint16_t q;
+            if (level == 3) q = agar_dice(c, 3) ? FIVE[agar_dice(c, 6)] : spread(5, 16, 0);
+            else if (level == 4) q = spread(hits, 16, (int)agar_dice(c, 16));
+            else if (level == 6 || level == 8) q = i ? agar_nudge(c, first, wide) : first;
+            else q = spread(2 + (int)agar_dice(c, (uint32_t)(wide == 8 ? 6 : wide > 12 ? 9 : 7)), wide, level > 4 ? (int)agar_dice(c, 3) : 0);
+            bool other = true;
+            for (int k = 0; k < i; k++) other &= l->row[k] != q;
+            if (!other) continue;
+            l->row[i] = q;
+            break;
+        }
     }
     for (int i = 3; i > 0; i--) { int k = (int)agar_dice(c, (uint32_t)i + 1); uint16_t q = l->row[i]; l->row[i] = l->row[k]; l->row[k] = q; }  // the one they come from isn't always on top
     l->answer[0] = (uint8_t)agar_dice(c, 4);
