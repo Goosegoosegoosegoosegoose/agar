@@ -155,35 +155,75 @@ function cell(i) {
   return {color: bytes[q + tint], label: textAt(q + label, 11), under: textAt(q + under, 5)};
 }
 
-let played = false, words = "", tabs = "", wordsNow = {title: "", detail: ""}, gridOn = keep.get("grid", true), helpLit = null;
+let played = false, words = "", tabs = "", wordsNow = {kind: 0, hue: 0, title: "", detail: ""}, gridOn = keep.get("grid", true), helpLit = null;
 function drawHead() {
   const w = $("window").clientWidth;
   if (!small) { frieze(sized($("frieze"), w - 16, 13), w - 16, 13); if (w >= 800) mascot(sized($("mascot"), 52, 43), 52, 43); }
   lamp(sized($("lampface"), 32, 32), 32, 32, night);
   drawWords();
 }
+const CHANGED = 1, ALREADY = 2, CANT = 3, WAITS = 4;
+function sign(g, kind, x, y, r) {  // which answer it is, for eyes that don't tell colors apart too
+  const line = (...p) => { g.beginPath(); g.moveTo(x + p[0] * r, y + p[1] * r); for (let i = 2; i < p.length; i += 2) g.lineTo(x + p[i] * r, y + p[i + 1] * r); g.stroke(); };
+  g.lineCap = g.lineJoin = "round"; g.lineWidth = r * .32;
+  if (kind === CHANGED) { line(-1, 0, 1, 0); line(.35, -.65, 1, 0, .35, .65); }
+  if (kind === ALREADY) { line(-.8, -.4, .8, -.4); line(-.8, .4, .8, .4); }
+  if (kind === CANT) { line(-.7, -.7, .7, .7); line(-.7, .7, .7, -.7); }
+  if (kind === WAITS) { g.lineWidth = r * .24; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); line(0, -.55, 0, 0, .4, .25); }
+}
+function wasIs(g, text, x, y, w, h, size, ink) {  // "Velocity 87 → 95". The letters have no arrow, so it is drawn
+  const [was, is] = text.split(" \u2192 ");
+  if (!is) { write(g, text, x, y, w, h, 0, BOLD, size, ink); return; }
+  const gap = 38, long = [was, is].map(s => wide(g, s, BOLD, size * 1.07)), k = Math.min(1, w / (long[0] + long[1] + gap)), at = x + (long[0] + 9) * k, mid = y + h / 2 + 1, tip = at + 20 * k;
+  write(g, was, x, y, long[0] * k + 1, h, 0, BOLD, size, ink);
+  write(g, is, x + (long[0] + gap) * k, y, long[1] * k + 1, h, 0, BOLD, size, ink);
+  g.lineCap = g.lineJoin = "round"; g.lineWidth = 2.6 * k; g.strokeStyle = ink;
+  g.beginPath(); g.moveTo(at, mid); g.lineTo(tip, mid); g.moveTo(tip - 6 * k, mid - 5 * k); g.lineTo(tip, mid); g.lineTo(tip - 6 * k, mid + 5 * k); g.stroke();
+}
 let hintFits = true;
 function drawWords() {
-  const c = $("words"), w = c.parentElement.clientWidth, h = small ? 32 : 43.5, g = sized(c, w, h), two = h >= 38;
-  hintFits = two && wide(g, wordsNow.detail, HAND, 15.5) <= w - 2;
-  write(g, wordsNow.title, 1, 0, w - 2, two ? h * .46 : h, 0, BOLD, 24, color("Title"));
-  if (hintFits) write(g, wordsNow.detail, 1, h * .5, w - 2, h * .46, 0, HAND, 17, color("Ink"));
-  c.parentElement.setAttribute("aria-label", wordsNow.title + ". " + wordsNow.detail);
+  const c = $("words"), w = c.parentElement.clientWidth, h = small ? 32 : 43.5, g = sized(c, w, h), two = h >= 38, {kind, hue: tint, title, detail} = wordsNow;
+  const lit = kind === CHANGED || kind === WAITS, from = kind ? (two ? 42 : 32) : 1, room = w - from - (kind ? 8 : 1), rim = kind === CANT ? 3 : 2;
+  const ink = lit ? (screenColor(tint * 8 + 3).bright ? "#000" : "#fff") : color(kind === CANT ? "Alarm" : "Ink");
+  if (kind) {
+    rounded(g, rim / 2, rim / 2, w - rim, h - rim, 9);
+    g.fillStyle = lit ? hue(tint, 3) : color("Plate"); g.fill();
+    g.lineWidth = rim; g.strokeStyle = lit ? hue(tint, 6) : color(kind === CANT ? "Alarm" : "Border"); g.stroke();
+    g.strokeStyle = ink;
+    sign(g, kind, from / 2 + 1, h / 2, two ? 11 : 9);
+  }
+  hintFits = two && wide(g, detail, HAND, 15.5) <= room;
+  const y = kind && two && detail && hintFits ? 3 : 0, high = two && (!kind || detail && hintFits) ? h * .46 : h;
+  if (kind) wasIs(g, title, from, y, room, high, two ? 22 : 21, lit ? ink : color("Ink")); else write(g, title, from, y, room, high, 0, BOLD, 24, color("Title"));
+  if (hintFits) write(g, detail, from, h * .5, room, h * .42, 0, HAND, kind ? 16 : 17, lit ? ink : color("Ink"));
+  c.parentElement.setAttribute("aria-label", `${title.replace(" \u2192 ", " to ")}. ${detail}`);
   status();
 }
 function status() {
   const s = wordsNow.detail && !hintFits ? wordsNow.detail : `Petri ${VERSION} in the browser.  ${grid.port ? "Grid connected.  " : ""}Tempo ${tempo}${midiOut ? ".  Notes go to " + midiOut.name : ""}`;
   if ($("status").textContent !== s) $("status").textContent = s;
 }
+let card = null;  // an answer of this page itself, for what the window has no part in. The core's own ones come first
+function answer(kind, title, detail = "", was = null, now = null) {
+  const again = card && card.name === title && was !== null && performance.now() < card.until;  // a run of changes is one card
+  if (again) was = card.was;
+  if (was !== null && was === now && kind === CHANGED && !again) { kind = ALREADY; }
+  card = {kind, hue: 9, name: title, was, title: was === null ? title : kind === ALREADY || was === now ? `${title} is ${kind === ALREADY ? "already" : "back at"} ${now}` : `${title} ${was} \u2192 ${now}`, detail, until: performance.now() + 3000, over: textAt(P.web_words())};
+  words = "";
+  showWords();
+}
 function showWords() {
   const s = textAt(P.web_words());
+  if (card && performance.now() > card.until) { card = null; words = ""; }
   if (s === words) return;
   words = s;
   const w = JSON.parse(s);
   w.title = here(w.title); w.detail = here(w.detail);
+  if (card && s !== card.over) card = null;
+  if (card) Object.assign(w, {kind: card.kind, hue: card.hue, title: card.title, detail: card.detail});
   if (P.web_running()) played = true;
-  if (!w.detail && !played) w.detail = "Press Play, the green key at the bottom left, to hear it";
-  if (w.title !== wordsNow.title || w.detail !== wordsNow.detail) { wordsNow = w; drawWords(); }
+  if (!w.detail && !played && !w.kind) w.detail = "Press Play, the green key at the bottom left, to hear it";
+  if (["kind", "hue", "title", "detail"].some(k => w[k] !== wordsNow[k])) { wordsNow = w; drawWords(); }
   const names = w.tabs.join();
   if (names !== tabs) {
     tabs = names;
@@ -642,6 +682,11 @@ function autosave() {
   if (n !== autosave.at) { autosave.at = n; keep.set("memory", textOut(P.web_memory())); }
 }
 function setTempo(v) { tempo = Math.min(240, Math.max(40, Math.round(v))); keep.set("tempo", tempo); $("bpm").value = tempo; status(); }
+function askTempo(v) {
+  const was = tempo;
+  setTempo(v);
+  if (v < 40 || v > 240) answer(CANT, `Tempo goes from 40 to 240`, `It is ${tempo} now`); else answer(CHANGED, "Tempo", "Beats in a minute", was, tempo);
+}
 async function saveFile() {
   const a = el("a"), url = URL.createObjectURL(new Blob([`tempo ${tempo}\n${store()}`], {type: "text/plain"}));
   a.href = url; a.download = "petri-song.txt";
@@ -666,27 +711,28 @@ function select(options, now, change, label) {
 }
 const field = (name, ...e) => { const l = el("label", "field"); l.append(el("span", "", name), ...e); return l; };
 function range(value, change, label) { const r = el("input"); r.type = "range"; r.min = 0; r.max = 100; r.value = value * 100; r.setAttribute("aria-label", label); r.addEventListener("input", () => change(r.value / 100)); return r; }
+const percent = v => Math.round(v * 100) + "%";
 const framed = window.top !== window;  // shown inside another page, where nothing can be downloaded
 let shaping = -1;  // the track whose sound is open
 const SETTINGS = ["Harmonics", "Timbre", "Morph", "Decay", "Hold", "Color", "Blend"];
 const PANELS = {
   songs() {
     const row = el("div", "keys");
-    for (const q of SONGS) row.append(button(q.name, () => { restore(q.text, q.tempo); say(`${q.name}. Press Play in the window to hear it.`); }));
-    row.append(button("Empty song", () => { restore(fresh, 120); say("The song a new Petri starts with: a small arpeggio on track 1."); }));
+    for (const q of SONGS) row.append(button(q.name, () => { restore(q.text, q.tempo); say(`${q.name}. Press Play in the window to hear it.`); answer(CHANGED, `${q.name} is open`, "Another song. Press Play to hear it"); }));
+    row.append(button("Empty song", () => { restore(fresh, 120); say("The song a new Petri starts with: a small arpeggio on track 1."); answer(CHANGED, "An empty song is open", "It starts with a small arpeggio on track 1"); }));
     const files = el("div", "keys"), file = el("input");
     file.type = "file"; file.accept = ".txt,text/plain"; file.hidden = true;
-    file.addEventListener("change", async () => { if (file.files[0]) say(openText(await file.files[0].text()) ? "Opened." : "This file is not a song from Petri."); });
+    file.addEventListener("change", async () => { if (!file.files[0]) return; const ok = openText(await file.files[0].text()); say(ok ? "Opened." : "This file is not a song from Petri."); if (ok) answer(CHANGED, "Your song is open", "Press Play to hear it"); else answer(CANT, "This file is not a song from Petri", "Nothing was changed"); });
     files.append(framed ? button("Copy as text", async () => { try { await navigator.clipboard.writeText(`tempo ${tempo}\n${store()}`); say("Copied. Paste it into a text file to keep it."); } catch (e) { say("The browser did not allow copying."); } }) : button("Save to a file", saveFile), button("Open a file", () => file.click()), file);
     const note = el("p", "soft", "Opening another song replaces this one. Your song is kept in this browser while you work.");
     note.id = "note"; note.setAttribute("role", "status");
     return [row, files, note];
   },
   sound() {
-    const on = button("Sound on", () => { sound.on = !sound.on; if (!sound.on) sound.quiet(); press(on, sound.on); keep.set("sound", sound.on); });
+    const on = button("Sound on", () => { sound.on = !sound.on; if (!sound.on) sound.quiet(); press(on, sound.on); keep.set("sound", sound.on); answer(CHANGED, "Sound", "Of this page", sound.on ? "off" : "on", sound.on ? "on" : "off"); });
     press(on, sound.on);
     const top = el("div", "keys"), list = el("div", "fields");
-    top.append(on, field("Volume", range(sound.volume, v => { sound.setVolume(v); keep.set("volume", v); }, "Volume")));
+    top.append(on, field("Volume", range(sound.volume, v => { const was = percent(sound.volume); sound.setVolume(v); keep.set("volume", v); answer(CHANGED, "Volume", "Of this page, all tracks together", was, percent(v)); }, "Volume")));
     const names = sound.list.map(q => q.name), pairs = (from, to) => names.slice(from, to).map((n, i) => [String(from + i), n]), drums = names.indexOf("Kick"), kits = names.indexOf("Lyre");
     const command = (what, value) => P.web_do(what, value), hear = i => { if (!P.web_running()) setTimeout(() => sound.sample(i, P.web_channel(i) - 1), 60); };
     for (let i = 0; i < 7; i++) {
@@ -720,7 +766,7 @@ const PANELS = {
   midi() {
     if (!navigator.requestMIDIAccess) return [el("p", "", "This browser has no MIDI. Chrome and Edge on a computer or an Android device do.")];
     if (!access) { const p = el("p", "soft", "The browser asks you once if this page may use MIDI."); return [button("Connect MIDI", async () => { if (await openMidi()) showPanel(); else p.textContent = "The browser said no. MIDI may be switched off for this page."; }), p]; }
-    const names = ports => [["", "None"], ...[...ports.values()].map(p => [p.name, p.name])], pick = (k, v) => { keep.set(k, v); chooseMidi(); };
+    const names = ports => [["", "None"], ...[...ports.values()].map(p => [p.name, p.name])], pick = (k, v) => { const was = keep.get(k, "") || "nowhere"; keep.set(k, v); chooseMidi(); answer(CHANGED, k === "out" ? "Notes go to" : "Record from", "", was, v || "nowhere"); };
     return [field("Notes to", select(names(access.outputs), midiOut ? midiOut.name : "", v => pick("out", v), "Notes to")), field("Record from", select(names(access.inputs), midiIn ? midiIn.name : "", v => pick("in", v), "Record from")),
       ...pads.out ? [field(pads.out.name, padsKey()), el("p", "soft", "The scale of your track, the notes it plays and what Learn shows, on the pads. Switch it off and the usual lights are back.")] : [],
       el("p", "soft", grid.port ? "The grid is connected. Its lights follow this page." : "A grid with Petri's script is found by itself.")];
@@ -740,9 +786,9 @@ function showPanel(name = panel) {
 }
 
 function buildBar() {
-  const bpm = el("input"), step = by => () => setTempo(tempo + by), speed = el("div", "tempo");
+  const bpm = el("input"), step = by => () => askTempo(tempo + by), speed = el("div", "tempo");
   bpm.id = "bpm"; bpm.type = "number"; bpm.min = 40; bpm.max = 240; bpm.value = tempo; bpm.inputMode = "numeric"; bpm.setAttribute("aria-label", "Tempo");
-  bpm.addEventListener("change", () => setTempo(+bpm.value || 120));
+  bpm.addEventListener("change", () => askTempo(+bpm.value || 120));
   const less = button("\u2212", step(-1)), more = button("+", step(1));
   less.setAttribute("aria-label", "Slower"); more.setAttribute("aria-label", "Faster");
   speed.append(el("span", "", "Tempo"), less, bpm, more);

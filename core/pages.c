@@ -1362,7 +1362,7 @@ static void say_mute(agar_song *s, int track, bool was, bool now) {
     char name[16];
     snprintf(name, sizeof name, "Track %d", track + 1);
     agar_tell(s, name, was ? "muted" : "plays", now ? "muted" : "plays");
-    s->answer.hue = 1;
+    s->answer.tint = 1;
 }
 
 static bool clear_key(agar_song *s, int r, int x) {  // on the parameter row and the track row
@@ -2347,7 +2347,7 @@ void agar_view(agar_core *c, const agar_song *song, agar_cell out[AGAR_KEYS]) {
             if (where[0]) { snprintf(under_, sizeof under_, "%s", where); k.under = under_; }
         }
         int level = (int)lround(k.on * 7);
-        out[key].color = k.on <= 0 ? 0 : AGAR_COLOR(k.hue, clamp(k.hue ? level : level < 1 ? 1 : level, 0, 7));
+        out[key].calm = out[key].color = k.on <= 0 ? 0 : AGAR_COLOR(k.hue, clamp(k.hue ? level : level < 1 ? 1 : level, 0, 7));
         snprintf(out[key].label, sizeof out[key].label, "%s", k.text ? k.text : k.own);
         snprintf(out[key].under, sizeof out[key].under, "%s", k.under ? k.under : "");
     }

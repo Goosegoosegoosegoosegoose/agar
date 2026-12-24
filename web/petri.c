@@ -60,7 +60,7 @@ int OUT(web_look)(double width, double height, double time) {
     int what = 0, next = !shown;
     memset(now, 0, sizeof now);
     agar_look(c, &song);
-    agar_view(c, &song, now);
+    agar_show(c, &song, now);
     if (memcmp(now, cells, sizeof now)) what |= 4;
     memcpy(cells, now, sizeof now);
     agar_window_show(&window_, c, &song, cells, width, height, time);
@@ -169,9 +169,11 @@ int OUT(web_pads_stop)(void) { pad_count = 0; agar_pads_stop(&pads, to_pads, NUL
 int OUT(web_pads_ask)(double now) { pad_count = 0; agar_pads_ask(&pads, now, true, to_pads, NULL); return pad_count; }
 int OUT(web_pads_paint)(void) {
     static agar_pad_colors want;
+    static agar_cell calm[AGAR_KEYS];
     pad_count = 0;
     if (!pads.shows) return 0;
-    agar_pads_want(c, &song, cells, &want);
+    agar_view(c, &song, calm);  // they show notes, and don't flash
+    agar_pads_want(c, &song, calm, &want);
     agar_pads_paint(&pads, &want, to_pads, NULL);
     return pad_count;
 }
@@ -203,14 +205,19 @@ static void next(void) { if (json[at - 1] != '[') raw(","); }
 static void put(const char *name, const char *s) { key(name); str(s); }
 static void set(const char *name, int n) { key(name); num(n); }
 
-const char *OUT(web_words)(void) {  // the title and the tabs
+const char *OUT(web_words)(void) {  // the title, or the card that takes its place for a while, and the tabs
+    agar_head head;
     const char *names[4];
     unsigned lit = 0;
     int count = agar_window_tabs(&window_, names, &lit);
     at = 0;
     raw("{");
-    put("title", song.title);
-    put("detail", song.detail);
+    agar_headline(c, &song, &head);
+    set("kind", head.kind);
+    set("hue", head.hue);
+    set("number", (int)song.answer.number);  // the same words again are another answer
+    put("title", head.what);
+    put("detail", head.where);
     set("lit", (int)lit);
     key("tabs"); raw("[");
     for (int i = 0; i < count; i++) { next(); str(names[i]); }

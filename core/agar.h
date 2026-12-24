@@ -153,7 +153,7 @@ typedef struct {  // the note menu, see note.c
     uint64_t has_it;          // these steps
 } agar_note_menu;
 
-typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
+typedef struct { uint8_t color, calm; char label[11], under[5]; } agar_cell;  // calm: the color without what flashes as an answer
 
 // What the last thing that was done has led to: one of four answers, the same on the grid, in the window and in the browser.
 enum { AGAR_NO_ANSWER, AGAR_CHANGED, AGAR_ALREADY, AGAR_CANT, AGAR_WAITS };
@@ -164,7 +164,7 @@ typedef struct {
     char what[96], where[128];         // "Velocity 87 -> 95", with a real arrow. "Track 5"
     char calm[48], below[128];         // the title when there is no answer to show
     // Only while something is being done, from here on: hints for answer.c.
-    uint8_t told;                      // the action knows which answer it is
+    uint8_t told, tint;                // the action knows which answer it is, and its color
     int8_t param, step, track, reset;  // it set this parameter, of this step (-1: what is chosen), of this track. reset: everything on this parameter's page
     char name[48], was[24], now[24];   // or it says itself what changed
     char who[64];                      // "Track 5, step 3 only"

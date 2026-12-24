@@ -19,7 +19,7 @@ static int on[3][16][128], notes;
 static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) { (void)x; (void)f; if (cable == 1) return; if (b[0] >> 4 == 9) { on[cable][b[0] & 15][b[1]]++; notes++; } if (b[0] >> 4 == 8) on[cable][b[0] & 15][b[1]]--; }
 static void block(void) { for (int i = 0; i < 6; i++) { agar_render(c, 256, 48000, 120, beat, host, emit, NULL); if (host) beat += 256 / 24000.; } now += 1 / 30.; }
 static void frame(void) {
-    block(); memset(cells, 0, sizeof cells); agar_look(c, &s); agar_view(c, &s, cells); agar_window_show(&w, c, &s, cells, wide, high, now); agar_window_room(&w, room);
+    block(); memset(cells, 0, sizeof cells); agar_look(c, &s); agar_show(c, &s, cells); agar_window_show(&w, c, &s, cells, wide, high, now); agar_window_room(&w, room);
     if (w.page == PAGE_ROLL) { agar_biblion_wait(&roll, c, now); agar_biblion_show(&roll, c, &s, room[2], room[3], now); static agar_mark m[AGAR_SHAPES]; int n = agar_biblion_shapes(&roll, c, m); CHECK(n > 0 && n < AGAR_SHAPES); }
     agar_window_draw(&w, c, &p); CHECK(p.count < AGAR_INKS && p.points < AGAR_INK_POINTS && w.zones < 400);
 }

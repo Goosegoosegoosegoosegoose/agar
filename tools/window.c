@@ -18,7 +18,7 @@ static void look(void) {
     for (int i = 0; i < 6; i++) { agar_render(c, 256, 48000, 120, beat, playing, emit, 0); if (playing) beat += 256 / 24000.; }
     now += 1 / 30.;
     agar_look(c, &song);
-    agar_view(c, &song, cells);
+    agar_show(c, &song, cells);
     agar_window_show(&w, c, &song, cells, wide, high, now);
     agar_window_room(&w, room);
     if (w.page == PAGE_ROLL) { agar_biblion_wait(&roll, c, now); agar_biblion_show(&roll, c, &song, room[2], room[3], now); }
@@ -58,8 +58,16 @@ int main(int argc, char **argv) {
     const char *names[4];
     unsigned on;
     int tabs = agar_window_tabs(&w, names, &on);
-    printf("title\t"); say(song.title);
-    printf("detail\t"); say(song.detail);
+    agar_head head;
+    agar_headline(c, &song, &head);
+    printf("title\t"); say(head.what);
+    printf("detail\t"); say(head.where);
+    uint8_t rgb[2][3];
+    agar_color_rgb(AGAR_COLOR(head.hue, 3), rgb[0]);
+    agar_color_rgb(AGAR_COLOR(head.hue, 6), rgb[1]);
+    printf("answer\t%d", head.kind);
+    for (int i = 0; i < 2; i++) { unsigned v = 0; for (int k = 0; k < 3; k++) v = v << 8 | (unsigned)lround((.12 + pow(rgb[i][k] / 210., .6) * .88) * 255); printf("\t%u", v << 8 | 255); }
+    putchar('\n');
     for (int i = 0; i < tabs; i++) printf("tab\t%d\t%s\n", on >> i & 1, names[i]);
     printf("room\t%d\t%g\t%g\t%g\t%g\n", w.page, room[0], room[1], room[2], room[3]);
     for (int i = 0; i < p.count; i++) {

@@ -48,7 +48,7 @@ void agar_undone(agar_core *c, int entry) {  // what that step of Undo had done,
     snprintf(a->was, sizeof a->was, "%s", c->label[entry].now);
     snprintf(a->now, sizeof a->now, "%s", c->label[entry].was);
     snprintf(a->who, sizeof a->who, "%s", c->label[entry].who);
-    a->hue = c->label[entry].hue;
+    a->tint = c->label[entry].hue;
 }
 
 void agar_answer_forget(agar_core *c) {
@@ -168,7 +168,7 @@ static void picture(agar_core *c, agar_song *s, agar_cell cells[AGAR_KEYS]) {
 }
 
 static void clear_hints(agar_answer *a) {
-    a->told = a->hue = 0;
+    a->told = a->tint = 0;
     a->param = a->step = a->track = -1;
     a->reset = 0;
     a->name[0] = a->was[0] = a->now[0] = a->who[0] = 0;
@@ -240,7 +240,7 @@ static void remember(agar_core *c, bool raw) {  // for Undo: what its newest ste
     snprintf(c->label[entry].was, sizeof c->label[entry].was, "%s", a->was);
     snprintf(c->label[entry].now, sizeof c->label[entry].now, "%s", a->now);
     snprintf(c->label[entry].who, sizeof c->label[entry].who, "%s", a->who);
-    c->label[entry].hue = a->hue;
+    c->label[entry].hue = a->tint;
     c->label[entry].there = true;
 }
 
@@ -297,8 +297,8 @@ void agar_answer_after(agar_core *c, int phase) {
     if (a->param >= 0 && !a->name[0]) read_param(c);
     else if (a->reset && !a->name[0] && kind == AGAR_CHANGED) read_reset(c);
     if (kind == AGAR_CHANGED && a->param >= 0 && !strcmp(a->was, a->now)) a->was[0] = a->now[0] = 0, snprintf(a->name, sizeof a->name, "%s", s->title);
-    if (!a->hue) a->hue = (uint8_t)(a->param >= 0 && agar_param_key(a->param) >= 80 && agar_param_key(a->param) < 96 ? agar_key_hue(agar_param_key(a->param) - 80) : a->reset ? agar_key_hue(a->reset - 1) : key >= 0 && c->was_cells[key].color / 8 ? c->was_cells[key].color / 8 : 9);
-    if (kind == AGAR_CHANGED && c->was_changes <= c->changes && !strncmp(a->name, "Undone", 6) == false) remember(c, raw);
+    if (!a->tint) a->tint = (uint8_t)(a->param >= 0 && agar_param_key(a->param) >= 80 && agar_param_key(a->param) < 96 ? agar_key_hue(agar_param_key(a->param) - 80) : a->reset ? agar_key_hue(a->reset - 1) : key >= 0 && c->was_cells[key].color / 8 ? c->was_cells[key].color / 8 : 9);
+    if (kind == AGAR_CHANGED && c->was_changes <= c->changes && strncmp(a->name, "Undone", 6)) remember(c, raw);
     snprintf(who, sizeof who, "%s", a->who);
     if (kind == AGAR_ALREADY && a->reset) {
         snprintf(a->what, sizeof a->what, "%s %s already normal", agar_page_label_of(a->reset - 1), agar_many(agar_page_label_of(a->reset - 1)) ? "are" : "is");
@@ -319,6 +319,7 @@ void agar_answer_after(agar_core *c, int phase) {
         snprintf(a->where, sizeof a->where, "%s", s->detail);
     }
     a->kind = (uint8_t)kind;
+    a->hue = a->tint;
     a->at = now_ms(c);
     a->number++;
     calm(c);

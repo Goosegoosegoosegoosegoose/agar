@@ -225,15 +225,17 @@ static void Repaint(UIView *view) {
 - (void)helpUp { if (_unit) agar_key(&_unit.state->core.from_screen, AGAR_HELP_KEY, false); [self refresh]; }
 
 - (void)refresh {
-    if (!_unit) { [_words say:@"Starting" hint:@""]; return; }
+    if (!_unit) { [_words say:@"Starting" hint:@"" answer:AGAR_NO_ANSWER hue:0]; return; }
     AgarState *st = _unit.state;
     agar_cell cells[AGAR_KEYS];
     memset(cells, 0, sizeof cells);
     agar_look(&st->core, &_song);
-    agar_view(&st->core, &_song, cells);
-    [_words say:@(_song.title) hint:@(_song.detail)];
-    BOOL below = _song.detail[0] && !_words.hintFits;  // the hint has no room under the title: it takes the last line
-    if (below && !_alarm) SetText(_status, @(_song.detail));
+    agar_show(&st->core, &_song, cells);
+    agar_head head;
+    agar_headline(&st->core, &_song, &head);
+    [_words say:@(head.what) hint:@(head.where) answer:head.kind hue:head.hue];
+    BOOL below = head.where[0] && !_words.hintFits;  // the hint has no room under the title: it takes the last line
+    if (below && !_alarm) SetText(_status, @(head.where));
     [_board show:&_song cells:cells];
     if (!_lessons.hidden) [_lessons show:&_song cells:cells];
     const char *names[4];

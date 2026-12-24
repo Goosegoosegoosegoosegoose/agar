@@ -124,7 +124,7 @@ static void key(pen *d, int k, double x, double y, double w, double h) {
     if (!cell->color && !cell->label[0]) return;  // nothing is on it: its place stays empty
     uint32_t c = screen(cell->color);
     double side = fmin(w, h);
-    bool all = d->w->page == PAGE_TRACKS && k < ROW_CONTROL, lit = cell->color % 8 == 7 && k >= (d->w->page == PAGE_KEYS ? ROW_TRACKS : ROW_PARAMETERS) && !all;
+    bool all = d->w->page == PAGE_TRACKS && k < ROW_CONTROL, lit = cell->calm % 8 == 7 && k >= (d->w->page == PAGE_KEYS ? ROW_TRACKS : ROW_PARAMETERS) && !all;
     agar_ink *q = box(d, x, y, w, h, fmin(9, side * .17), c);
     if (lit) edge(q, 3, THEME(T_INK));
     uint32_t words = bright(c) ? BLACK : cell->color ? WHITE : 0xB3A798FF;
@@ -349,6 +349,7 @@ static void strip(pen *d, int from, double y, double h) {  // 16 steps with thei
         int step = from + i;
         bool there = step < n, mine = there && agar_hit(t, step) && agar_own(t, step), hit = there && agar_hit(t, step);
         agar_ink *q = box(d, i * wide, y, wide - GAP, h, 9, step == w->now ? shade(0, 7) : there && agar_tied(t, step) ? shade(14, agar_due(t, step, w->turn, w->fill) || w->now < 0 ? 2 : 1) : hit ? shade(agar_changed(t, step) ? HUE_CHANGED : mine ? 2 : 9, agar_due(t, step, w->turn, w->fill) || w->now < 0 ? 3 : 1) : there ? shade(9, 0) : 0x1E1A17FF);
+        if (there && step < 64 && w->cell[step].color != w->cell[step].calm) q->fill = dim(screen(w->cell[step].color), .6);  // it answers, like the key on the grid
         if (there && (step == w->song.step || w->song.more_steps >> step & 1)) edge(q, 3, WHITE);
         if (there) zone(d, Z_KEY, step, i * wide - GAP / 2, y - GAP / 2, wide, h + GAP);  // the grid's own key
         if (there && !hit) { char number[4]; snprintf(number, sizeof number, agar_tied(t, step) ? "Tie" : "%d", step + 1); text(d, i * wide, y + h - 21, wide - GAP, 18, number, FONT_HAND, 15, step == w->now ? BLACK : 0x8FB4BCFF); }
@@ -468,7 +469,7 @@ static double named_rows(pen *d, double room, double least) {
     bool steps = w->song.view == AV_STEPS, has[5] = {false}, named[5] = {false};
     int bars = (track(w)->v[AP_STEPS] - 1) / 16 + 1;
     for (int r = 0; r < 5; r++) {
-        for (int x = 0; x < 16; x++) has[r] |= w->cell[r * 16 + x].color || w->cell[r * 16 + x].label[0];
+        for (int x = 0; x < 16; x++) has[r] |= w->cell[r * 16 + x].calm || w->cell[r * 16 + x].label[0];
         if (steps && r < 4) has[r] = r < bars;
         for (int i = 0; i < items && has[r]; i++) named[r] |= list[i].row == r + 1 && (!steps || r == 4);
         shown += has[r];

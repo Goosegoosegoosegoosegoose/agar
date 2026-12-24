@@ -212,12 +212,14 @@ static NSString *const kPads = @"pads";
     if (route == AgarRouteNone && pads != 2) return;
     agar_cell picture[AGAR_KEYS];
     agar_look(&st->core, &_song);
-    agar_view(&st->core, &_song, picture);
     if (route != AgarRouteNone) {
+        agar_show(&st->core, &_song, picture);
         agar_lights(&st->core, picture, QueueForGrid, (__bridge void *)self);
         [self flush];
     }
-    if (pads == 2) [self showPads:picture];
+    if (pads != 2) return;
+    agar_view(&st->core, &_song, picture);  // pads show notes, and don't flash
+    [self showPads:picture];
 }
 
 #pragma mark An instrument whose pads have lights

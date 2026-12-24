@@ -13,7 +13,7 @@ static void run(double t) { for (int i = 0; i < t * 48000 / 256 + 1; i++) agar_r
 #define S (&c->song)
 #define T(i) (c->song.p.t[i])
 #define CHECK(...) do { if (!(__VA_ARGS__)) { printf("test_help line %d: %s   [%s | %s]\n", __LINE__, #__VA_ARGS__, c->song.title, c->song.detail); exit(1); } } while (0)
-static void frame(void) { run(.01); now += 1 / 30.; memset(cells, 0, sizeof cells); agar_look(c, &s); agar_view(c, &s, cells); agar_window_show(&w, c, &s, cells, wide, high, now); agar_window_draw(&w, c, &p); }
+static void frame(void) { run(.01); now += 1 / 30.; memset(cells, 0, sizeof cells); agar_look(c, &s); agar_show(c, &s, cells); agar_window_show(&w, c, &s, cells, wide, high, now); agar_window_draw(&w, c, &p); }
 static void tap(int k) { agar_key(&c->from_link, k, 1); run(.01); agar_key(&c->from_link, k, 0); run(.01); }
 static void open_par(int p) { tap(80 + p); if (c->song.view != AV_PAGE) tap(80 + p); }
 static void hold(int k) { agar_key(&c->from_link, k, 1); run(.45); agar_key(&c->from_link, k, 0); run(.01); }

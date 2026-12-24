@@ -18,9 +18,10 @@ NS_ASSUME_NONNULL_BEGIN
 @interface AgarLamp : UIButton
 @end
 
-// What was last done, and a hint under it if the view is high enough for two lines.
+// What is open, and a hint under it if the view is high enough for two lines. An answer to something you did is a card in its
+// place: core/answer.c says for how long.
 @interface AgarWords : UIView
-- (void)say:(NSString *)title hint:(NSString *)hint;
+- (void)say:(NSString *)title hint:(NSString *)hint answer:(int)kind hue:(int)hue;  // kind: AGAR_CHANGED and so on
 @property (nonatomic, readonly) BOOL hintFits;  // NO: it isn't shown, because it would be too small to read
 @end
 

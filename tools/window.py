@@ -57,6 +57,7 @@ def picture(out, scene, wide=900, high=620, night=False, song=f"{root}/tests/son
     for q in data:
         if q[0] == "title": title = q[1]
         if q[0] == "detail": detail = q[1]
+        if q[0] == "answer": kind_, *card = map(int, q[1:])
         if q[0] == "room": ox, oy, rw, rh = map(float, q[2:6])
     for q in data:
         if q[0] == "ink":
@@ -79,7 +80,22 @@ def picture(out, scene, wide=900, high=620, night=False, song=f"{root}/tests/son
             texts.clear(); g.restore()
     g.translate(-left, -top)
     tabs = [q for q in data if q[0] == "tab"]; each = 76 if small else 104; x = wide - left - 48 - len(tabs) * (each + 4)
-    words(left + (0 if small else 58), top - 40, x - left - 66, 20, title, 2, 22, (4 + 1) << 8, 0); words(left + 58, top - 19, x - left - 66, 16, detail, 1, 16, 3 << 8, 0) if not small else None
+    ox, far = left + (0 if small else 58), x - 8
+    if kind_:  # an answer: AgarWords in plugin/AgarControls.m
+        lit, high, ty = kind_ in (1, 4), 32 if small else 43.5, top - (40 if small else 47.5)
+        rounded(ox + 1, ty + 1, far - ox - 2, high - 2, 9); paint(card[0] if lit else 2 << 8, card[1] if lit else (12 if kind_ == 3 else 6) << 8, 3 if kind_ == 3 else 2)
+        v = [card[0] >> k & 255 for k in (24, 16, 8)]; ink = (0x000000FF if v[0] * .3 + v[1] * .59 + v[2] * .11 > 120 else 0xFFFFFFFF) if lit else 3 << 8
+        cx, cy, r = ox + (16 if small else 22), ty + high / 2, 9 if small else 11
+        g.set_source_rgba(*color(12 << 8 if kind_ == 3 else ink)); g.set_line_width(r * (.24 if kind_ == 4 else .32)); g.set_line_cap(cairo.LINE_CAP_ROUND)
+        for a in {1: ((-1, 0, 1, 0), (.35, -.65, 1, 0), (.35, .65, 1, 0)), 2: ((-.8, -.4, .8, -.4), (-.8, .4, .8, .4)), 3: ((-.7, -.7, .7, .7), (-.7, .7, .7, -.7)), 4: ((0, -.55, 0, 0), (0, 0, .4, .25))}[kind_]:
+            g.move_to(cx + a[0] * r, cy + a[1] * r); g.line_to(cx + a[2] * r, cy + a[3] * r); g.stroke()
+        if kind_ == 4: g.new_path(); g.arc(cx, cy, r, 0, 7); g.stroke()
+        two = not small and detail
+        words(ox + (32 if small else 42), ty + (3 if two else 0), far - ox - (40 if small else 50), high * (.46 if two else 1), title.replace("\u2192", "->"), 2, 21 if small else 22, ink, 0)
+        if two: words(ox + 42, ty + high * .5, far - ox - 50, high * .42, detail, 1, 16, ink, 0)
+    else:
+        words(ox, top - 40, x - left - 66, 20, title, 2, 22, (4 + 1) << 8, 0)
+        if not small: words(left + 58, top - 19, x - left - 66, 16, detail, 1, 16, 3 << 8, 0)
     for q in tabs:
         rounded(x, top - 41, each, 34, 9); paint((8 if q[1] == "1" else 2) << 8, 3 << 8, 2); words(x + 6, top - 41, each - 12, 34, q[2], 3, 14, (9 if q[1] == "1" else 3) << 8); x += each + 4
     for t in texts: draw(g, t)
