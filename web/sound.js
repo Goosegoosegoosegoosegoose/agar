@@ -7,7 +7,7 @@ class Sound {
     this.on = true;
     this.volume = .8;
     this.list = [];  // every sound there is: name, model (-1 if it isn't one of dsp/), what its settings mean
-    this.tracks = Array.from({length: 7}, () => [0, 0, 0, 0, 0, 0, 0, 0, 100]);  // the sound of each track, then Harmonics to Level
+    this.tracks = Array.from({length: 7}, () => [0, 0, 0, 0, 0, 0, 0, 0, 100, 1]);  // the sound of each track, Harmonics to Level, its channel
     this.sounding = 0;  // how many notes the models play
     this.waiting = [];  // what they are told before they are there
     this.tell = m => { if (this.waiting.length < 2000) this.waiting.push(m); };
@@ -71,12 +71,12 @@ class Sound {
   }
   model(t) { return this.list.length ? this.list[t[0]].model : -1; }
   kit(track, ch, mpe) { const t = this.tracks[track]; return t[0] ? this.list[t[0]].name : mpe ? "Reed" : USUAL[ch]; }
-  update(all) {  // seven tracks with nine numbers each, as the song has them now. True if one got another sound
+  update(all) {  // seven tracks with ten numbers each, as the song has them now. True if one got another sound
     let chosen = false;
     for (let i = 0; i < 7; i++) {
       const t = this.tracks[i];
       let other = false;
-      for (let k = 0; k < 9; k++) if (t[k] !== all[i * 9 + k]) { if (!k) { chosen = true; if (this.loading) this.tell([0, "voices_quiet", i]); } t[k] = all[i * 9 + k]; other = true; }
+      for (let k = 0; k < 10; k++) if (t[k] !== all[i * 10 + k]) { if (!k) { chosen = true; if (this.loading) this.tell([0, "voices_quiet", i]); } t[k] = all[i * 10 + k]; other = true; }
       if (!other) continue;
       if (this.model(t) >= 0) this.load();
       this.tellTrack(i);
@@ -115,7 +115,7 @@ class Sound {
 
   midi(at, cable, track, a, b, d) {  // cable 0: plain notes, 2: MPE, 3: live. track: whose it is, -1 for all
     const ch = a & 15, mpe = cable === 2 ? 1 : cable === 3 ? 2 : 0, kind = a >> 4;
-    if (this.loading && (kind !== 9 || !d || (this.on && track >= 0 && this.model(this.tracks[track]) >= 0))) this.tell([at, "voices_midi", cable, track, a, b, d]);
+    if (this.loading && (kind !== 9 || !d || (this.on && track >= 0 && this.model(this.tracks[track]) >= 0 && (cable || ch === this.tracks[track][9] - 1)))) this.tell([at, "voices_midi", cable, track, a, b, d]);
     if (kind === 9 && d) return this.start(at, mpe, ch, b, d, Math.max(track, 0));
     if (kind === 8 || kind === 9) return this.end(at, mpe, ch, b);
     if (kind === 14) this.bend[mpe][ch] = ((d << 7 | b) - 8192) / 8192 * this.range[mpe] * 100;

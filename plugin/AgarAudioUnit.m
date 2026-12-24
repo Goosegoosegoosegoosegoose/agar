@@ -19,7 +19,9 @@ static void Sound(AgarState *st, uint32_t frame, int cable, int track, const uin
 
 static void EmitToHost(void *context, uint32_t frame, int cable, const uint8_t bytes[3]) {
     HostOut *out = context;
-    if (cable != AGAR_CABLE_GRID) Sound(out->state, frame, cable, out->state->core.from, bytes);
+    int track = out->state->core.from;
+    bool again = cable == AGAR_CABLE_NOTES && bytes[0] >> 4 == 9 && track >= 0 && (bytes[0] & 15) != out->state->core.song.p.t[track].v[AP_CHANNEL] - 1;  // the same note for one more synth
+    if (cable != AGAR_CABLE_GRID && !again) Sound(out->state, frame, cable, track, bytes);
     int length = bytes[0] >> 4 == 0xD ? 2 : 3;  // channel pressure has two bytes
     if (out->state->midiOut) out->state->midiOut(out->now + frame, (uint8_t)cable, length, bytes);
 }

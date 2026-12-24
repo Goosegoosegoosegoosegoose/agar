@@ -58,7 +58,7 @@ async function load() {
 const sound = new Sound();
 let tempo = keep.get("tempo", 104), done = 0, midiOut = null;
 const clock = () => sound.running ? sound.ctx.currentTime : performance.now() / 1000;
-function hearSounds() { if (sound.update(new Int16Array(P.memory.buffer, P.web_sounds(), 63)) && panel === "sound") setTimeout(showPanel, 0); }  // chosen in the window? The panel shows it too
+function hearSounds() { if (sound.update(new Int16Array(P.memory.buffer, P.web_sounds(), 70)) && panel === "sound") setTimeout(showPanel, 0); }  // chosen in the window? The panel shows it too
 function play(n, from, rate) {
   if (n) hearSounds();  // a sound that was chosen just now is there before its first note
   const at = P.web_events(), [size, frame, cable, b, track] = offsets.slice(20);

@@ -103,11 +103,14 @@ float *OUT(web_points)(void) { return picture[shown].point[0]; }
 int OUT(web_color)(int color) { uint8_t rgb[3]; agar_color_rgb((uint8_t)color, rgb); return rgb[0] << 16 | rgb[1] << 8 | rgb[2]; }
 int OUT(web_channel)(int track) { return song.p.t[track].v[AP_CHANNEL]; }
 int OUT(web_mpe)(int track) { return song.p.t[track].mpe; }
-int16_t *OUT(web_sounds)(void) {  // of every track: its sound, then Harmonics to Level
-    static int16_t out[AGAR_TRACKS][AGAR_SETTINGS + 1];
+int16_t *OUT(web_sounds)(void) {  // of every track: its sound, Harmonics to Level, its channel
+    static int16_t out[AGAR_TRACKS][AGAR_SETTINGS + 2];
     static agar_song now;  // the newest: this one matters while the page isn't drawn too
     agar_read(c, &now);
-    for (int i = 0; i < AGAR_TRACKS; i++) for (int k = 0; k <= AGAR_SETTINGS; k++) out[i][k] = now.p.t[i].v[AP_SOUND + k];
+    for (int i = 0; i < AGAR_TRACKS; i++) {
+        for (int k = 0; k <= AGAR_SETTINGS; k++) out[i][k] = now.p.t[i].v[AP_SOUND + k];
+        out[i][AGAR_SETTINGS + 1] = now.p.t[i].v[AP_CHANNEL];
+    }
     return out[0];
 }
 const char *OUT(web_chord)(int value) { return agar_chord_name(value); }
