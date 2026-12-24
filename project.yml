@@ -43,6 +43,7 @@ targets:
       - { path: plugin, excludes: [Info.plist] }
       - core
       - { path: dsp, includes: ["**/*.cc"], compilerFlags: ["-DTEST", "-I$(SRCROOT)/dsp", "-O3", "-ffast-math", "-fno-exceptions", "-fno-rtti", "-w"] }  # its headers stay out, one is called string.h
+      - { path: dsp/LICENSE, buildPhase: resources }  # goes along with the app, as it asks for
     dependencies:
       - sdk: AudioToolbox.framework
       - sdk: AVFoundation.framework
