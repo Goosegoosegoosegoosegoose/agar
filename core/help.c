@@ -138,8 +138,8 @@ static const block LENGTH[] = {{1, 1, 1, 16, "Length", "When the track starts ov
 static const block TRACKS[] = {{1, 7, 1, 16, "All tracks", "A row for each track. Tap to add a note or take it out. Hold a key to open its track. White is what plays now, gray tracks are muted."}, END};
 static const block KEYS[] = {{1, 6, 1, 16, "Keys to play", "They play the chosen track's synth. One key right is a half step, one row up is a fourth. Yellow is the root, pink the 3rd, light blue the 5th, green the 7th. Dark ones play too."},
     {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the layout One position."}, END};
-static const block MAP[] = {{1, 1, 1, 16, "Read", "Short pages with examples to play. Every color is a subject, with the same two keys in every row: notes, intervals, scales, keys, chords, progressions, solos, rhythm. They get brighter as you get better."},
-    {2, 1, 1, 16, "Find", "Petri asks for a note, you press it."}, {5, 1, 1, 16, "Hear", "Petri plays something, you say what it was."}, {6, 1, 1, 16, "Play", "Games in time with the music."}, END};
+static const block MAP[] = {{1, 1, 1, 16, "Theōria", "Short pages with examples to play. Every color is a subject, with the same two keys in every row: notes, intervals, scales, keys, chords, progressions, solos, rhythm. They get brighter as you get better."},
+    {2, 1, 1, 16, "Praxis", "Petri asks for a note, you press it."}, {5, 1, 1, 16, "Hear", "Petri plays something, you say what it was."}, {6, 1, 1, 16, "Play", "Games in time with the music."}, END};
 static const block PAGES_LIST[] = {{1, 3, 1, 16, "Pages", "Two keys for each page of this subject. Bright ones you have read. For the map hold Petri."}, END};
 static const block CHORDS_LIST[] = {{1, 1, 1, 16, "Chords to follow", "Two keys for each progression. The window shows their chords."}, END};
 static const block HEAR[] = {{1, 5, 1, 16, "Your answer", "Each field is one answer, and it always has the same place. For notes and for home you play the answer, in any octave."},
@@ -238,7 +238,7 @@ int agar_help(const agar_song *s, agar_help_item out[AGAR_HELP], char title[40])
 
 const char *agar_help_control(const char *label, int view) {  // a key of row 8. "" if there is nothing on it
     if (view == AV_SOUND && (!strcmp(label, "Next") || !strcmp(label, "Prev"))) return label[0] == 'N' ? "The next sound of the list." : "The sound before this one in the list.";
-    if (!strcmp(label, "Mixed")) return "All the questions of the row Find, mixed. What you miss comes back more often.";
+    if (!strcmp(label, "Mixed")) return "All the questions of the row Praxis, mixed. What you miss comes back more often.";
     if (view == AV_KEYS && !strcmp(label, "Next")) return "Goes on to the next page, or the next question.";
     for (size_t i = 0; i < sizeof CONTROLS / sizeof *CONTROLS; i++) if (!strcmp(CONTROLS[i].label, label)) return CONTROLS[i].text;
     return label[0] >= '1' && label[0] <= '9' ? "It counts before it records. Hold it to stop." : "";

@@ -205,19 +205,19 @@ Tap **Random** for its page. Row 1 moves the notes along the scale, row 2 change
 The **Map**, in Petri mode, is where everything to learn and practice is. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
 
 - **A subject is always the same two columns:** Notes, Intervals, Scales, Keys, Chords, Progressions, Solos, Rhythm.
-- **Something to do is always the same row:** Read, Find, Name, Build, Hear, Play. Name and Build aren't built yet.
-- **Mixed** (row 8, key 9) asks everything in the row Find, mixed, and most often what you miss.
+- **Something to do is always the same row:** Theōria, Praxis, Name, Build, Hear, Play. Name and Build aren't built yet.
+- **Mixed** (row 8, key 9) asks everything in the row Praxis, mixed, and most often what you miss.
 
 | Row | What it is |
 | --- | --- |
-| Read | 57 short pages, spelled for the key of your track. **Show me** lights an example on the grid and plays it |
-| Find | Petri asks for a note, an interval, a chord note, a key: you press it |
+| Theōria | 57 short pages, spelled for the key of your track. **Show me** lights an example on the grid and plays it |
+| Praxis | Petri asks for a note, an interval, a chord note, a key: you press it |
 | Hear | Petri plays something and you say what it was. Eight exercises with 4 to 7 levels each. Five right in a row open the next level, and row 6 chooses one by hand. **Again** plays it once more |
 | Play | Games in time with the music: Fade, Follow the chords, Echo |
 
 A wrong answer by ear is played too, so you hear the difference, and then the question again. Petri remembers what you miss and asks it more often. The exercises by ear use the track you have chosen. If it plays drums, they take another one.
 
-**The rhythm paper** is in Read, under Rhythm. Euclid's Pulses come from it: Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms", Bridges 2005, https://archive.bridgesmathart.org/2005/bridges2005-47.pdf
+**The rhythm paper** is in Theōria, under Rhythm. Euclid's Pulses come from it: Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms", Bridges 2005, https://archive.bridgesmathart.org/2005/bridges2005-47.pdf
 
 - **The full paper** opens on its first page, in the window. The first time it comes from the archive above, so the iPad has to be online. After that the iPad keeps its own copy. The paper isn't part of Petri and isn't in this repository.
 - **Seven short pages** tell it in Petri's own words, with its rhythms to see and play, and the Steps, Pulses and Rotate that make them.

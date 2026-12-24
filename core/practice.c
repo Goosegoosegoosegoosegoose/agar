@@ -1000,7 +1000,7 @@ void agar_practice_tick(agar_core *c) {
 
 static const struct { const char *name, *about; int hue; } GAMES[AGAR_GAMES] = {
     {"Fade", "Play the scale up and down. When it is clean, lights go out. A slip brings some back. The goal is to play it in the dark.", 2},
-    {"Find it", "Petri asks, you answer on the grid. What you miss comes back more often.", 9},
+    {"Praxis", "Petri asks, you answer on the grid. What you miss comes back more often.", 9},
     {"Echo", "Petri plays a phrase and lights only its first note. Play it back. It gets longer.", 10},
     {"Follow the chords", "Petri plays a progression. The lights show the notes of each chord while it lasts. Play over it.", 12},
     {"Hear it", "Petri plays something, you say what it was. It gets harder as fast as you get it right.", 9}};

@@ -5,8 +5,8 @@ The list of pages and games became a map: a subject in every two columns, someth
 
 | | Notes | Intervals | Scales | Keys | Chords | Progressions | Solos | Rhythm |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Read | - | pages | pages | pages | pages | pages | pages | pages, the paper |
-| Find | note | interval | degree | signature | chord note | numeral | - | - |
+| Theōria | - | pages | pages | pages | pages | pages | pages | pages, the paper |
+| Praxis | note | interval | degree | signature | chord note | numeral | - | - |
 | Name | - | - | - | - | - | - | - | - |
 | Build | - | - | - | - | - | - | - | - |
 | Hear | note | interval | scale | major or minor | chord | progression | mode | rhythm |
@@ -15,7 +15,7 @@ The list of pages and games became a map: a subject in every two columns, someth
 - `core/map.c` has the table of what is built (`PLACES`), the progress of each field, and `agar_learn_lines`: the list beside a page or a game, for the iPad and the browser alike.
 - `core/ear.c` has the exercises by ear. Each has its levels in one table: what can be asked, and how it is played.
 - A field that isn't built is dark. A row with nothing in it says "Not built yet" in the window.
-- Key 9 in row 8 is Mixed in the map (every question of Find), and Show me in everything else.
+- Key 9 in row 8 is Mixed in the map (every question of Praxis), and Show me in everything else.
 
 ### Hear
 - Answers are large fields with fixed places, so a hand learns them, or keys to play when the answer is a note. Fields appear with the level; they never move.
@@ -26,6 +26,7 @@ The list of pages and games became a map: a subject in every two columns, someth
 - `tests/test_ear.c` answers over 2,000 questions only from the notes that were sent, at every level of every subject.
 
 # The first version
+Pages were the row Read then, and Praxis was called Find it.
 
 ## What it is
 A new tab **Learn** in the window, and the same on the grid's Keys page.

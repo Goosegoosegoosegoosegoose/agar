@@ -14,8 +14,8 @@ static const struct { const char *name, *label; uint8_t hue; } SUBJECTS[AGAR_SUB
     {"Notes", "Notes", 0}, {"Intervals", "Intervals", 9}, {"Scales", "Scales", 2}, {"Keys", "Keys", 3},
     {"Chords", "Chords", 14}, {"Progressions", "Progress.", 12}, {"Solos", "Solos", 10}, {"Rhythm", "Rhythm", 5}};
 static const struct { const char *name, *about; } THINGS[AGAR_THINGS] = {
-    {"Read", "Short pages with examples to play"},
-    {"Find", "Petri asks for a note, you press it"},
+    {"Theōria", "Short pages with examples to play"},
+    {"Praxis", "Petri asks for a note, you press it"},
     {"Name", "Keys light up, you say what they are"},
     {"Build", "You play all of its notes yourself"},
     {"Hear", "Petri plays something, you say what it was"},
@@ -186,7 +186,7 @@ int agar_learn_lines(const agar_song *s, agar_line out[AGAR_LINES]) {
     for (int c = 0; c < agar_chapters(); c++) {
         if (subject_of(c) != subject) continue;
         const agar_chapter *q = agar_chapter_at(c);
-        say(out, &count, LINE_HEADING, hue, 0, 0, chapters > 1 ? q->name : "Read");
+        say(out, &count, LINE_HEADING, hue, 0, 0, chapters > 1 ? q->name : "Theōria");
         for (int i = 0; i < q->count; i++) say(out, &count, LINE_PAGE, hue, LEARN_PAGE, q->first + i, agar_page_title(q->first + i))->here = l->mode == LEARN_PAGE && l->item == q->first + i;
     }
     return count;
