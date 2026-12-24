@@ -61,7 +61,8 @@ Small white ticks are repeats. A small hollow orange note shows where Voicing, S
 | Transpose | Moves everything, on the roll too |
 | Harmony | The notes of the track are all the different ones that are drawn. One of them moves a scale step at a time, everywhere it is drawn |
 | Notes +8, -8 (Ctrl on the Pitch page) | Drawn notes too |
-| Scale, Root | A drawn note that isn't in the scale bends to the nearest one, and comes back when it is |
+| Scale | A drawn note that isn't in the scale bends to the nearest one, and comes back when it is |
+| Root | Every drawn note moves to the new key, by the same amount. The roll goes along, so the picture stays the same |
 | Temp, Undo, Clear, Copy, mutes, saving | Like everything else. One Undo per gesture |
 
 A long note that sounds follows its drawing: it stops when it is removed, shortened, muted, or the host jumps.

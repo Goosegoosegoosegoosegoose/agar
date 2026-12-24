@@ -169,8 +169,54 @@ static void anything(void) {  // every key at any moment
     }
 }
 
+// A new root takes the whole track to the new key: everything it plays, by the same amount.
+static int home(int root) { return (root + 6) % 12 - 6; }
+static void busy(int scale) {  // notes in and out of the scale, chords, a melody, notes and settings of single steps, repeats
+    reset(); agar_track *t = &T(0); t->v[AP_SCALE] = (int16_t)scale; t->user_scale = 0x4A9; t->v[AP_PULSES] = 7; t->v[AP_VOICING] = (int16_t)(rand() % 9 - 4); t->v[AP_STYLE] = (int16_t)(rand() % 10); t->v[AP_RANGE] = (int16_t)(rand() % 9 - 4); t->v[AP_PHRASE] = (int16_t)(rand() % 8); t->v[AP_PITCH] = (int16_t)(rand() % 7 - 3);
+    t->note_count = 4; for (int i = 0; i < 4; i++) t->notes[i] = (uint8_t)(50 + i * 5 + rand() % 5); t->v[AP_RANDOM] = (int16_t)(rand() % 4); t->locked[agar_slot(t, 0)] |= 1u << AL_REPEATS; t->lock[agar_slot(t, 0)][AL_REPEATS] = 2;
+    for (int i = 0; i < 3; i++) { int step = rand() % 16, at[2] = {55 + rand() % 12, 68 + rand() % 7}; agar_set_pool(t, step, at, 2); }
+}
+static ev first[4000];
+static int listen(int k) { run(); until(k); host = false; block(256); CHECK(!hanging() && n_got < 4000); return n_got; }
+static void same_but(const ev *was, int n, int by) { CHECK(n_got == n); for (int i = 0; i < n; i++) if (got[i].b[0] >> 4 == 9 || got[i].b[0] >> 4 == 8) CHECK(got[i].b[1] == was[i].b[1] + by && got[i].b[2] == was[i].b[2] && fabs(got[i].at - was[i].at) < .01 && got[i].b[0] == was[i].b[0]); }
+static void new_key(void) {
+    for (int scale = 0; scale < AGAR_SCALES; scale++) for (int root = 0; root < 12; root++) {
+        busy(scale); agar_track start; int n = listen(32); memcpy(first, got, sizeof *got * (size_t)n); CHECK(ons(0, -1, 0, 32) > 10); memcpy(&start, &T(0), sizeof start);
+        open_par(13); tap(16 + root); CHECK(T(0).v[AP_ROOT] == root); int by = home(root) - home(9); listen(32); same_but(first, n, by);
+        if (by) CHECK(strstr(S->detail, by > 0 ? " up: " : " down: ") && strstr(S->detail, "Track 1 moved ")); else CHECK(strstr(S->detail, "stays where it is"));
+        if (root != 9) { tap(UNDO); CHECK(!memcmp(&start, &T(0), sizeof start)); tap(16 + root); }
+        for (int k = 0; k < 9; k++) tap(16 + rand() % 12);  // through other keys and back: the same notes again
+        tap(16 + 9); CHECK(!memcmp(&start, &T(0), sizeof start));
+    }
+    // several tracks together, each from its own key. Mode and drawn notes stay
+    reset(); T(0).v[AP_ROOT] = 0; T(1).v[AP_ROOT] = 7; T(0).notes[0] = 60; T(1).notes[0] = 55; T(2).notes[0] = 57; key(TRK, 1); tap(TRK + 1); key(TRK, 0); open_par(13); tap(16 + 2); CHECK(T(0).notes[0] == 62 && T(1).notes[0] == 62 && T(2).notes[0] == 57 && T(1).v[AP_ROOT] == 2 && T(2).v[AP_ROOT] == 9); CHECK(strstr(S->detail, "Tracks 1 2"));
+    // the circle and the knobs of the window, copying the Scale page, Clear
+    reset(); T(0).notes[0] = 57; agar_do(&c->from_screen, AGAR_DO_ROOT, 0); block(64); CHECK(T(0).v[AP_ROOT] == 0 && T(0).notes[0] == 60); agar_turn(&c->from_screen, AP_ROOT, AGAR_KNOB_START, 0); for (int v = 0; v < 12; v++) agar_turn(&c->from_screen, AP_ROOT, AGAR_KNOB_TURN, v); agar_turn(&c->from_screen, AP_ROOT, AGAR_KNOB_TURN, 4); agar_turn(&c->from_screen, AP_ROOT, AGAR_KNOB_END, 0); block(64); CHECK(T(0).v[AP_ROOT] == 4 && T(0).notes[0] == 64);
+    open_par(13); tap(CLEAR); tap(PAR + 13); CHECK(T(0).v[AP_ROOT] == 9 && T(0).notes[0] == 57);
+    // a round with a root of its own plays in that key, the others stay, and looking at it changes nothing
+    for (int seed = 0; seed < 40; seed++) {
+        busy(rand() % 3 + 1); T(0).v[AP_CYCLES] = 2; T(0).v[AP_RANGE] = 0; T(0).v[AP_RANDOM] = 0; T(0).v[AP_STYLE] = 0; if (seed % 4 == 1) T(0).notes[3] = 126; if (seed % 4 == 2) T(0).notes[0] = 1; agar_track start; int root = rand() % 12, n = listen(32); memcpy(first, got, sizeof *got * (size_t)n); memcpy(&start, &T(0), sizeof start);
+        open_par(3); tap(16 + 1); CHECK(S->cycle == 1); tap(PAR + 13); tap(16 + root); int by = home(root) - home(9); CHECK(T(0).v[AP_ROOT] == 9 && !memcmp(T(0).notes, start.notes, sizeof start.notes) && !memcmp(T(0).lock_notes, start.lock_notes, sizeof start.lock_notes) && (!by || T(0).cycle[1][AP_ROOT] == root));
+        for (int k = 0; k < 6; k++) { tap(rand() % 2 ? PAR + 12 : PAR + 13); block(256); } CHECK(!memcmp(T(0).notes, start.notes, sizeof start.notes) && !memcmp(T(0).lock_notes, start.lock_notes, sizeof start.lock_notes) && !T(0).moved && !T(0).turned);
+        if (seed % 4 == 0) { listen(32); CHECK(n_got == n); int k = 0; for (int i = 0; i < n; i++) if (got[i].b[0] >> 4 == 9) { k++; CHECK(got[i].b[1] == first[i].b[1] + (got[i].at < 15.9 ? 0 : by)); } CHECK(k > 6); }
+        // a note added while the round is chosen is in the key of the round there, and in the track's in the others
+        if (seed % 4 == 3) { S->cycle = 1; agar_roll(&c->from_screen, AGAR_ROLL_TAP, 0, 3, 60, 0); block(64); }
+    }
+    // long drawn notes: whole in a round with a root of its own, and a new root while one sounds leaves nothing hanging
+    reset(); T(0).v[AP_CYCLES] = 2; T(0).v[AP_PULSES] = 0; T(0).cycle_has[1] = 1ull << AP_ROOT; T(0).cycle[1][AP_ROOT] = 0;
+    { int j = agar_slot(&T(0), 2); T(0).locked[j] |= 1u << AL_NOTES; T(0).lock_note_count[j] = 1; T(0).lock_notes[j][0] = (agar_note){.pitch = 57, .steps = 10}; T(0).hand[j] = 1; }
+    listen(32); CHECK(n_got == 4 && got[0].b[1] == 57 && fabs(got[1].at - got[0].at - 5) < .1 && got[2].b[1] == 60 && fabs(got[3].at - got[2].at - 5) < .1);
+    run(); until(5); agar_do(&c->from_screen, AGAR_DO_ROOT, 0); until(16.5); CHECK(!hanging() && n_got == 2 && got[1].b[1] == 57 && got[1].at < 5.2); until(20); CHECK(got[2].b[1] == 60); host = false; block(256); CHECK(!hanging());
+    // a saved song opens as it was
+    static char text_[60000]; busy(1); T(0).v[AP_ROOT] = 4; int size = agar_save(S, text_, sizeof text_); CHECK(size > 0); static agar_song again; agar_song_reset(&again); CHECK(agar_load(&again, text_, size)); CHECK(!memcmp(&again.p.t[0].notes, T(0).notes, 4) && again.p.t[0].v[AP_ROOT] == 4);
+    // at the ends of MIDI: together an octave nearer, or everything stays
+    reset(); T(0).note_count = 2; T(0).notes[0] = 60; T(0).notes[1] = 125; agar_set(&T(0), AP_ROOT, -1, 4); CHECK(T(0).notes[0] == 55 && T(0).notes[1] == 120); reset(); T(0).note_count = 2; T(0).notes[0] = 1; T(0).notes[1] = 126; agar_set(&T(0), AP_ROOT, -1, 4); CHECK(T(0).notes[0] == 1 && T(0).notes[1] == 126);
+    // Biblion shows the same picture, in the new key
+    reset(); T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 0; T(0).v[AP_PULSES] = 5; T(0).notes[0] = 64; tap(BIB); static agar_cell a[128], b[128]; agar_view(c, S, a); agar_do(&c->from_screen, AGAR_DO_ROOT, 5); block(64); key(BIB, 1); key(BIB, 0); if (S->view != AV_ROLL) tap(BIB); agar_view(c, S, b); for (int k = 0; k < 96; k++) CHECK(a[k].color == b[k].color);
+}
+
 int main(void) {
     c = calloc(1, sizeof *c);
-    changing(); keeping(); saving(); rounds(); randomly(); counting(); curves(); anything();
+    new_key(); changing(); keeping(); saving(); rounds(); randomly(); counting(); curves(); anything();
     printf("patterns: all checks pass. A pattern is %d bytes, the core %d KB\n", (int)sizeof(agar_pattern), (int)(sizeof *c / 1024)); agar_free(c); free(c); return 0;
 }

@@ -25,7 +25,7 @@ static const char *const PARAMS[16] = {
     "Changes notes, velocity and length from step to step, the same way every round.",
     "Swing, and playing the whole track early or late.",
     "Which notes the track plays, and moving them up or down.",
-    "Which scale and root the notes have to fit in.",
+    "The scale the notes have to fit in, and its root. A new root moves the whole track to the new key.",
     "Which synth the track plays, and which keyboard it records from.",
     "In which rounds a step or a track plays, and whether it waits for Fill.",
 };
@@ -116,7 +116,7 @@ static const block PITCH_PAGE[] = {
     {1, 3, 16, 16, "Harmony", "Moves one note of the chord by one scale step, another one each time."}, END};
 static const block SCALE_PAGE[] = {
     {1, 1, 1, 16, "Scale", "Tap a scale. Only notes that aren't in it move, to the nearest one that is. If all of them fit already, it sounds the same."},
-    {2, 1, 1, 12, "Root", "The note the scale starts on. It doesn't transpose the track: again only notes that don't fit move."},
+    {2, 1, 1, 12, "Root", "The note the scale starts on. The whole track moves to the new key. The same root always gives the same notes again."},
     {3, 1, 1, 3, "More scales", "Three more, the same way."},
     {4, 1, 1, 12, "Your own", "The 12 notes. Those in the scale have the colors they have in Petri: yellow root, pink 3rd, light blue 5th, green 7th. Tap one to add it or take it out, and it is your own scale, User."}, END};
 static const block CHANNEL_PAGE[] = {

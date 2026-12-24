@@ -143,6 +143,33 @@ int agar_get(const agar_track *t, int param, int step) {
     return j >= 0 && t->locked[j] >> lock & 1 ? t->lock[j][lock] : t->v[param];
 }
 
+// All notes go together, so nothing changes between them. If one of them would leave the range of MIDI, the track lands an
+// octave nearer. If that is no help either, it stays, and its notes go to the nearest ones of the scale.
+static bool can_go(const agar_track *t, int by) {
+    for (int i = 0; i < t->note_count; i++) if (t->notes[i] + by < 0 || t->notes[i] + by > 127) return false;
+    for (int j = 0; j < AGAR_STEPS; j++)
+        for (int i = 0; t->locked[j] >> AL_NOTES & 1 && i < t->lock_note_count[j]; i++)
+            if (t->lock_notes[j][i].pitch + by < 0 || t->lock_notes[j][i].pitch + by > 127) return false;
+    return true;
+}
+int agar_transpose(agar_track *t, int by) {
+    if (!can_go(t, by)) by += by > 0 ? -12 : 12;
+    if (!by || !can_go(t, by)) return 0;
+    for (int i = 0; i < t->note_count; i++) t->notes[i] = (uint8_t)(t->notes[i] + by);
+    for (int j = 0; j < AGAR_STEPS; j++)
+        for (int i = 0; t->locked[j] >> AL_NOTES & 1 && i < t->lock_note_count[j]; i++) t->lock_notes[j][i].pitch = (uint8_t)(t->lock_notes[j][i].pitch + by);
+    return by;
+}
+
+// A new root takes the whole track to the new key. How far goes by agar_home, not by the shortest way: so a root always
+// gives the same notes, whatever roots were tried in between.
+static void new_root(agar_track *t, int root) {
+    int from = agar_home(t);
+    t->v[AP_ROOT] = (int16_t)root;
+    int by = agar_transpose(t, agar_home(t) - from);
+    if (t->turned) t->moved = (int16_t)(t->moved + by);
+}
+
 void agar_set(agar_track *t, int param, int step, int value) {
     const agar_param *p = &AGAR_PARAMS[param];
     value = clamp(value, p->lo, p->hi);
@@ -152,6 +179,8 @@ void agar_set(agar_track *t, int param, int step, int value) {
         int j = agar_slot(t, step);
         t->locked[j] |= (uint16_t)(1u << p->lock);
         t->lock[j][p->lock] = (int16_t)value;
+    } else if (param == AP_ROOT) {
+        new_root(t, value);
     } else {
         t->v[param] = (int16_t)value;
     }

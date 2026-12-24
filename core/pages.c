@@ -124,6 +124,7 @@ static int normal(int param, int track) { return param == AP_CHANNEL ? track + 1
 
 // Gives a parameter its value on everything chosen. by: go up or down by that much instead.
 static void put(agar_song *s, int param, int value, int by) {
+    int home = agar_home(&s->p.t[s->cur]);
     for (int i = 0; i < AGAR_TRACKS; i++) {
         if (!chosen(s, i)) continue;
         agar_track *t = &s->p.t[i];
@@ -135,6 +136,7 @@ static void put(agar_song *s, int param, int value, int by) {
         }
     }
     if (param == AP_STEPS) for (int j = s->p.t[s->cur].v[AP_STEPS]; j < AGAR_STEPS; j++) drop_step(s, j);  // steps that are gone
+    if (param == AP_ROOT && s->roll_low) s->roll_low = clamp(s->roll_low + agar_home(&s->p.t[s->cur]) - home, 0, 127);  // Biblion goes along, so its picture stays the same
 }
 
 // Back to normal, or a step's own value taken away.
@@ -147,7 +149,8 @@ static void unset(agar_song *s, int param) {
         if (s->step >= 0 && lock >= 0) continue;
         if (s->in && agar_cycled(param) && s->in <= t->v[AP_CYCLES]) {  // one round: like the others again
             t->cycle_has[s->in - 1] &= ~(1ull << param);
-            t->v[param] = s->came[i][param] = s->base[i][param];
+            if (param == AP_ROOT) agar_set(t, param, -1, s->base[i][param]); else t->v[param] = s->base[i][param];
+            s->came[i][param] = s->base[i][param];
         } else agar_set(t, param, -1, normal(param, i));
     }
 }
@@ -579,7 +582,7 @@ static int all_notes(const agar_track *t, int out[AGAR_POOL * (AGAR_STEPS + 1)])
     return count;
 }
 
-// A scale or a root moves only the notes that don't fit. This says which, and plays them while the music is stopped.
+// A scale moves only the notes that don't fit, a root moves all of them. This says how, and plays them while the music is stopped.
 static void say_moved(ctx *x, const int *was, int count) {
     int now[AGAR_POOL * (AGAR_STEPS + 1)], n[AGAR_POOL], heard = 0, notes = 0, moved = 0, from = 0, to = 0;
     bool seen[128] = {false}, there[128] = {false};
@@ -592,8 +595,13 @@ static void say_moved(ctx *x, const int *was, int count) {
         if (was[i] == now[i]) continue;
         if (!moved++) { from = was[i]; to = now[i]; }
     }
-    char a[6], b[6];
-    if (!moved) DETAIL(x->s, notes > 1 ? "All %d notes of track %d fit, so it sounds the same" : "The %d note of track %d fits, so it sounds the same", notes, x->track + 1);
+    char a[6], b[6], who[48];
+    if (x->r == 1) {
+        whom(x->s, false, who, sizeof who);
+        if (moved) { note_name(from, a); note_name(to, b); }
+        if (!moved) DETAIL(x->s, "%s stay%s where %s", who, x->s->more_tracks ? "" : "s", x->s->more_tracks ? "they are" : "it is");
+        else DETAIL(x->s, "%s moved %d half step%s %s: %s is now %s", who, abs(to - from), abs(to - from) > 1 ? "s" : "", to > from ? "up" : "down", a, b);
+    } else if (!moved) DETAIL(x->s, notes > 1 ? "All %d notes of track %d fit, so it sounds the same" : "The %d note of track %d fits, so it sounds the same", notes, x->track + 1);
     else {
         note_name(from, a);
         note_name(to, b);
@@ -1251,7 +1259,7 @@ static void copy_param(agar_track *to, const agar_track *from, int par) {
     for (int i = 0; i < 4; i++) {
         if (all[i] < 0) continue;
         int lock = AGAR_PARAMS[all[i]].lock;
-        to->v[all[i]] = from->v[all[i]];
+        if (all[i] == AP_ROOT) agar_set(to, AP_ROOT, -1, from->v[AP_ROOT]); else to->v[all[i]] = from->v[all[i]];
         if (lock >= 0) for (int j = 0; j < AGAR_STEPS; j++) {
             int a = agar_slot(from, j), b = agar_slot(to, j);
             to->locked[b] = (uint16_t)((to->locked[b] & ~(1u << lock)) | (from->locked[a] & 1u << lock));
@@ -1873,7 +1881,7 @@ void agar_pages_do(agar_core *c, int command, int value) {  // buttons on the sc
     if (s->latch == LATCH_CTRL && s->view == AV_KEYS) s->latch = LATCH_NONE;
     if (command == AGAR_DO_ROOT || command == AGAR_DO_SCALE) {
         if (!c->knob_open) agar_keep(c);
-        agar_set(t, command == AGAR_DO_ROOT ? AP_ROOT : AP_SCALE, -1, value);
+        put(s, command == AGAR_DO_ROOT ? AP_ROOT : AP_SCALE, value, 0);
         if (!c->knob_open) agar_remember(c);
     }
     agar_teach(s, &c->lesson);

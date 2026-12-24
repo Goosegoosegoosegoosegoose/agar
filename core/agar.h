@@ -113,6 +113,8 @@ typedef struct {
     agar_note lock_notes[AGAR_STEPS][AGAR_POOL];
     uint8_t lock_note_count[AGAR_STEPS];
     int16_t cycle[16][AP_COUNT];
+    int16_t moved;           // only while a round is in the track (turned): how far its own root has moved the notes
+    bool turned;
 } agar_track;
 
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
@@ -184,6 +186,7 @@ int agar_get(const agar_track *t, int param, int step);  // step -1 = the track'
 void agar_set(agar_track *t, int param, int step, int value);
 bool agar_hit(const agar_track *t, int step);
 int agar_home(const agar_track *t);  // the root nearest to middle C
+int agar_transpose(agar_track *t, int by);  // every note of the track, all by the same amount. Returns how far they went
 int agar_pool(const agar_track *t, int step, int out[AGAR_POOL]);  // the notes, transposed and in the scale
 void agar_set_pool(agar_track *t, int step, const int *heard, int count);
 uint16_t agar_scale(const agar_track *t);              // pitch classes, bit 0 = C

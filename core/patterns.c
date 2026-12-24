@@ -24,7 +24,8 @@ bool agar_cycled(int param) {
 
 void agar_as_round(agar_track *t, int round) {
     if (round < 0 || round >= t->v[AP_CYCLES]) return;
-    for (int p = 0; p < AP_COUNT; p++) if (t->cycle_has[round] >> p & 1) t->v[p] = t->cycle[round][p];
+    for (int p = 0; p < AP_COUNT; p++) if (p != AP_ROOT && t->cycle_has[round] >> p & 1) t->v[p] = t->cycle[round][p];
+    if (t->cycle_has[round] >> AP_ROOT & 1) agar_set(t, AP_ROOT, -1, t->cycle[round][AP_ROOT]);  // all its notes, in the key of the round
 }
 
 void agar_cycle_in(agar_song *s, int round) {
@@ -32,9 +33,19 @@ void agar_cycle_in(agar_song *s, int round) {
     s->in = round + 1;
     for (int i = 0; i < AGAR_TRACKS; i++) {
         memcpy(s->base[i], s->p.t[i].v, sizeof s->base[i]);
+        s->p.t[i].turned = true;
+        s->p.t[i].moved = 0;
         agar_as_round(&s->p.t[i], round);
         memcpy(s->came[i], s->p.t[i].v, sizeof s->came[i]);
     }
+}
+
+// The notes as they are in the other rounds. Those that were there before fit for certain, one that was added may not.
+static uint8_t in_midi(int pitch) { return (uint8_t)(pitch < 0 ? pitch + 12 : pitch > 127 ? pitch - 12 : pitch); }
+static void back(agar_track *t, int by) {
+    for (int i = 0; i < t->note_count; i++) t->notes[i] = in_midi(t->notes[i] - by);
+    for (int j = 0; j < AGAR_STEPS; j++)
+        for (int i = 0; t->locked[j] >> AL_NOTES & 1 && i < t->lock_note_count[j]; i++) t->lock_notes[j][i].pitch = in_midi(t->lock_notes[j][i].pitch - by);
 }
 
 void agar_cycle_out(agar_song *s) {
@@ -44,6 +55,9 @@ void agar_cycle_out(agar_song *s) {
     for (int i = 0; i < AGAR_TRACKS; i++) {
         agar_track *t = &s->p.t[i];
         bool there = round < s->base[i][AP_CYCLES];
+        if (there && t->moved) back(t, t->moved);
+        t->moved = 0;
+        t->turned = false;
         for (int p = 0; p < AP_COUNT && there; p++) {
             if (!agar_cycled(p)) continue;
             if (t->v[p] != s->came[i][p]) { t->cycle_has[round] |= 1ull << p; t->cycle[round][p] = t->v[p]; }
