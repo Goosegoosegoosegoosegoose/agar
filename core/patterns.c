@@ -7,13 +7,12 @@
 // the track's own values. While one round is chosen, its values are put into the track before a key or knob does anything
 // (agar_cycle_in) and taken out again afterwards (agar_cycle_out). So nothing else has to know about it.
 #include "agar.h"
+#include "say.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define SAY(s, detail_, ...) do { snprintf((s)->title, sizeof (s)->title, __VA_ARGS__); snprintf((s)->detail, sizeof (s)->detail, "%s", detail_); } while (0)
-#define DETAIL(s, ...) snprintf((s)->detail, sizeof (s)->detail, __VA_ARGS__)
 
 // ---------------------------------------------------------------- rounds
 
@@ -159,8 +158,9 @@ static void arrive(agar_core *c, int sheet) {  // the song is this pattern now: 
 void agar_sheet_go(agar_core *c) {  // the engine calls it when the time has come
     agar_song *s = &c->song;
     int to = s->next_sheet;
-    char what[24];
+    char what[24], from[24];
     if (to < 0) return;
+    name(s->sheet, from);
     agar_cycle_out(s);
     agar_rec_flush(c);
     keep(c, s->sheet, s->temp ? &c->original : &s->p);
@@ -169,6 +169,8 @@ void agar_sheet_go(agar_core *c) {  // the engine calls it when the time has com
     arrive(c, to);
     name(to, what);
     SAY(s, full(s, to) ? "" : "It is empty, with the same channels, sounds and scale", "Playing %s", what);
+    from[0] = 'P';
+    agar_tell(s, "", from, what);
 }
 
 static void set_aside(agar_core *c, int sheet) {  // one Undo brings back a pattern that isn't playing
@@ -183,15 +185,15 @@ bool agar_sheet_undo(agar_core *c) {
     if (!agar_sheet_undoes(c)) return false;
     keep(c, c->lost_sheet, c->lost_full ? &c->lost : NULL);
     name(c->lost_sheet, what);
-    SAY(&c->song, "", "Undone, %s", what);
+    DONE(&c->song, "", "Undone, %s", what);
     c->lost_sheet = -1;
     c->dirty = true;
     return true;
 }
 bool agar_sheet_undoes(const agar_core *c) { return c->lost_sheet >= 0 && c->lost_at == c->changes; }
 
-static const char *const WAITS[AGAR_WAITS] = {"at once", "on the next beat", "on the next bar", "in 2 bars at most", "in 4 bars at most", "in 8 bars at most"};
-const double AGAR_WAIT[AGAR_WAITS] = {0, 4, 16, 32, 64, 128};
+static const char *const WAITS[AGAR_WAIT_COUNT] = {"at once", "on the next beat", "on the next bar", "in 2 bars at most", "in 4 bars at most", "in 8 bars at most"};
+const double AGAR_WAIT[AGAR_WAIT_COUNT] = {0, 4, 16, 32, 64, 128};
 
 void agar_sheet_press(agar_core *c, int sheet) {  // a pattern's key: go there, or Clear or Copy it
     agar_song *s = &c->song;
@@ -199,18 +201,18 @@ void agar_sheet_press(agar_core *c, int sheet) {  // a pattern's key: go there, 
     name(sheet, what);
     agar_cycle_out(s);
     if (s->latch == LATCH_CLEAR) {
-        if (!agar_sheet_full(s, sheet)) { SAY(s, "", "Nothing in %s", what); return; }
+        if (!agar_sheet_full(s, sheet)) { NO(s, "Only a pattern that holds something can be cleared or copied", "Nothing in %s", what); return; }
         if (sheet == s->sheet) { fresh(&s->p); s->step = s->cycle = -1; s->more_steps = 0; }
         else { set_aside(c, sheet); keep(c, sheet, NULL); }
-        SAY(s, "Undo brings it back", "Cleared %s", what);
+        DONE(s, "Undo brings it back", "Cleared %s", what);
         return;
     }
     if (s->latch == LATCH_COPY) {
         if (s->copy != COPY_SHEET) {
-            if (!agar_sheet_full(s, sheet)) { SAY(s, "", "Nothing in %s", what); return; }
+            if (!agar_sheet_full(s, sheet)) { NO(s, "Only a pattern that holds something can be cleared or copied", "Nothing in %s", what); return; }
             s->copy = COPY_SHEET;
             s->copy_what = sheet;
-            SAY(s, "Now tap the patterns it goes to", "Copied %s", what);
+            WAITS(s, UNTIL_COPIED, "Now tap the patterns it goes to", "Copied %s", what);
             return;
         }
         if (sheet == s->copy_what || !agar_sheet_full(s, s->copy_what)) return;
@@ -218,7 +220,7 @@ void agar_sheet_press(agar_core *c, int sheet) {  // a pattern's key: go there, 
         if (sheet == s->sheet) { memcpy(&s->p, p, sizeof s->p); s->step = s->cycle = -1; s->more_steps = 0; }
         else { set_aside(c, sheet); keep(c, sheet, p); }
         name(s->copy_what, from);
-        SAY(s, "Undo takes it back", "Copied %s to %s", from, what);
+        DONE(s, "Undo takes it back", "Copied %s to %s", from, what);
         return;
     }
     if (sheet == s->sheet) {
@@ -232,13 +234,13 @@ void agar_sheet_press(agar_core *c, int sheet) {  // a pattern's key: go there, 
         keep(c, was, &c->original);
         arrive(c, sheet);
         name(was, from);
-        SAY(s, "", "Your changes are %s now", what);
+        DONE(s, "", "Your changes are %s now", what);
         DETAIL(s, "%s is as it was before Temp", from);
         s->detail[0] = (char)(s->detail[0] & ~0x20);
         return;
     }
     s->next_sheet = sheet;
     c->sheet_asked = true;
-    SAY(s, "Tap the pattern that plays now to stay", "Next: %s", what);
+    WAITS(s, UNTIL_SHEET, "Tap the pattern that plays now to stay", "Next: %s", what);
     if (atomic_load(&c->running)) DETAIL(s, "It comes %s", WAITS[s->wait]);
 }

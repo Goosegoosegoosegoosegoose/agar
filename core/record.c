@@ -9,6 +9,7 @@
 //
 // Audio thread, except agar_curve_text and agar_curve_word, which only look, and the drawing of curves, which is the screen's.
 #include "agar.h"
+#include "say.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +19,6 @@
 #define FIRST_GAP .04     // a curve starts with this much between two points, in 16ths. If it gets full, it doubles
 #define PASSED .03        // a step has gone by when it began this long ago
 
-#define SAY(s, detail_, ...) do { snprintf((s)->title, sizeof (s)->title, __VA_ARGS__); snprintf((s)->detail, sizeof (s)->detail, "%s", detail_); } while (0)
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
 
 // ---------------------------------------------------------------- curves
@@ -188,11 +188,13 @@ bool agar_curve_send(agar_core *c, int track, int step, int pitch, const agar_cu
 static void take_curve(agar_core *c) {
     if (atomic_load(&c->curve_state) != 1 || c->roll.open) return;
     bool alone = !c->knob_open;
+    if (alone) agar_answer_before(c, ANSWER_WHOLE);
     if (alone) agar_keep(c);
     agar_cycle_in(&c->song, c->song.cycle);
     if (agar_roll_curve(c, c->curve_track, c->curve_step, c->curve_pitch, keep_curve(c, &c->curve_new))) SAY(&c->song, "Undo brings the old one back", "New curve on step %d", c->curve_step + 1);
     agar_cycle_out(&c->song);
     if (alone) agar_remember(c);
+    if (alone) agar_answer_after(c, ANSWER_WHOLE);
     c->dirty = true;
     atomic_store(&c->curve_state, 0);
 }

@@ -43,7 +43,7 @@ static void changing(void) {
     T(0).v[AP_PULSES] = 8; T(0).notes[0] = 72; tap(0); CHECK(S->sheet == 0 && T(0).v[AP_PULSES] == 16 && T(1).v[AP_PULSES] == 4 && S->full[0] == 0x11);
     // while it plays: exactly on the bar, whatever the block size is
     static const double WAIT[] = {0, 4, 16, 32, 64, 128};
-    for (int w = 0; w < AGAR_WAITS; w++) for (int size = 0; size < 4; size++) {
+    for (int w = 0; w < AGAR_WAIT_COUNT; w++) for (int size = 0; size < 4; size++) {
         reset(); T(0).v[AP_PULSES] = 16; tap(PATTERN); tap(3); T(0).v[AP_PULSES] = 16; T(0).notes[0] = 72; T(0).v[AP_DELAY] = 0; tap(0); tap(48 + w); CHECK(S->wait == w);
         run(); double ask = 5.3 + size * 3.1; until(ask); agar_key(&c->from_link, 3, 1); agar_key(&c->from_link, 3, 0); static const uint32_t SIZE[] = {64, 256, 1024, 4096}; while (now_ < 150 * SIXTEENTH) block(SIZE[size]);
         double at = WAIT[w] ? ceil(ask / WAIT[w]) * WAIT[w] : ceil(ask); CHECK(S->sheet == 3);

@@ -420,7 +420,7 @@ static void together(void) {
     // a track that gets shorter lets go of steps it no longer has
     T(0).v[AP_STEPS] = 32; pick(20); agar_turn(&c->from_screen, AP_STEPS, AGAR_KNOB_TURN, 16); block(64); CHECK(T(0).v[AP_STEPS] == 16 && c->song.step == -1);
     // things a step can't have for itself stay as they are
-    pick(4); tap(CTL + 5); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 4 && !strcmp(c->song.title, "Pulses belongs to the whole track")); tap(4);
+    pick(4); tap(CTL + 5); tap(PAR + 1); CHECK(T(0).v[AP_PULSES] == 4 && !strcmp(c->song.title, "Pulses belong to the whole track")); tap(4);
 
     // Copy: a track, onto as many as you like. It stays on its own channel, and muted if it was
     reset(); solo(12, 5); T(0).v[AP_RANGE] = 6; agar_set(&T(0), AP_SUSTAIN, 3, 40); T(3).mute = 1; tap(CTL + 6); tap(CTL + 5); CHECK(c->song.latch == LATCH_COPY); look(); CHECK(!strcmp(seen[CTL + 5].label, "Copy") && seen[CTL + 5].color % 8 == 7 && seen[CTL + 6].color % 8 == 7);

@@ -550,6 +550,7 @@ static void pulse(agar_core *c, sink *o, int track, const spot *p, double at) {
 // ---------------------------------------------------------------- one block of audio
 
 static void publish(agar_core *c) {
+    agar_answer_sync(c);
     atomic_fetch_add(&c->published_seq, 1);
     memcpy(&c->published, &c->song, sizeof c->song);
     atomic_fetch_add(&c->published_seq, 1);
@@ -579,7 +580,18 @@ void agar_free(agar_core *c) {
     free(atomic_exchange(&c->incoming_library, NULL));
 }
 
+static int phase_of(uint32_t v) {  // a knob or a note that is held is one change, from its start to its end
+    static const int KNOB[4] = {ANSWER_ON, ANSWER_START, ANSWER_END, ANSWER_ON};
+    if (v >> 31) return KNOB[v >> 17 & 3];
+    if (v >> 30) return (v >> 16 & 0xFF) == AGAR_DO_SHAPE ? ANSWER_SLIDE : ANSWER_WHOLE;
+    if (v >> 29) { int command = v >> 25 & 15; return command == AGAR_ROLL_START ? ANSWER_START : command == AGAR_ROLL_MOVE || command == AGAR_ROLL_LONG || command == AGAR_ROLL_LOUD ? ANSWER_ON : command == AGAR_ROLL_END || command == AGAR_ROLL_CANCEL ? ANSWER_END : ANSWER_WHOLE; }
+    return v >> 28 ? KNOB[v >> 26 & 3] : ANSWER_WHOLE;
+}
+
 static void take(agar_core *c, sink *o, uint32_t v) {
+    int phase = phase_of(v);
+    if (phase == ANSWER_ON && !c->in_run) phase = ANSWER_WHOLE;
+    agar_answer_before(c, phase);
     agar_cycle_in(&c->song, c->song.cycle);
     if (v >> 31) agar_pages_knob(c, v >> 16 & 1, v >> 17 & 3, (int16_t)(v & 0xFFFF));
     else if (v >> 30) agar_pages_do(c, v >> 16 & 0xFF, (int16_t)(v & 0xFFFF));
@@ -588,6 +600,7 @@ static void take(agar_core *c, sink *o, uint32_t v) {
     else agar_pages_key(c, v & 0x7F, v & 0x100);
     agar_cycle_out(&c->song);
     if (c->song.cycle >= c->song.p.t[c->song.cur].v[AP_CYCLES]) c->song.cycle = -1;  // another track, or fewer rounds
+    agar_answer_after(c, phase);
     c->edits++;
     if (c->live) play_live(c, o);
 }
@@ -720,7 +733,9 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         else if (jumped && wait) c->sheet_at = ceil(pos / wait - 1e-6) * wait;
         c->sheet_asked = false;
         if (!running || !wait || c->sheet_at <= pos + 1e-6) {
+            agar_answer_before(c, ANSWER_WHOLE);
             agar_sheet_go(c);
+            agar_answer_after(c, ANSWER_WHOLE);
             for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
             for (int i = 0; i < AGAR_TRACKS; i++) c->pass_known[i] = false;
             jumped = running;  // where each track is now has to be found again
@@ -771,7 +786,9 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
         } else if (kind == 7) {
             count_beat(c, &o, best);
         } else if (kind == 6) {
+            agar_answer_before(c, ANSWER_WHOLE);
             agar_sheet_go(c);
+            agar_answer_after(c, ANSWER_WHOLE);
             for (int i = 0; i < AGAR_ECHOES; i++) c->echoes[i].active = false;
             for (int i = 0; i < c->voice_count; i++) {  // a long drawn note belongs to the old pattern
                 agar_voice *v = &c->voices[i];

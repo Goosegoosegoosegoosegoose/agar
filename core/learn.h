@@ -196,6 +196,7 @@ bool agar_practice_control(struct agar_core *c, int x);          // false if the
 bool agar_practice_do(struct agar_core *c, int command, int value);
 void agar_practice_tick(struct agar_core *c);
 void agar_practice_loaded(struct agar_core *c);                  // another song was opened
+void agar_practice_say(struct agar_core *c);                     // its words, again
 void agar_practice_stop(struct agar_core *c);                    // nothing of ours sounds any more
 double agar_practice_next(struct agar_core *c);                  // when something is due, or INFINITY
 bool agar_practice_cue(struct agar_core *c, double at, agar_cue *out);

@@ -9,6 +9,7 @@
 //
 // A change is always worked out again from how the track was, so it can spread and be pulled back.
 #include "agar.h"
+#include "say.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,8 +19,6 @@ enum { ADD, SAME, PITCH, LENGTH };  // add an amount, give all the same value, m
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int in_midi(int pitch) { while (pitch > 127) pitch -= 12; while (pitch < 0) pitch += 12; return pitch; }
-#define SAY(s, detail_, ...) do { snprintf((s)->title, sizeof (s)->title, __VA_ARGS__); snprintf((s)->detail, sizeof (s)->detail, "%s", detail_); } while (0)
-#define DETAIL(s, ...) snprintf((s)->detail, sizeof (s)->detail, __VA_ARGS__)
 
 static int kind_of(const agar_note_menu *m) {
     return m->param == AP_PITCH ? PITCH : m->param == AP_SUSTAIN && m->pitch >= 0 ? LENGTH : m->param == AP_VELOCITY || m->param == AP_TIMING ? ADD : SAME;
@@ -216,34 +215,40 @@ static void name_of(agar_core *c, int pitch, char out[8]) {
     agar_spelled(&c->lesson, pitch, out);
 }
 
+static void value_now(const agar_core *c, char *value, size_t size) {  // of what is chosen in row 6, as far as it goes now
+    const agar_track *t = &c->song.p.t[c->song.cur];
+    const agar_note_menu *m = &c->song.note;
+    int kind = kind_of(m);
+    value[0] = 0;
+    if (kind == PITCH) {
+        if (m->octaves) snprintf(value, size, "%+d octave%s", m->octaves, abs(m->octaves) > 1 ? "s" : "");
+        if (m->amount) snprintf(value + strlen(value), size - strlen(value), "%s%+d step%s", m->octaves ? ", " : "", m->amount, abs(m->amount) > 1 ? "s" : "");
+        if (!m->octaves && !m->amount) snprintf(value, size, "as it was");
+    } else if (kind == LENGTH) {
+        int long_ = m->reach == REACH_NOTE ? now(t, m) : m->value;
+        if (m->reach == REACH_NOTE || m->has) snprintf(value, size, "%d step%s", long_, long_ > 1 ? "s" : "");
+    } else if (kind == ADD && m->reach != REACH_NOTE) {
+        if (m->amount) snprintf(value, size, "%+d", m->amount); else snprintf(value, size, "as it was");
+    } else if (m->reach == REACH_NOTE || m->has) {
+        agar_format(m->param, m->reach == REACH_NOTE ? now(t, m) : m->value, value, size);
+    }
+}
+static const char *name_now(const agar_note_menu *m) { return kind_of(m) == PITCH ? "Pitch" : kind_of(m) == LENGTH ? "Length" : AGAR_PARAMS[m->param].name; }
+
 static void say_now(agar_core *c) {
     agar_song *s = &c->song;
     const agar_track *t = &s->p.t[s->cur];
     agar_note_menu *m = &s->note;
     static const char *const FAR[REACH_COUNT] = {"", "This beat", "This bar", "To the end of the next bar", "The next three bars too", "Here in every bar", "The whole track"};
-    char value[32] = "", who[64], note[8];
-    const char *name = AGAR_PARAMS[m->param].name;
-    int kind = kind_of(m), count = 0;
+    char value[32], who[64], note[8];
+    int count = 0;
     for (int step = 0; step < t->v[AP_STEPS]; step++) count += agar_hit(t, step) && reached(t, m, step);
-    if (kind == PITCH) {
-        name = "Pitch";
-        if (m->octaves) snprintf(value, sizeof value, "%+d octave%s", m->octaves, abs(m->octaves) > 1 ? "s" : "");
-        if (m->amount) snprintf(value + strlen(value), sizeof value - strlen(value), "%s%+d step%s", m->octaves ? ", " : "", m->amount, abs(m->amount) > 1 ? "s" : "");
-        if (!m->octaves && !m->amount) snprintf(value, sizeof value, "as it was");
-    } else if (kind == LENGTH) {
-        name = "Length";
-        int long_ = m->reach == REACH_NOTE ? now(t, m) : m->value;
-        if (m->reach == REACH_NOTE || m->has) snprintf(value, sizeof value, "%d step%s", long_, long_ > 1 ? "s" : "");
-    } else if (kind == ADD && m->reach != REACH_NOTE) {
-        if (m->amount) snprintf(value, sizeof value, "%+d", m->amount); else snprintf(value, sizeof value, "as it was");
-    } else if (m->reach == REACH_NOTE || m->has) {
-        agar_format(m->param, m->reach == REACH_NOTE ? now(t, m) : m->value, value, sizeof value);
-    }
+    value_now(c, value, sizeof value);
     if (m->reach == REACH_NOTE && single(m)) { name_of(c, m->pitch, note); snprintf(who, sizeof who, "%s on step %d only", note, m->step + 1); }
     else if (m->reach == REACH_NOTE) snprintf(who, sizeof who, "Step %d only", m->step + 1);
     else if (m->reach == REACH_TRACK && !m->same) snprintf(who, sizeof who, "All of track %d", s->cur + 1);
     else snprintf(who, sizeof who, "%s, %d %s%s", FAR[m->reach], count, m->same ? "with this pitch" : count > 1 ? "steps with notes" : "step with notes", "");
-    SAY(s, "", "%s %s", name, value);
+    SAY(s, "", "%s %s", name_now(m), value);
     DETAIL(s, "%s%s", who, m->reach == REACH_NOTE ? "" : changes(m) ? ". Tap Note to pull it back" : ". Now tap a value");
 }
 
@@ -328,8 +333,10 @@ static void change(agar_core *c, int x) {
     agar_track *t = &s->p.t[s->cur];
     agar_note_menu *m = &s->note, old = *m;
     int value;
+    char was[32], is[32];
     if (!value_at(t, m, m->param, x, &value)) return;
     c->note.touched = true;
+    value_now(c, was, sizeof was);
     if (kind_of(m) == PITCH && x < 5) m->octaves = value;
     else if (kind_of(m) == ADD && m->reach == REACH_NOTE) m->amount = value - now(single(m) ? &c->note.taken : &c->note.was, m);
     else if (kind_of(m) <= PITCH && kind_of(m) != SAME) m->amount = value;
@@ -337,7 +344,7 @@ static void change(agar_core *c, int x) {
     if (!apply(c)) {
         *m = old;
         apply(c);
-        SAY(s, "One of the notes would leave the keyboard", "That is as far as it goes");
+        NO(s, "One of the notes would leave the keyboard", "That is as far as it goes");
         return;
     }
     if (kind_of(m) == PITCH) {
@@ -348,6 +355,8 @@ static void change(agar_core *c, int x) {
         }
     }
     say_now(c);
+    value_now(c, is, sizeof is);
+    agar_tell(s, name_now(m), was, is);
 }
 
 static void unset(agar_core *c, int param) {  // back to what the track has, or for the whole track back to normal
@@ -355,7 +364,9 @@ static void unset(agar_core *c, int param) {  // back to what the track has, or 
     agar_track *t = &s->p.t[s->cur];
     agar_note_menu *m = &s->note;
     int lock = AGAR_PARAMS[param].lock;
+    char was[32], is[32];
     choose(c, param);
+    value_now(c, was, sizeof was);
     c->note.touched = true;
     if (m->reach == REACH_TRACK && !m->same) t->v[param] = AGAR_PARAMS[param].normal;
     for (int step = 0; step < t->v[AP_STEPS]; step++) {
@@ -371,6 +382,8 @@ static void unset(agar_core *c, int param) {  // back to what the track has, or 
     }
     begin(c);
     say_now(c);
+    value_now(c, is, sizeof is);
+    if (is[0] && was[0]) agar_tell(s, name_now(m), was, is);
     DETAIL(s, m->reach == REACH_TRACK && !m->same ? "Back to normal, on all of track %d" : "Like the rest of track %d again", s->cur + 1);
 }
 
@@ -382,7 +395,7 @@ static void only_same(agar_core *c) {
     if (!apply(c)) {
         *m = old;
         apply(c);
-        SAY(s, "One of the notes would leave the keyboard", "It can't go that far");
+        NO(s, "One of the notes would leave the keyboard", "It can't go that far");
         return;
     }
     say_now(c);
@@ -394,10 +407,10 @@ static void stretch(agar_core *c, int reach) {
     agar_track *t = &s->p.t[s->cur];
     agar_note_menu *m = &s->note, old = *m;
     int n = t->v[AP_STEPS];
-    if ((reach == REACH_EVERY || reach == REACH_THREE) && n <= bar_steps(t)) { SAY(s, "Tap Next bar twice to make another one", "Track %d has one bar", s->cur + 1); return; }
+    if ((reach == REACH_EVERY || reach == REACH_THREE) && n <= bar_steps(t)) { NO(s, "Tap Next bar twice to make another one", "Track %d has one bar", s->cur + 1); return; }
     if ((reach == REACH_NEXT || reach == REACH_THREE) && !next_bar(t, m->step)) {
-        if (n > bar_steps(t)) { SAY(s, "This is the last bar of the track", "No next bar"); return; }
-        if (!m->armed) { m->armed = true; SAY(s, "Tap again to play its steps twice, so there is one", "Track %d has one bar", s->cur + 1); return; }
+        if (n > bar_steps(t)) { NO(s, "This is the last bar of the track", "No next bar"); return; }
+        if (!m->armed) { m->armed = true; WAITS(s, UNTIL_ARMED, "Tap again to play its steps twice, so there is one", "Track %d has one bar", s->cur + 1); return; }
         twice(s, t, true);
         twice(s, &c->note.was, false);
         twice(s, &c->note.taken, false);
@@ -408,7 +421,7 @@ static void stretch(agar_core *c, int reach) {
     if (!apply(c)) {
         *m = old;
         apply(c);
-        SAY(s, "One of the notes would leave the keyboard", "It can't go that far");
+        NO(s, "One of the notes would leave the keyboard", "It can't go that far");
         return;
     }
     m->armed = false;
@@ -430,7 +443,7 @@ void agar_note_press(agar_core *c, int key) {  // rows 1-6 and the left half of 
         int step = key;
         if (step >= t->v[AP_STEPS]) return;
         for (int i = 0; i < t->v[AP_STEPS] && agar_tied(t, step); i++) step = (step + t->v[AP_STEPS] - 1) % t->v[AP_STEPS];
-        if (!agar_hit(t, step)) { SAY(s, "Tap a lit one to go to it", "No note on step %d", key + 1); return; }
+        if (!agar_hit(t, step)) { NO(s, "Tap a lit one to go to it", "No note on step %d", key + 1); return; }
         agar_note_open(c, step, -1, -1);
         return;
     }
@@ -443,7 +456,7 @@ void agar_note_press(agar_core *c, int key) {  // rows 1-6 and the left half of 
         agar_key_params(x, &first, &second);
         if (first < 0) return;
         if (other && second >= 0 && AGAR_PARAMS[second].lock >= 0) first = second;
-        if (AGAR_PARAMS[first].lock < 0) { SAY(s, "It is on its own page, outside this menu", "%s belongs to the whole track", AGAR_PARAMS[first].name); return; }
+        if (AGAR_PARAMS[first].lock < 0) { NO(s, "It is on its own page, outside this menu", "%s belong%s to the whole track", AGAR_PARAMS[first].name, agar_many(AGAR_PARAMS[first].name) ? "" : "s"); return; }
         s->par = x;
     } else {
         first = m->param;
@@ -490,7 +503,7 @@ void agar_note_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) 
     const agar_track *t = &s->p.t[s->cur];
     const agar_note_menu *m = &s->note;
     int playing = atomic_load(&c->at_step[s->cur]), first, second, hue = 0, param = m->param;
-    bool other = s->latch == LATCH_CTRL, on_off = atomic_load(&c->now_ms) / 220 % 2;
+    bool other = s->latch == LATCH_CTRL, on_off = atomic_load(&c->now_ms) / AGAR_BLINK_MS % 2;
     for (int step = 0; step < 64; step++) {
         char number[8], value[5] = "";
         snprintf(number, sizeof number, "%d", step + 1);

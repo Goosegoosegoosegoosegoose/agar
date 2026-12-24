@@ -11,6 +11,7 @@
 //
 // The screen's big roll (biblion.c) changes the same notes with messages of its own, see agar_roll_do.
 #include "agar.h"
+#include "say.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,8 +31,6 @@ static int in_midi(int pitch) {
     return pitch;
 }
 
-#define SAY(s, detail_, ...) do { snprintf((s)->title, sizeof (s)->title, __VA_ARGS__); snprintf((s)->detail, sizeof (s)->detail, "%s", detail_); } while (0)
-#define DETAIL(s, ...) snprintf((s)->detail, sizeof (s)->detail, __VA_ARGS__)
 
 static void spell(agar_core *c, int pitch, char out[8]) {
     agar_teach(&c->song, &c->lesson);
@@ -257,8 +256,8 @@ static void take_away(const agar_core *c, agar_track *t, int track, int step, in
 static bool draw(agar_song *s, agar_track *t, int step, int pitch, agar_note as) {
     int j = agar_slot(t, step), keep = kept(t, step, pitch);
     bool own = agar_own(t, step), fresh = !agar_hit(t, step) || (!own && mono(t, step));
-    if (keep < 0) { SAY(s, "Transpose moves it off the keyboard", "That is as far as it goes"); return false; }
-    if (!fresh && (own ? t->lock_note_count[j] : t->note_count) == AGAR_POOL) { SAY(s, "Take one out first", "8 notes is the limit"); return false; }
+    if (keep < 0) { NO(s, "Transpose moves it off the keyboard", "That is as far as it goes"); return false; }
+    if (!fresh && (own ? t->lock_note_count[j] : t->note_count) == AGAR_POOL) { NO(s, "Take one out first", "8 notes is the limit"); return false; }
     if (fresh) t->lock_note_count[j] = 0;
     else if (!own) take_over(t, step, -1);
     t->locked[j] |= 1u << AL_NOTES;
@@ -288,6 +287,13 @@ static void say_length(agar_core *c, const agar_track *t, int step, int pitch, i
     char name[8];
     spell(c, pitch, name);
     SAY(&c->song, but(t, step), "%s: %d step%s long", name, steps, steps > 1 ? "s" : "");
+    agar_rolled old;
+    if (look(c, &c->was.p.t[t - c->song.p.t], (int)(t - c->song.p.t), step, pitch, &old)) {
+        char was[24], now[24];
+        snprintf(was, sizeof was, "%d step%s", old.steps, old.steps > 1 ? "s" : "");
+        snprintf(now, sizeof now, "%d step%s", steps, steps > 1 ? "s" : "");
+        agar_tell(&c->song, name, was, now);
+    }
     if (agar_get(t, AP_SUSTAIN, step) != 100) DETAIL(&c->song, "Sustain plays %d%% of that", agar_get(t, AP_SUSTAIN, step));
 }
 
@@ -367,14 +373,14 @@ void agar_roll_freeze(agar_core *c, int track) {
     for (int step = 0; step < t->v[AP_STEPS]; step++)
         any |= agar_hit(t, step) && (!drawn(t, agar_slot(t, step)) || agar_get(t, AP_VOICING, step) || agar_get(t, AP_STYLE, step) || agar_get(t, AP_RANGE, step) || t->v[AP_RANDOM]);
     if (any) freeze(c, t, track);
-    if (!memcmp(&was, t, sizeof was)) { SAY(s, "It turns what Pulses plays into notes you can change", "Nothing to freeze on track %d", track + 1); return; }
+    if (!memcmp(&was, t, sizeof was)) { NO(s, "It turns what Pulses plays into notes you can change", "Nothing to freeze on track %d", track + 1); return; }
     bool moves = t->v[AP_VOICING] || t->v[AP_STYLE] || t->v[AP_RANGE];
     SAY(s, moves ? "It sounds the same. Voicing, Style and Range still move the notes" : "It sounds the same, and you can change every note. Undo brings Pulses back", "Track %d frozen", track + 1);
 }
 
 void agar_roll_wipe(agar_core *c, int track) {  // hits from Pulses that were under a drawn note come back
     agar_track *t = &c->song.p.t[track];
-    if (!any_drawn(t)) { SAY(&c->song, "", "Track %d has no drawn notes", track + 1); return; }
+    if (!any_drawn(t)) { NO(&c->song, "Only drawn notes can be wiped", "Track %d has no drawn notes", track + 1); return; }
     for (int j = 0; j < AGAR_STEPS; j++) {
         if (t->hand[j] <= 0 || !(t->locked[j] >> AL_NOTES & 1)) continue;
         t->hand[j] = 0;
@@ -408,7 +414,7 @@ bool agar_roll_harmony(agar_core *c, int up) {
         to = agar_shift(from, up, agar_scale(t));
         if (to < 12 || to > 120 || in[to]) to = 0;
     }
-    if (!to) { SAY(s, "That is as far as it goes", "Harmony"); return true; }
+    if (!to) { NO(s, "That is as far as it goes", "Harmony"); return true; }
     for (int i = 0; i < AGAR_TRACKS; i++) {
         if (!chosen(s, i)) continue;
         agar_track *q = &s->p.t[i];
@@ -442,7 +448,7 @@ bool agar_roll_octave(agar_core *c, int up) {
                 for (int k = 0; k < (j < 0 ? t->note_count : t->lock_note_count[j]); k++) {
                     uint8_t *pitch = j < 0 ? &t->notes[k] : &t->lock_notes[j][k].pitch;
                     int to = *pitch + 12 * up;
-                    if (to < 0 || to > 127) { SAY(s, "That is as far as it goes", "Octave"); return true; }
+                    if (to < 0 || to > 127) { NO(s, "That is as far as it goes", "Octave"); return true; }
                     if (go) *pitch = (uint8_t)to;
                 }
             }
@@ -501,7 +507,7 @@ void agar_roll_rows(agar_core *c, int by) {
     int low = agar_shift(row_pitch(s, ROWS - 1), by, scale), high = agar_shift(low, ROWS - 1, scale);
     char a[8], b[8];
     c->roll.scrolled_at = c->now;
-    if (low < 1 || high > 127) { SAY(s, "", "That is as far as it goes"); return; }
+    if (low < 1 || high > 127) { NO(s, "There are no more notes that way", "That is as far as it goes"); return; }
     s->roll_low = low;
     spell(c, low, a);
     spell(c, high, b);
@@ -541,7 +547,7 @@ void agar_roll_press(agar_core *c, int row, int x) {
     agar_rolled there;
     char name[8];
     if (pitch < 0) return;
-    if (step >= t->v[AP_STEPS]) { SAY(s, "Steps makes it longer", "Track %d has %d steps", s->cur + 1, t->v[AP_STEPS]); return; }
+    if (step >= t->v[AP_STEPS]) { NO(s, "Steps makes it longer", "Track %d has %d steps", s->cur + 1, t->v[AP_STEPS]); return; }
     if (end_held(c, step, pitch)) return;
     bool found = look(c, t, s->cur, step, pitch, &there);
     if (!found) {
@@ -704,6 +710,11 @@ static void move(agar_core *c, agar_track *t, int to_step, int to_pitch) {
     char name[8];
     spell(c, pitch, name);
     SAY(&c->song, but(t, to_step), "%s on step %d", name, to_step + 1);
+    char was[24], now[24], from[8];
+    spell(c, c->roll.pitch, from);
+    snprintf(was, sizeof was, "%s on step %d", from, c->roll.step + 1);
+    snprintf(now, sizeof now, "%s on step %d", name, to_step + 1);
+    agar_tell(&c->song, "", was, now);
 }
 
 void agar_roll_do(agar_core *c, uint32_t v) {
@@ -766,6 +777,14 @@ void agar_roll_do(agar_core *c, uint32_t v) {
             set_loud(t, c->roll.step, i, value);
             spell(c, c->roll.pitch, name);
             SAY(s, "For this note only", "%s velocity %d", name, value);
+            agar_rolled old;
+            if (look(c, &c->was.p.t[c->roll.track], c->roll.track, c->roll.step, c->roll.pitch, &old)) {
+                char was[8], now[8], what[24];
+                snprintf(was, sizeof was, "%d", old.velocity);
+                snprintf(now, sizeof now, "%d", value);
+                snprintf(what, sizeof what, "%s velocity", name);
+                agar_tell(s, what, was, now);
+            }
         } else {
             t->lock_notes[agar_slot(t, c->roll.step)][i].steps = (uint8_t)value;
             untie(t, c->roll.step, value);

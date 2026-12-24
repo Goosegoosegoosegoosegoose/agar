@@ -185,7 +185,7 @@ bool agar_practice_cue(agar_core *c, double at, agar_cue *out) {
     return false;
 }
 
-static void say(agar_core *c) {
+void agar_practice_say(agar_core *c) {
     agar_words w;
     agar_practice_words(&c->song, &w);
     snprintf(c->song.title, sizeof c->song.title, "%s", w.ask);
@@ -254,7 +254,7 @@ static void show_example(agar_core *c) {
     agar_example x;
     agar_practice_stop(c);
     if (agar_page_example(&c->song, open_now(c)->item, open_now(c)->example, &x)) play_example(c, &x);
-    say(c);
+    agar_practice_say(c);
 }
 
 // The whole scale, up and down, where the hand plays it.
@@ -730,7 +730,7 @@ static void next_chord(agar_core *c, double at) {
     p->change_at = at + length;
     p->landed = false;
     cue(c, p->change_at, NEXT_CHORD, 1, 0, -1);
-    say(c);
+    agar_practice_say(c);
 }
 
 static void stay_on_the_bar(agar_core *c) {  // AUM was started, or jumped: the next change moves to a bar line again
@@ -816,7 +816,7 @@ static void open_item(agar_core *c, int mode, int item) {
     l->kind = (uint8_t)(mode == LEARN_FIND ? clamp(item, 0, 4) : mode == LEARN_FOLLOW ? mod(item, AGAR_KINDS) : 0);
     if (mode == LEARN_PAGE && p->memory.last_page != l->item + 1) { p->memory.last_page = (uint8_t)(l->item + 1); keep(c); }
     begin(c);
-    say(c);
+    agar_practice_say(c);
 }
 
 static void go_on(agar_core *c) {  // Next
@@ -843,7 +843,7 @@ static void go_on(agar_core *c) {  // Next
         case LEARN_ECHO: new_phrase(c); break;
         default: open_item(c, LEARN_FOLLOW, l->kind + 1); break;
     }
-    say(c);
+    agar_practice_say(c);
 }
 
 static void show_me(agar_core *c) {
@@ -859,7 +859,7 @@ static void show_me(agar_core *c) {
             p->line = p->line ? 0 : 1;
             break;
     }
-    say(c);
+    agar_practice_say(c);
 }
 
 // The list on the grid: eight chapters, two in a row, a key for each page. Row 5 has the four games, with a key for every
@@ -893,7 +893,7 @@ bool agar_practice_key(agar_core *c, int key, int note) {
         case LEARN_FOLLOW: follow_key(c, key, note); return false;
         default: return false;
     }
-    say(c);
+    agar_practice_say(c);
     return false;
 }
 
@@ -944,8 +944,8 @@ void agar_practice_tick(agar_core *c) {
         if (l->mode == LEARN_PAGE && l->example >= agar_page_examples(&c->song, l->item)) l->example = 0;
         l->blink = moved || again ? NO_KEY : l->blink;
         if (l->mode == LEARN_FADE && moved) { agar_teach(&c->song, &c->lesson); p->at = 0; }
-        if (again) { begin(c); say(c); }
-        else if (l->mode == LEARN_PAGE && tune) say(c);
+        if (again) { begin(c); agar_practice_say(c); }
+        else if (l->mode == LEARN_PAGE && tune) agar_practice_say(c);
         c->dirty = true;
     }
 
@@ -955,7 +955,7 @@ void agar_practice_tick(agar_core *c) {
         if (then == THEN_ASK) ask(c);
         if (then == THEN_PHRASE) new_phrase(c);
         if (then == THEN_LISTEN) play_phrase(c);
-        say(c);
+        agar_practice_say(c);
     }
 
     double at = c->clock - p->rhythm_from;

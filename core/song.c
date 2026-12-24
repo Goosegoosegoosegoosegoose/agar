@@ -533,7 +533,7 @@ static void read_pattern(reader *r, agar_pattern *p, agar_song *s, agar_curve *c
         if (s && !strcmp(w, "current")) { s->cur = clamp(number(r), 0, AGAR_TRACKS - 1); continue; }
         if (s && !strcmp(w, "lights")) { s->lights = clamp(number(r) - 1, 0, LIGHTS_COUNT - 1); continue; }  // 0 was a layout of its own once: five notes
         if (s && !strcmp(w, "sheet")) { s->sheet = clamp(number(r), 0, AGAR_SHEETS - 1); s->bank = s->sheet / 16; continue; }
-        if (s && !strcmp(w, "wait")) { s->wait = clamp(number(r), 0, AGAR_WAITS - 1); continue; }
+        if (s && !strcmp(w, "wait")) { s->wait = clamp(number(r), 0, AGAR_WAIT_COUNT - 1); continue; }
         if (s && !strcmp(w, "countin")) { s->count_in = clamp(number(r), 0, 4); continue; }
         if (s && !strcmp(w, "click")) { s->click = number(r) != 0; continue; }
         if (!strcmp(w, "track")) {

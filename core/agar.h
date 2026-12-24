@@ -123,8 +123,9 @@ typedef struct {
 typedef struct { agar_track t[AGAR_TRACKS]; } agar_pattern;
 #define AGAR_SHEETS 256  // 16 banks of 16 patterns
 typedef struct { agar_pattern p[AGAR_SHEETS]; } agar_library;  // about 11 MB, but only what is used takes real memory
-#define AGAR_WAITS 6
-extern const double AGAR_WAIT[AGAR_WAITS];  // how long a new pattern may have to wait, in 16ths
+#define AGAR_BLINK_MS 420  // what waits, or is held, is on this long and off this long
+#define AGAR_WAIT_COUNT 6
+extern const double AGAR_WAIT[AGAR_WAIT_COUNT];  // how long a new pattern may have to wait, in 16ths
 
 // How a note was bent, pressed and slid while it was held. See record.c.
 #define AGAR_POINTS 96
@@ -151,6 +152,23 @@ typedef struct {  // the note menu, see note.c
     bool same;                // only the held pitch, on
     uint64_t has_it;          // these steps
 } agar_note_menu;
+
+typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
+
+// What the last thing that was done has led to: one of four answers, the same on the grid, in the window and in the browser.
+enum { AGAR_NO_ANSWER, AGAR_CHANGED, AGAR_ALREADY, AGAR_CANT, AGAR_WAITS };
+enum { UNTIL_MUTES, UNTIL_SHEET, UNTIL_COPIED, UNTIL_ARMED };  // what ends a wait
+typedef struct {
+    uint8_t kind, hue, until;
+    uint32_t at, number;               // by core.now_ms. How many answers there were
+    char what[96], where[128];         // "Velocity 87 -> 95", with a real arrow. "Track 5"
+    char calm[48], below[128];         // the title when there is no answer to show
+    // Only while something is being done, from here on: hints for answer.c.
+    uint8_t told;                      // the action knows which answer it is
+    int8_t param, step, track, reset;  // it set this parameter, of this step (-1: what is chosen), of this track. reset: everything on this parameter's page
+    char name[48], was[24], now[24];   // or it says itself what changed
+    char who[64];                      // "Track 5, step 3 only"
+} agar_answer;
 
 typedef struct agar_song {
     agar_pattern p;
@@ -180,7 +198,8 @@ typedef struct agar_song {
     int plays;                                               // AGAR_PLAYS_*: what the host of this Petri can play. Not saved
     int pads;                                                // like agar_core.pads, for the Channel page
     int shape, sound_from;                                   // the Sound page: which setting row 5 has, and the view it was opened from
-    char title[48], detail[128];
+    char title[48], detail[128];                             // what was said last
+    agar_answer answer;
 } agar_song;
 
 // Sounds, see sounds.c. A setting (shape) counts from Harmonics: AP_HARMONICS + shape.
@@ -426,6 +445,18 @@ typedef struct agar_core {
     int curve_track, curve_step, curve_pitch;
     uint32_t changes;                        // counts what Undo can take back, and Undo itself
 
+    // Answers, see answer.c.
+    _Atomic uint32_t touched_ms[AGAR_KEYS], flash_ms[AGAR_KEYS];  // when a key was pressed, when it began to flash,
+    _Atomic uint16_t flash[AGAR_KEYS];       // and how: FLASH_* << 8 | the color it had
+    agar_song was, is;                       // before the action and after it, as they are shown
+    agar_pattern raw;                        // and as it was kept
+    agar_cell was_cells[AGAR_KEYS], is_cells[AGAR_KEYS];
+    char said[2][128];                       // title and detail when we last looked
+    int acted;                               // the key that did something, or should have. -1: none
+    uint32_t was_changes;
+    bool in_run;                             // a knob is held, or a note on the screen
+    struct { char name[48], was[24], now[24], who[64]; uint8_t hue; bool there; } label[AGAR_UNDO];  // what each step of Undo takes back
+
     // Lights thread only.
     uint8_t shown[AGAR_KEYS];
     bool shown_valid;
@@ -505,8 +536,12 @@ int agar_store(agar_core *c, char *out, int size);
 bool agar_restore(agar_core *c, const char *text, int length);
 bool agar_restore_sounding(agar_core *c, const char *text, int length);  // and every track without a sound gets one
 
-typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
 void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
+// The same with the answers on top: a key flashes when it is touched, when it changes and when it can't do anything.
+void agar_show(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);
+// The words at the top. kind is AGAR_NO_ANSWER for a plain title; anything else is a card in a color of its own.
+typedef struct { int kind, hue; char what[96], where[128]; } agar_head;
+void agar_headline(agar_core *c, const agar_song *s, agar_head *out);
 int agar_view_rows(const agar_song *s);              // how many rows the open view takes, from the top
 bool agar_values_above(const agar_song *s);           // the Values row is dark: the open page has no use for it
 int agar_knob_param(const agar_song *s, int which);  // -1 if this parameter has no second function
@@ -554,6 +589,19 @@ void agar_help_key(const agar_song *s, const agar_cell cells[AGAR_KEYS], int key
 
 // ---------------------------------------------------------------- between the files
 
+enum { ANSWER_WHOLE, ANSWER_START, ANSWER_ON, ANSWER_END, ANSWER_SLIDE };  // of a knob that is held: its start, a turn, its end. SLIDE: a turn without the other two
+void agar_answer_before(agar_core *c, int phase);
+void agar_answer_after(agar_core *c, int phase);
+void agar_answer_touch(agar_core *c, int key);
+void agar_answer_forget(agar_core *c);  // another song
+void agar_answer_sync(agar_core *c);  // words that nobody asked for become the title
+void agar_tell(agar_song *s, const char *name, const char *was, const char *now);  // "Step 3", "off", "on"
+void agar_undone(agar_core *c, int entry);
+void agar_calm(agar_core *c);  // says what is open
+uint16_t agar_keys_of(const agar_track *a, const agar_track *b);  // the keys of row 6 whose parameters differ, one bit each
+int agar_param_key(int param);  // 0-127, or -1
+const char *agar_page_label_of(int par);
+bool agar_many(const char *name);  // "Steps are", "Time is"
 void agar_pages_key(agar_core *c, int key, bool is_down);
 void agar_pages_knob(agar_core *c, int which, int phase, int value);
 void agar_pages_do(agar_core *c, int command, int value);

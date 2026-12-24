@@ -9,7 +9,7 @@ static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) { (void)x; 
 static agar_core *c, *kept;
 static agar_window w, w_kept;
 static agar_biblion roll = {.aligned = true};
-typedef struct { agar_song s; agar_cell k[AGAR_KEYS], k2[AGAR_KEYS]; int running, fill, live, rec; agar_picture p; } look_;
+typedef struct { agar_song s; agar_head h; int flashes, red, address; agar_cell k[AGAR_KEYS], k2[AGAR_KEYS]; int running, fill, live, rec; agar_picture p; } look_;
 static look_ a, b, d;
 static void run(double t) { for (int i = 0; i < t * 48000 / 256; i++) agar_render(c, 256, 48000, 120, 0, false, emit, 0); }
 static void look(look_ *l) {
@@ -26,6 +26,8 @@ static void look(look_ *l) {
     agar_window_show(&w, c, &l->s, l->k, 1000, 600, 1);
     agar_window_draw(&w, c, &l->p);
     atomic_store(&c->now_ms, ms);
+    agar_headline(c, &l->s, &l->h);
+    for (int i = 0; i < AGAR_KEYS; i++) { uint32_t at = atomic_load(&c->flash_ms[i]); if (at && ms - at < 460) { int f = atomic_load(&c->flash[i]) >> 8; l->flashes += f == 1; l->red += f == 2; l->address += f == 3; } }
     l->running = atomic_load(&c->running); l->fill = atomic_load(&c->fill); l->rec = c->song.recording;
 }
 static void tap(int key, double t) { agar_key(&c->from_link, key, 1); run(t); agar_key(&c->from_link, key, 0); run(.02); }
@@ -53,7 +55,7 @@ static void line(const char *page, const char *how, int key, bool sang, bool dow
     int others = 0;
     for (int i = 0; i < 128; i++) others += i != key && i != 121 && other(&a, &b, i);  // Undo lights up after every change
     bool own = key >= 0 && other(&a, &b, key), words = strcmp(a.s.title, b.s.title) || strcmp(a.s.detail, b.s.detail);
-    printf("%s\t%s\t%d\t%s\t%d\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n", page, how, key, key < 0 ? "" : a.k[key].label, key < 0 ? 0 : a.k[key].color, kind(&a, &b, sang), own, others, words, down, inks(&a, &b), b.s.title, b.s.detail);
+    printf("%s\t%s\t%d\t%s\t%d\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n", page, how, key, key < 0 ? "" : a.k[key].label, key < 0 ? 0 : a.k[key].color, kind(&a, &b, sang), own, others, words, down, inks(&a, &b), b.s.answer.number == a.s.answer.number ? b.h.kind ? 9 : 0 : b.h.kind, b.flashes, b.red, b.address, b.h.what, b.h.where);
 }
 static void page(const char *name) {
     static const char *const HOW[] = {"tap", "hold", "clear", "ctrl", "copy", "mute", "again"};
@@ -69,6 +71,7 @@ static void page(const char *name) {
         if (how == 3 || how == 4) tap(112 + 6, .006);
         if (how == 5) tap(112 + 4, .006);
         if (how == 6) tap(key, .006);
+        run(.6);
         if (how > 4 && !(how == 6 ? key < 80 : key / 16 == 6)) continue;
         look(&a);
         agar_key(&c->from_link, key, 1); run(.006);
@@ -118,7 +121,7 @@ int main(void) {
         line(q, "turn", -1, false, 0);
     }
     // Things that happen away from the page you see, or later
-#define SCENE(name, before, what) do { BACK(); before; look(&a); what; run(.05); look(&b); line(name, "scene", -1, false, 0); } while (0)
+#define SCENE(name, before, what) do { BACK(); before; run(.6); look(&a); what; run(.05); look(&b); line(name, "scene", -1, false, 0); } while (0)
     SCENE("Undo a velocity, on the Scale page", (tap(88, .006), tap(64 + 3, .006), tap(88, .006), tap(93, .006)), tap(121, .006));
     SCENE("Undo a velocity, on its page", (tap(88, .006), tap(64 + 3, .006)), tap(121, .006));
     SCENE("Undo a mute of track 2", tap(105, .006), tap(121, .006));
