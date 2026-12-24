@@ -143,8 +143,8 @@ static const block MAP[] = {{1, 1, 1, 16, "Read", "Short pages with examples to 
 static const block PAGES_LIST[] = {{1, 3, 1, 16, "Pages", "Two keys for each page of this subject. Bright ones you have read. For the map hold Petri."}, END};
 static const block CHORDS_LIST[] = {{1, 1, 1, 16, "Chords to follow", "Two keys for each progression. The window shows their chords."}, END};
 static const block HEAR[] = {{1, 5, 1, 16, "Your answer", "Each field is one answer, and it always has the same place. For notes and for home you play the answer, in any octave."},
-    {6, 1, 1, 8, "Level", "Yellow is the level you are on. A new one comes after five right answers in a row. Tap a lower one if it is too much."},
-    {6, 1, 9, 16, "Again", "Plays the question once more, as often as you like."}, END};
+    {6, 1, 1, 12, "Level", "Yellow is the level you are on. Two right answers in a row open the next one, until your first mistake. Then it takes five. Tap any level to go there."},
+    {6, 1, 13, 16, "Again", "Plays the question once more, as often as you like."}, END};
 static const block LESSON[] = {{1, 6, 1, 16, "Keys to play", "The lit ones are what this page is about. All of them play. The arrows in the window go to the next page."}, END};
 static const block GAME[] = {{1, 6, 1, 16, "The game", "Play your answer here. The line at the top says what to do. Keys that are lit in a color help you."}, END};
 static const block ROLL[] = {{1, 6, 1, 16, "Notes", "A column for each step, a row for each note of the scale. Tap to draw a note or take it away. Hold one to change it. Orange is yours, light blue comes from Pulses, pink is how long it lasts."},

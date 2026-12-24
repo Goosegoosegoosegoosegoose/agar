@@ -144,7 +144,7 @@ int agar_list_fields(const agar_song *s, const agar_memory *m, agar_field out[AG
         snprintf(f->label[0], sizeof f->label[0], "%s", THINGS[PLACES[i].thing].name);
         snprintf(f->label[1], sizeof f->label[1], "%s", SUBJECTS[x].label);
         int far = agar_progress(m, PLACES[i].thing, x);
-        if (PLACES[i].thing == TO_HEAR) snprintf(f->about, sizeof f->about, far == 100 ? "All levels done" : "Level %d of %d", clamp(m->ear[x].level, 1, 9), agar_ear_levels(x));
+        if (PLACES[i].thing == TO_HEAR) snprintf(f->about, sizeof f->about, far == 100 ? "All levels done" : "Level %d of %d", clamp(m->ear[x].level, 1, AGAR_LEVELS), agar_ear_levels(x));
         else if (far) snprintf(f->about, sizeof f->about, PLACES[i].thing == TO_READ ? "%d%% read" : "%d%%", far);
     }
     return count;

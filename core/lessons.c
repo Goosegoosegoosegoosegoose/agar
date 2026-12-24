@@ -179,8 +179,10 @@ static void invert(agar_chord *c, int times) {  // the lowest note goes on top
 // "ii7" or "V/1" or "I'", in a key. Capitals are major chords, small letters minor ones.
 static const char *read_numeral(agar_home_key k, const char *p, agar_chord *c) {
     static const char *const BIG[7] = {"I", "II", "III", "IV", "V", "VI", "VII"}, *const SMALL[7] = {"i", "ii", "iii", "iv", "v", "vi", "vii"};
-    int length = (int)strspn(p, "IViv"), at = -1, inversion = 0;
     const char *from = p;
+    bool flat = *p == 'b';  // bVII: a half step lower than in the key's own major or minor
+    p += flat;
+    int length = (int)strspn(p, "IViv"), at = -1, inversion = 0;
     bool small = *p == 'i' || *p == 'v';
     for (int i = 0; i < 7; i++) if ((int)strlen(BIG[i]) == length && !strncmp((small ? SMALL : BIG)[i], p, (size_t)length)) at = i;
     if (at < 0) return NULL;
@@ -195,6 +197,7 @@ static const char *read_numeral(agar_home_key k, const char *p, agar_chord *c) {
     snprintf(c->numeral, sizeof c->numeral, "%.*s", (int)(p - from), from);
     c->up = (k.minor ? MINOR_UP : MAJOR_UP)[at];
     if (k.minor && at == 6 && small) c->up = 11;  // vii° stands on the raised 7th
+    if (flat) c->up--;
     c->root = agar_above(k.root, c->up, at);
     chord_kind(c, kind, (int)strlen(kind));
     if (*p == '/') { inversion = p[1] - '0'; p += 2; }

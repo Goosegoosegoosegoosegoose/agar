@@ -882,7 +882,7 @@ static void ear_page(pen *d, double room) {
     words(d, 2, y, w->width - 4, head, say.facts, FONT_BOLD, head * .86, THEME(T_TITLE));
     y += head;
     for (int k = 80; k < EAR_AGAIN; k++) key(d, k, k % 16 * column_wide(w), y, column_wide(w) - GAP, bottom - GAP);
-    agar_field again = {.key = EAR_AGAIN, .wide = 8, .high = 1, .name = "Again"};
+    agar_field again = {.key = EAR_AGAIN, .wide = LEARN_KEYS - EAR_AGAIN, .high = 1, .name = "Again"};
     field(d, &again, y, bottom);
 }
 

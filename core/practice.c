@@ -93,7 +93,7 @@ int agar_memory_save(agar_core *c, char *out, int size) {
     if (size < 1) return -1;
     PUT("learn 1\npage %d find %d echo %d follow %d\n", m.last_page, m.find_best, m.echo_best, m.follow_best);
     PUT("read %u %u %u %u\n", m.read[0] & 0xFFFF, m.read[0] >> 16, m.read[1] & 0xFFFF, m.read[1] >> 16);
-    for (int i = 0; i < AGAR_SUBJECTS; i++) if (m.ear[i].level) PUT("hear %d %d %d %d\n", i, m.ear[i].level, m.ear[i].reached, m.ear[i].best);
+    for (int i = 0; i < AGAR_SUBJECTS; i++) if (m.ear[i].level) PUT("ear %d %d %d %d %d\n", i, m.ear[i].level, m.ear[i].reached, m.ear[i].best, m.ear[i].slipped);
     for (int i = 0; i < MEM_ITEMS; i++)
         if (m.item[i].right || m.item[i].wrong) PUT("item %d %d %d %d %d\n", i, m.item[i].need, m.item[i].right, m.item[i].wrong, m.item[i].run);
     for (int i = 0; i < MEM_SCALES; i++) for (int k = 0; k < 12; k++)
@@ -132,11 +132,11 @@ bool agar_memory_load(agar_core *c, const char *text, int length) {
             m.item[i].need = (uint8_t)v[0]; m.item[i].right = (uint8_t)v[1]; m.item[i].wrong = (uint8_t)v[2]; m.item[i].run = (uint8_t)v[3];
         } else if (!strcmp(w, "read")) {
             for (int k = 0; k < 4; k++) m.read[k / 2] |= (uint32_t)number(&p, end, 0xFFFF) << k % 2 * 16;
-        } else if (!strcmp(w, "hear")) {
-            int i = number(&p, end, AGAR_SUBJECTS), v[3];
-            for (int k = 0; k < 3; k++) v[k] = number(&p, end, k < 2 ? 9 : 60000);
+        } else if (!strcmp(w, "ear")) {
+            int i = number(&p, end, AGAR_SUBJECTS), v[4];
+            for (int k = 0; k < 4; k++) v[k] = number(&p, end, k < 2 ? AGAR_LEVELS + 1 : k < 3 ? 60000 : 1);
             if (i == AGAR_SUBJECTS) continue;
-            m.ear[i].level = (uint8_t)v[0]; m.ear[i].reached = (uint8_t)v[1]; m.ear[i].best = (uint16_t)v[2];
+            m.ear[i].level = (uint8_t)v[0]; m.ear[i].reached = (uint8_t)v[1]; m.ear[i].best = (uint16_t)v[2]; m.ear[i].slipped = (uint8_t)v[3];
         } else if (!strcmp(w, "fade")) {
             int i = number(&p, end, MEM_SCALES), k = number(&p, end, 12), tenths = number(&p, end, 60000), dark = number(&p, end, 255);
             if (i == MEM_SCALES || k == 12) continue;
@@ -1003,7 +1003,7 @@ static const struct { const char *name, *about; int hue; } GAMES[AGAR_GAMES] = {
     {"Find it", "Petri asks, you answer on the grid. What you miss comes back more often.", 9},
     {"Echo", "Petri plays a phrase and lights only its first note. Play it back. It gets longer.", 10},
     {"Follow the chords", "Petri plays a progression. The lights show the notes of each chord while it lasts. Play over it.", 12},
-    {"Hear it", "Petri plays something, you say what it was. After five right ones in a row it gets a little harder.", 9}};
+    {"Hear it", "Petri plays something, you say what it was. It gets harder as fast as you get it right.", 9}};
 static int game(int mode) { return clamp(mode - LEARN_FADE, 0, AGAR_GAMES - 1); }
 const char *agar_game_name(int mode) { return GAMES[game(mode)].name; }
 const char *agar_game_about(int mode) { return GAMES[game(mode)].about; }
