@@ -64,7 +64,7 @@ static const struct { int page, example; char from; const char *want; } SOUNDS[]
     {38, 0, '0', "0 2 4 7 9 12 9 7 4 2 0"}, {38, 1, '0', "0 3 5 7 10 12 10 7 5 3 0"}, {39, 0, '0', "0 3 5 6 7 10 12 10 7 6 5 3 0"}};
 
 static void pages(void) {
-    CHECK(agar_pages() == 58);
+    CHECK(agar_pages() == 64);
     int first = 0; for (int i = 0; i < agar_chapters(); i++) { CHECK(agar_chapter_at(i)->first == first && agar_chapter_at(i)->count >= 1 && agar_chapter_at(i)->count <= 8); first += agar_chapter_at(i)->count; } CHECK(first == agar_pages());
     char title[48], text[400]; int shown = 0;
     for (int scale = 0; scale < AGAR_SCALES; scale++) for (int root = 0; root < 12; root++) for (int place = 0; place < (scale < 3 ? 5 : 1); place++) {
@@ -136,16 +136,16 @@ static void doors(void) {
     agar_cell plain[96]; memcpy(plain, seen, sizeof plain);
     learn(); CHECK(L->mode == LEARN_LIST); look(); CHECK(!strcmp(seen[NEXT].label, "Next") && !strcmp(seen[SHOW].label, "Mixed") && !strcmp(seen[3].label, "Intervals") && !strcmp(seen[84].label, "Paizein") && !strcmp(seen[2].label, "Theōria"));
     // the map: keys choose, they don't play. Every lit key opens what it says, dark keys do nothing
-    int lit_keys = 0; for (int k = 0; k < 96; k++) { start(LEARN_LIST, LIST_MAP); look(); bool lit = seen[k].color; lit_keys += lit; n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST || L->kind) == lit); if (lit) CHECK(agar_learn_subject(L) == k % 16 / 2 && L->mode == (k / 16 == TO_READ ? LEARN_LIST : k / 16 == TO_FIND ? LEARN_FIND : k / 16 == TO_HEAR ? LEARN_HEAR : k / 16 == TO_NAME ? LEARN_NAME : k / 16 == TO_BUILD ? LEARN_BUILD : k % 16 / 2 == ABOUT_SCALES ? LEARN_FADE : k % 16 / 2 == ABOUT_SOLOS ? LEARN_ECHO : LEARN_LIST)); }
-    CHECK(lit_keys == 80);
+    int lit_keys = 0; for (int k = 0; k < 96; k++) { start(LEARN_LIST, LIST_MAP); look(); bool lit = seen[k].color; lit_keys += lit; n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST || L->kind) == lit); if (lit) CHECK(agar_learn_subject(L) == k % 16 / 2 && L->mode == (k / 16 == TO_READ ? LEARN_LIST : k / 16 == TO_FIND ? k % 16 / 2 > 5 ? LEARN_SEEK : LEARN_FIND : k / 16 == TO_HEAR ? LEARN_HEAR : k / 16 == TO_NAME ? LEARN_NAME : k / 16 == TO_BUILD ? LEARN_BUILD : k % 16 / 2 == ABOUT_SCALES || k % 16 / 2 == ABOUT_SOLOS || k % 16 / 2 == ABOUT_PROGRESSIONS ? LEARN_LIST : LEARN_GAME)); }
+    CHECK(lit_keys == 96);  // no field of it is empty
     // the lists behind it: every page can be opened, from exactly one subject, and every progression
-    int opened[58] = {0}, chords = 0; for (int list = LIST_PAGES; list <= LIST_CHORDS; list++) for (int k = 0; k < 96; k++) { start(LEARN_LIST, list); CHECK(L->kind == list); look(); bool lit = seen[k].color; char label[16]; strcpy(label, seen[k].label); n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST) == lit); if (!lit) continue; if (list == LIST_CHORDS) { CHECK(L->mode == LEARN_FOLLOW && L->kind == k / 2); chords++; continue; } CHECK(L->mode == LEARN_PAGE && agar_learn_subject(L) == list - LIST_PAGES && !n_got); opened[L->item]++; if (label[0]) CHECK(!strcmp(label, agar_page_label(L->item))); }
-    for (int i = 0; i < 58; i++) CHECK(opened[i] == 2); CHECK(chords == 16);
+    int opened[64] = {0}, chords = 0; for (int list = LIST_PAGES; list <= LIST_ECHO; list++) for (int k = 0; k < 96; k++) { start(LEARN_LIST, list); CHECK(L->kind == list); look(); bool lit = seen[k].color; char label[16]; strcpy(label, seen[k].label); n_got = 0; key(k, 1); block(64); key(k, 0); CHECK((L->mode != LEARN_LIST) == lit); if (!lit) continue; if (list >= LIST_CHORDS) { if (k > 47) CHECK(L->mode == LEARN_GAME && L->kind == ABOUT_PROGRESSIONS); else CHECK(L->mode == (list == LIST_CHORDS ? LEARN_FOLLOW : list == LIST_FADE ? LEARN_FADE : LEARN_ECHO) && L->kind == k / 2); chords++; continue; } CHECK(L->mode == LEARN_PAGE && agar_learn_subject(L) == list - LIST_PAGES && !n_got); opened[L->item]++; if (label[0]) CHECK(!strcmp(label, agar_page_label(L->item))); }
+    for (int i = 0; i < 64; i++) CHECK(opened[i] == 2); CHECK(chords == 32 + 4 + 12 + 12);
     // the list beside a page or a game leads to all of it as well
-    for (int mode = LEARN_PAGE; mode < LEARN_MODES; mode++) for (int item = 0; item < (mode == LEARN_PAGE ? 58 : mode == LEARN_FIND ? 7 : 1); item++) { start(mode, item); agar_line all[AGAR_LINES]; int n = agar_learn_lines(S, all), here = 0; CHECK(n > 2 && n < AGAR_LINES && all[0].what == LINE_MAP); for (int i = 0; i < n; i++) { here += all[i].here; CHECK(all[i].name[0] && strlen(all[i].name) < 46); } CHECK(here == (mode != LEARN_FIND || item < 6)); for (int i = 0; i < n; i++) if (all[i].what != LINE_HEADING) { start(all[i].mode, all[i].item); CHECK(L->mode == all[i].mode); } }
+    for (int mode = LEARN_PAGE; mode < LEARN_MODES; mode++) for (int item = 0; item < (mode == LEARN_PAGE ? 64 : mode == LEARN_FIND ? 7 : mode == LEARN_SEEK || mode == LEARN_GAME ? 8 : 1); item++) { if (agar_exercise(mode) && !agar_levels(mode, item)) { start(mode, item); CHECK(L->mode == LEARN_LIST && !L->kind); continue; } start(mode, item); agar_line all[AGAR_LINES]; int n = agar_learn_lines(S, all), here = 0; CHECK(n > 2 && n < AGAR_LINES && all[0].what == LINE_MAP); for (int i = 0; i < n; i++) { here += all[i].here; CHECK(all[i].name[0] && strlen(all[i].name) < 46); } CHECK(here == (mode != LEARN_FIND || item < 6)); for (int i = 0; i < n; i++) if (all[i].what != LINE_HEADING) { start(all[i].mode, all[i].item); CHECK(L->mode == all[i].mode); } }
     start(LEARN_LIST, LIST_MAP); tap(SHOW); CHECK(L->mode == LEARN_FIND && L->kind == AGAR_FIND_KINDS - 1); start(LEARN_LIST, LIST_MAP); CHECK(L->mode == LEARN_LIST); learn(); CHECK(!L->mode && S->view == AV_KEYS); seconds(2); look(); for (int k = 0; k < 96; k++) CHECK(plain[k].color == seen[k].color && !strcmp(plain[k].label, seen[k].label) && !strcmp(plain[k].under, seen[k].under)); CHECK(!unbalanced());
     // Next walks through all of the pages, and plays each example
-    reset(); tap(KEYS); learn(); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 0 && L->example == 0); int walked = 1; while (!(L->item == 57 && L->example == 4)) { n_got = 0; tap(NEXT); walked++; CHECK(walked < 400); } CHECK(walked > 140); tap(NEXT); CHECK(L->item == 0 && L->example == 0);
+    reset(); tap(KEYS); learn(); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 0 && L->example == 0); int walked = 1; while (!(L->item == 63 && L->example == 4)) { n_got = 0; tap(NEXT); walked++; CHECK(walked < 400); } CHECK(walked > 140); tap(NEXT); CHECK(L->item == 0 && L->example == 0);
     // back in the list it goes on where you were
     start(LEARN_PAGE, 23); learn(); look(); CHECK(L->mode == LEARN_LIST); bool blinks = false; int k = 8; uint8_t was = seen[k].color; for (int i = 0; i < 20; i++) { seconds(.1); look(); blinks |= seen[k].color != was; } CHECK(blinks); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 23); start(LEARN_LIST, LIST_PAGES + ABOUT_CHORDS); look(); blinks = false; k = 4; was = seen[k].color; for (int i = 0; i < 20; i++) { seconds(.1); look(); blinks |= seen[k].color != was; } CHECK(blinks); tap(NEXT); CHECK(L->mode == LEARN_PAGE && L->item == 23);
     // Keys closes everything, so does another view; from the screen it goes back to where the grid was
@@ -271,12 +271,36 @@ static void echo(void) {
     reset(); start(LEARN_ECHO, 0); seconds(2.4); tap(SHOW); CHECK(L->turn == TURN_LISTEN && L->known == 1); seconds(2.4); for (int i = 0; i < 3; i++) { CHECK(L->turn == TURN_YOURS); play(note_at(L->phrase[0]) + 1); CHECK(L->turn == TURN_WRONG); seconds(3); } CHECK(L->count == 2 && L->known == 1); seconds(4); CHECK(!c->voice_count);
 }
 
+
+// The other ways to play Fade and Echo.
+static void ways(void) {
+    static const char *const WAY[6] = {"", "0 2 1 3 2 4 3 5 4 6 5 7 5 6 4 5 3 4 2 3 1 2 0", "0 1 2 1 2 3 2 3 4 3 4 5 4 5 6 5 6 7 6 5 4 5 4 3 4 3 2 3 2 1 2 1 0", "0 1 2 3 1 2 3 4 2 3 4 5 3 4 5 6 4 5 6 7 6 5 4 3 5 4 3 2 4 3 2 1 3 2 1 0", "0 2 4 6 7 6 4 2 0", "7 6 5 4 3 2 1 0 1 2 3 4 5 6 7"};
+    static const int UP[2][8] = {{0, 2, 4, 5, 7, 9, 11, 12}, {0, 2, 3, 5, 7, 8, 10, 12}};
+    for (int way = 1; way < 6; way++) for (int minor = 0; minor < 2; minor++) for (int root = 0; root < 12; root += 5) {
+        reset(); tune(root, 1 + minor); order(AGAR_DO_LIGHTS, LIGHTS_SCALE); start(LEARN_FADE, way); CHECK(L->kind == way); int base = 40 + (root + 8) % 12, seq[64], n = 0, used; for (const char *q = WAY[way]; sscanf(q, "%d%n", &seq[n], &used) == 1; q += used) n++;
+        n_got = 0; tap(SHOW); CHECK(L->turn == TURN_LISTEN); seconds(n * .31 + .5); int note[128], heard = ons(0, note, 0); CHECK(heard == n); for (int i = 0; i < n; i++) CHECK(note[i] - note[0] == UP[minor][seq[i]] - UP[minor][seq[0]]);  // Show me plays it like that
+        int before = L->lights + 1, runs = 0; for (int guard = 0; !(L->in_dark) && guard < 12; guard++) { for (int i = runs ? 1 : 0; i < n; i++) { CHECK(L->turn != TURN_WRONG); play(base + UP[minor][seq[i]]); } runs++; CHECK(L->turn == TURN_RIGHT && L->streak == runs && L->tenths); int now = L->lights; CHECK(now < before || L->in_dark); before = now; } CHECK(L->in_dark == 1 && !L->lights);
+        for (int i = 1; i < 4; i++) play(base + UP[minor][seq[i]]); int bad = base + UP[minor][seq[4]] + 1; while (bad == base + UP[minor][seq[3]] || bad % 12 == base % 12) bad++; play(bad); CHECK(L->turn == TURN_WRONG && L->blink != NO_KEY && note_at(L->blink) == base + UP[minor][seq[4]] && !L->streak);
+        CHECK(!c->practice.memory.fastest[1 + minor][root]);  // only the plain way is timed for good
+    }
+    for (int way = 1; way < 6; way++) for (int root = 0; root < 12; root += 5) {
+        reset(); tune(root, 1); start(LEARN_ECHO, way); double long_ = 0; int half = 0;
+        for (int round = 0; round < 10; round++) {
+            int n = L->count, note[64]; double at[64]; n_got = 0; tap(SHOW); double end = now_ + 20 * sr; while (L->turn == TURN_LISTEN && now_ < end) block(256); CHECK(L->turn == TURN_YOURS && ons(0, note, at) == n); long_ += (at[n - 1] - at[0]) / (n - 1);
+            for (int i = 0; i < n; i++) { int up = (note[i] - root + 120) % 12; if (way == 1) CHECK(up == 0 || up == 4 || up == 7 || up == 11); else if (way != 2) CHECK(agar_scale(&T(0)) >> note[i] % 12 & 1); if (i) CHECK(note[i] != note[i - 1]); if (i > 1) half += fabs((at[i] - at[i - 1]) / (at[1] - at[0]) - 1) > .2; }
+            CHECK(L->known == (way != 4)); look(); int lit = 0; for (int k = 0; k < 96; k++) lit += seen[k].color != 0; CHECK(lit == (way != 4)); for (int i = 0; i < n; i++) play(note[i]); CHECK(L->turn == TURN_RIGHT); seconds(1.2);
+        }
+        CHECK((way == 3) == (half > 0) && (way != 5 || long_ < 3.5) && (way == 5 || long_ > 3.5));
+    }
+}
 // ---------------------------------------------------------------- Follow the chords
 
 static void follow(void) {
-    static const char *const WANT[2][8] = {{"0 4 7", "0 4 7/5 9 0", "0 4 7/5 9 0/7 11 2/0 4 7", "0 4 7/7 11 2/9 0 4/5 9 0", "0 4 7/9 0 4/5 9 0/7 11 2", "2 5 9 0/7 11 2 5/0 4 7 11/0 4 7 11", "0 4 7/7 11 2/9 0 4/4 7 11/5 9 0/0 4 7/5 9 0/7 11 2", "0 4 7 10/0 4 7 10/0 4 7 10/0 4 7 10/5 9 0 3/5 9 0 3/0 4 7 10/0 4 7 10/7 11 2 5/5 9 0 3/0 4 7 10/7 11 2 5"},
-        {"0 3 7", "0 3 7/5 8 0", "0 3 7/5 8 0/7 11 2/0 3 7", "0 3 7/8 0 3/3 7 10/10 2 5", "0 3 7/10 2 5/8 0 3/7 11 2", "2 5 8 0/7 11 2 5/0 3 7 10/0 3 7 10", "0 3 7 10/0 3 7 10/0 3 7 10/0 3 7 10/5 8 0 3/5 8 0 3/0 3 7 10/0 3 7 10/8 0 3 6/7 11 2 5/0 3 7 10/0 3 7 10", "0 4 7 10/0 4 7 10/0 4 7 10/0 4 7 10/5 9 0 3/5 9 0 3/0 4 7 10/0 4 7 10/7 11 2 5/5 9 0 3/0 4 7 10/7 11 2 5"}};
-    for (int minor = 0; minor < 2; minor++) for (int root = 0; root < 12; root++) for (int kind = 0; kind < 8; kind++) {
+    static const char *const WANT[2][16] = {{"0 4 7", "0 4 7/5 9 0", "0 4 7/5 9 0/7 11 2/0 4 7", "0 4 7/7 11 2/9 0 4/5 9 0", "0 4 7/9 0 4/5 9 0/7 11 2", "2 5 9 0/7 11 2 5/0 4 7 11/0 4 7 11", "0 4 7/7 11 2/9 0 4/4 7 11/5 9 0/0 4 7/5 9 0/7 11 2", "0 4 7 10/0 4 7 10/0 4 7 10/0 4 7 10/5 9 0 3/5 9 0 3/0 4 7 10/0 4 7 10/7 11 2 5/5 9 0 3/0 4 7 10/7 11 2 5",
+        "9 0 4/5 9 0/0 4 7/7 11 2", "0 4 7/10 2 5/5 9 0/0 4 7", "0 4 7/2 5 9/5 9 0/7 11 2", "0 4 7 11/9 0 4 7/2 5 9 0/7 11 2 5", "0 4 7/4 8 11 2/9 0 4/5 9 0", "0 4 7/5 9 0/5 8 0/0 4 7", "2 5 9 0/7 11 2 5/4 7 11 2/9 0 4 7/2 5 9 0/7 11 2 5/0 4 7 11/0 4 7 11", "0 4 7 11/5 9 0 4/11 2 5 9/4 7 11 2/9 0 4 7/2 5 9 0/7 11 2 5/0 4 7 11"},
+        {"0 3 7", "0 3 7/5 8 0", "0 3 7/5 8 0/7 11 2/0 3 7", "0 3 7/8 0 3/3 7 10/10 2 5", "0 3 7/10 2 5/8 0 3/7 11 2", "2 5 8 0/7 11 2 5/0 3 7 10/0 3 7 10", "0 3 7 10/0 3 7 10/0 3 7 10/0 3 7 10/5 8 0 3/5 8 0 3/0 3 7 10/0 3 7 10/8 0 3 6/7 11 2 5/0 3 7 10/0 3 7 10", "0 4 7 10/0 4 7 10/0 4 7 10/0 4 7 10/5 9 0 3/5 9 0 3/0 4 7 10/0 4 7 10/7 11 2 5/5 9 0 3/0 4 7 10/7 11 2 5",
+        "8 0 3/10 2 5/0 3 7/0 3 7", "0 3 7/5 9 0/0 3 7/5 9 0", "0 3 7/1 5 8/0 3 7/1 5 8", "0 3 7 10/8 0 3 7/2 5 8 0/7 11 2 5", "0 3 7/3 7 10/10 2 5/5 9 0", "0 3 7/7 10 2/8 0 3/5 8 0", "0 3 7 10/5 8 0 3/10 2 5 8/3 7 10 2/8 0 3 7/2 5 8 0/7 11 2 5/0 3 7 10", "0 3 7/10 2 5/8 0 3/10 2 5"}};
+    for (int minor = 0; minor < 2; minor++) for (int root = 0; root < 12; root++) for (int kind = 0; kind < 16; kind++) {
         if ((root + kind) % 3) continue;
         reset(); tempo = 240; tune(root, 1 + minor); order(AGAR_DO_LIGHTS, LIGHTS_SCALE); start(LEARN_FOLLOW, kind); const char *w = WANT[minor][kind]; agar_pattern was = S->p; int chords = 1; for (const char *q = w; *q; q++) chords += *q == '/';
         for (int i = 0; i < chords; i++) {
@@ -337,7 +361,7 @@ static void mashing(void) {
 
 int main(void) {
     c = calloc(1, sizeof *c); reset();
-    pages(); examples(); doors(); endings(); fade(); find(); echo(); follow(); memory(); mashing();
+    pages(); examples(); doors(); endings(); fade(); find(); echo(); ways(); follow(); memory(); mashing();
     printf("learn: all checks pass. The song is %zu bytes, %zu of them for what is open\n", sizeof(agar_song), sizeof(agar_learn));
     agar_free(c); free(c);
     return 0;

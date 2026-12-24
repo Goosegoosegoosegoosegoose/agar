@@ -37,7 +37,12 @@ await ev(()=>petri.P.web_do(32,8<<8|4)); await wait(250); ok('a chord to name', 
   await g(92); await wait(200); ok('on the staff', await shapes()>before+3 && await ev(()=>petri.words.detail==='It is written below'), before+' and '+await shapes()+' shapes'); await g(92);
   for(let i=0;i<16;i++) { await g(48+i*2); if(/^Yes/.test(await ev(()=>petri.words.detail))) break; } ok('named on the grid', /^Yes, [A-G][#b]? (major|minor|diminished|augmented)$/.test(await ev(()=>petri.words.detail)), await ev(()=>petri.words.detail)); }
 await ev(()=>petri.P.web_do(32,9<<8|7)); await wait(250); ok('a rhythm to build', await ev(()=>/^Tap 1/.test(petri.words.title)), await ev(()=>petri.words.title));
-for(let i=0;i<8;i++) await g(i*2); ok('built', await ev(()=>/^Yes/.test(petri.words.detail)), await ev(()=>petri.words.detail)); await ev(()=>petri.P.web_do(32,0)); await wait(200);
+for(let i=0;i<8;i++) await g(i*2); ok('built', await ev(()=>/^Yes/.test(petri.words.detail)), await ev(()=>petri.words.detail));
+// games: catch three notes, and land on a chord
+await ev(()=>petri.P.web_do(32,10<<8)); await wait(250); let caught=0;
+for(let i=0;i<3;i++) { const pc={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[await ev(()=>petri.words.title)]; let k=0; while((30+5*(7-(k>>4))+k%16)%12!==pc) k++; await g(k); await wait(120); caught+=await ev(()=>/^Yes/.test(petri.words.detail)); await wait(700); }
+ok('three notes caught', caught===3, caught); await ev(()=>petri.P.web_do(32,10<<8|5)); await wait(300); ok('chords to land on', await ev(()=>/^Land on it, in/.test(petri.words.title)), await ev(()=>petri.words.title));
+await ev(()=>petri.P.web_do(32,2<<8|61)); await wait(300); ok('a page with a staff', await ev(()=>petri.page==='MAP' && petri.words.title.startsWith('The staff')), await ev(()=>petri.words.title)); await ev(()=>petri.P.web_do(32,0)); await wait(200);
 // help
 await p.evaluate(()=>scrollTo(0,0)); await p.locator('#help').click(); await wait(200); ok('help opens', await ev(()=>petri.page==='HELP')); await p.locator('#help').click(); await wait(200); ok('help closes', await ev(()=>petri.page!=='HELP'));
 // MIDI

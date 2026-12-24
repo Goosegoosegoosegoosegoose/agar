@@ -5,16 +5,15 @@ The list of pages and games became a map: a subject in every two columns, someth
 
 | | Notes | Intervals | Scales | Keys | Chords | Progressions | Solos | Rhythm |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Theōria | - | pages | pages | pages | pages | pages | pages | pages, the paper |
-| Praxis | note | interval | degree | signature | chord note | numeral | - | - |
-| Name | note | interval | scale | signature | chord | numeral | mode | rhythm |
-| Build | written notes | intervals up and down | scale | its sharps | chord | progression | mode | rhythm |
+| Theōria | pages | pages | pages | pages | pages | pages | pages | pages, the paper |
+| Praxis | note | interval | degree | signature | chord note | numeral | a mode's own note | a place in the bar |
+| Onomazein | note | interval | scale | signature | chord | numeral | mode | rhythm |
+| Synthesis | written notes | intervals up and down | scale | its sharps | chord | progression | mode | rhythm |
 | Akroāsthai | note | interval | scale | major or minor | chord | progression | mode | rhythm |
-| Paizein | - | - | Fade | - | - | Follow | Echo | - |
+| Paizein | Catch | Closest | Fade | Round the circle | Pairs | Follow, Land on it | Echo | Tap it back |
 
 - `core/map.c` has the table of what is built (`PLACES`), the progress of each field, and `agar_learn_lines`: the list beside a page or a game, for the iPad and the browser alike.
 - `core/ear.c` has the exercises by ear. Each has its levels in one table: what can be asked, and how it is played.
-- A field that isn't built is dark. A row with nothing in it says "Not built yet" in the window.
 - Key 9 in row 8 is Mixed in the map (every question of Praxis), and Show me in everything else.
 
 ### Akroāsthai
@@ -26,7 +25,8 @@ In the code it is Hear.
 - It needs a sound with a clear pitch: `agar_sings` in `core/sounds.c`. If the chosen track has drums, `ear_track` takes another.
 - `tests/test_ear.c` answers nearly 4,000 questions only from the notes that were sent, at every level of every subject.
 
-### Name and Build
+### Onomazein and Synthesis
+In the code they are Name and Build.
 - `core/see.c`. The levels are two tables at its top: which answers there are, how many parts, and how it is shown.
 - Every question is a list of written notes (`agar_learn.note`: letter, sharp or flat, octave). The grid lights them, the window writes them on a staff, and Hear it plays them, all from the same list.
 - Roots are chosen so that nothing needs a double sharp or flat.
@@ -35,6 +35,18 @@ In the code it is Hear.
 - A quick look goes dark after a moment. Hear it shows it once more.
 - Staff (row 6, keys 13 and 14) is remembered for both. The staff is drawn in `core/staff.h` from the shapes in `core/glyphs.h`.
 - `tests/test_see.c` solves 3,500 questions only from the lit keys, the written notes or the words, with tables of its own.
+
+### Games
+- `core/play.c`: Closest, Pairs, Tap it back, Land on it. Catch and Round the circle are questions of `core/see.c` with a time limit (`SEE_TIME`), and so are the two exercises of Praxis with levels (`LEARN_SEEK`).
+- They have levels like the exercises (`rank`), but a whole round of some counts as one right answer (`run_wanted` in `core/ear.c`).
+- The first question against the clock has no limit. Row 5 shows the time.
+- Tap it back tries your taps with delays from -40 to 160 ms and takes the best one, because fingers, cables and speakers are late.
+- In Land on it a chord counts from a quarter of a second before the change to half a second after it.
+- Fade and Echo have six ways each, Follow has 16 progressions: `LIST_FADE`, `LIST_ECHO`, `LIST_CHORDS`.
+- `tests/test_play.c` plays every game to the end, also badly.
+
+### Pages about notes
+Chapter 9 in `core/lesson_pages.h`. The window draws them itself (`note_page` in `core/staff.h`), because their examples are written on a staff. There is room for 64 pages in `memory.read`, and all of it is used.
 
 # The first version
 Pages were the row Read then, and Praxis was called Find it.

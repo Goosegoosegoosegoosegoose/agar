@@ -205,21 +205,33 @@ Tap **Random** for its page. Row 1 moves the notes along the scale, row 2 change
 The **Map**, in Petri mode, is where everything to learn and practice is. On the grid: hold Petri, from any page. Or tap it again when you are on its keys.
 
 - **A subject is always the same two columns:** Notes, Intervals, Scales, Keys, Chords, Progressions, Solos, Rhythm.
-- **Something to do is always the same row:** Theōria, Praxis, Name, Build, Akroāsthai, Paizein.
+- **Something to do is always the same row:** Theōria, Praxis, Onomazein, Synthesis, Akroāsthai, Paizein.
 - **Mixed** (row 8, key 9) asks everything in the row Praxis, mixed, and most often what you miss.
 
 | Row | What it is |
 | --- | --- |
-| Theōria | 57 short pages, spelled for the key of your track. **Show me** lights an example on the grid and plays it |
+| Theōria | 63 short pages, spelled for the key of your track. **Show me** lights an example on the grid and plays it |
 | Praxis | Petri asks for a note, an interval, a chord note, a key: you press it |
-| Name | Keys light up and you say what they are: notes, intervals, scales, keys, chords, numerals, modes, rhythms |
-| Build | Petri gives a name, such as F#m7 or ii V I, and you play all of its notes. In Rhythm you tap its steps |
+| Onomazein | To name. Keys light up and you say what they are: notes, intervals, scales, keys, chords, numerals, modes, rhythms |
+| Synthesis | Putting together. Petri gives a name, such as F#m7 or ii V I, and you play all of its notes. In Rhythm you tap its steps |
 | Akroāsthai | To listen. Petri plays something and you say what it was. **Again** plays it once more |
-| Paizein | To play. Games in time with the music: Fade, Follow the chords, Echo |
+| Paizein | To play. A game or more for every subject |
 
-Name, Build and Akroāsthai have an exercise for every subject, and about 200 levels together. Two right answers in a row open the next level, until your first mistake. After that it takes five. Row 6 has the levels, and you can tap any of them.
+Onomazein, Synthesis and Akroāsthai have an exercise for every subject, and about 200 levels together. The games have about 60 more. Two right answers in a row open the next level, until your first mistake. After that it takes five. Row 6 has the levels, and you can tap any of them.
 
-**Staff** (row 6, keys 13 and 14) writes Name and Build as notes on a staff in the window, in four clefs. Off, they are lit keys. **Hear it**, next to it, plays what is asked.
+**Staff** (row 6, keys 13 and 14) writes Onomazein and Synthesis as notes on a staff in the window, in four clefs. Off, they are lit keys. **Hear it**, next to it, plays what is asked.
+
+| Game | Subject | How it goes |
+| --- | --- | --- |
+| Catch | Notes | Play the note it names before the lights in row 5 are out |
+| Closest | Intervals | From the yellow key, press the nearest key with that note or interval, and go on from there |
+| Fade | Scales | Play the scale while its lights go out. Six ways to play it |
+| Round the circle | Keys | In 5ths or 4ths, against the clock |
+| Pairs | Chords | Cards face down. Find the two chords that sound the same, or a name and its sound |
+| Follow the chords | Progressions | Play over 16 progressions, the lights show the notes of each chord |
+| Land on it | Progressions | When the chord changes, your first note has to be in it |
+| Echo | Solos | Play the phrase back. Six kinds of phrases |
+| Tap it back | Rhythm | Petri plays a bar, the next one is yours. In the last levels you find beat 1 |
 
 A wrong answer by ear is played too, so you hear the difference, and then the question again. Petri remembers what you miss and asks it more often. The exercises by ear use the track you have chosen. If it plays drums, they take another one.
 

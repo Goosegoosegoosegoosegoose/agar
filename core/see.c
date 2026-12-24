@@ -34,13 +34,28 @@ static const agar_level BUILD_[AGAR_SUBJECTS][AGAR_LEVELS + 1] = {
     {{"One chord", 2, 1, 0}, {"Two chords", 2, 2, 0}, {"Three chords", 2, 3, 0}, {"Three with 7ths", 2, 3, SEE_RICH}, {"Some from outside the key", 7, 3, SEE_BOTH}, {"Four with 7ths", 7, 4, SEE_RICH}, {0}},
     {{"Dorian, Phrygian, Mixolydian", 1, 1, 0}, {"Lydian, major and minor too", 2, 1, 0}, {"All seven", 3, 1, 0}, {"Harmonic and melodic minor too", 4, 1, 0}, {"All fourteen", 5, 1, SEE_BOTH}, {"Going down", 5, 1, SEE_DOWN}, {"In 3rds", 5, 1, SEE_THIRDS}, {0}},
     {{"Beats and halves", 1, 1, 0}, {"Quarters of a beat too", 2, 1, 0}, {"Off the beat", 3, 1, 0}, {"Triplets", 5, 1, 0}, {"In five or seven", 6, 1, 0}, {"By ear", 1, 1, SEE_EAR}, {"By ear, quarters of a beat too", 2, 1, SEE_EAR}, {"By ear, off the beat", 3, 1, SEE_EAR}, {"By ear, triplets", 5, 1, SEE_EAR}, {"By ear, in five or seven", 6, 1, SEE_EAR}, {0}}};
-const agar_level *agar_see_levels(int mode, int subject) { return (mode == LEARN_BUILD ? BUILD_ : NAME_)[clamp(subject, 0, AGAR_SUBJECTS - 1)]; }
+// Against the clock: Catch, and Round the circle. as, for the circle: 1 to 3 the keys, 4 what each one adds, 5 the minor ones.
+static const agar_level CATCH[] = {{"C D E F G A B", 1, 1, SEE_TIME(60)}, {"Sharps and flats too", 2, 1, SEE_TIME(60)}, {"Quicker", 2, 1, SEE_TIME(40)}, {"Two at once", 2, 2, SEE_TIME(70) | SEE_PAIR}, {"Written on a staff", 1, 1, SEE_TIME(60) | SEE_STAFF}, {"Quicker still", 2, 1, SEE_TIME(25)}, {"Three in this order", 2, 3, SEE_TIME(70)},
+    {"On a staff, sharps and flats too", 2, 1, SEE_TIME(45) | SEE_STAFF | SEE_BOTH}, {"Two at once, quicker", 2, 2, SEE_TIME(40) | SEE_PAIR}, {"Five in this order", 2, 5, SEE_TIME(75)}, {"As fast as it gets", 2, 1, SEE_TIME(16)}, {0}},
+    CIRCLE[] = {{"Four steps in 5ths", 1, 4, SEE_TIME(160)}, {"Four steps in 4ths", 1, 4, SEE_TIME(160) | SEE_DOWN}, {"Eight steps in 5ths", 2, 8, SEE_TIME(240)}, {"Eight steps in 4ths", 2, 8, SEE_TIME(240) | SEE_DOWN}, {"All the way round in 5ths", 3, 12, SEE_TIME(320)}, {"All the way round in 4ths", 3, 12, SEE_TIME(320) | SEE_DOWN},
+    {"The sharp each key adds", 4, 6, SEE_TIME(240)}, {"The flat each key adds", 4, 6, SEE_TIME(240) | SEE_DOWN}, {"The minor keys beside them", 5, 8, SEE_TIME(300) | SEE_BOTH}, {"All the way round, quicker", 3, 12, SEE_TIME(170) | SEE_BOTH}, {0}};
+// Praxis for Solos and Rhythm.
+static const agar_level SOLO[] = {{"The note that makes a mode", 1, 1, 0}, {"The blue note", 2, 1, 0}, {"Which major key has these notes?", 3, 1, 0}, {"3rd and 7th of a chord", 4, 1, 0}, {"The note to avoid over a chord", 5, 1, 0}, {"A half step into the chord", 6, 1, 0}, {"The 3rds of ii V I", 7, 1, 0}, {"The 3rds and 7ths of ii V I", 8, 1, 0}, {0}},
+    PLACE[] = {{"Beats and halves", 1, 1, 0}, {"Quarters of a beat too", 2, 1, 0}, {"Just before and after a beat", 3, 1, 0}, {"Triplets", 4, 1, 0}, {"The same place in every beat", 5, 1, 0}, {"Every 3rd step, every 5th step", 6, 1, 0}, {0}}, NOTHING[] = {{0}};
+const agar_level *agar_see_levels(int mode, int subject) {
+    subject = clamp(subject, 0, AGAR_SUBJECTS - 1);
+    if (mode == LEARN_SEEK) return subject == ABOUT_SOLOS ? SOLO : subject == ABOUT_RHYTHM ? PLACE : NOTHING;
+    if (mode == LEARN_GAME) return subject == ABOUT_NOTES ? CATCH : subject == ABOUT_KEYS ? CIRCLE : agar_play_levels(subject);
+    return (mode == LEARN_BUILD ? BUILD_ : NAME_)[subject];
+}
+bool agar_see_builds(const agar_learn *l) { return l->mode == LEARN_BUILD || l->mode == LEARN_SEEK || (l->mode == LEARN_GAME && !agar_in_play(l)); }
+bool agar_has_staff(const agar_learn *l) { return l->mode == LEARN_NAME || l->mode == LEARN_BUILD || (l->mode == LEARN_SEEK && l->kind == ABOUT_SOLOS); }
 static const agar_level *level_of(const agar_learn *l) { return &agar_see_levels(l->mode, l->kind)[clamp(l->level, 1, agar_levels(l->mode, l->kind)) - 1]; }
 
 // ---------------------------------------------------------------- what is remembered about it
 
 static const uint8_t FIRST_ITEM[SET_RHYTHMS + 1] = {0, 12, 24, 40, 52, 64, 80, 94, 108};
-static int item_of(const agar_learn *l, int set, int i) { return (l->mode == LEARN_BUILD ? SEE_BUILD : SEE_NAME) + FIRST_ITEM[set] + i; }
+static int item_of(const agar_learn *l, int set, int i) { return (l->mode != LEARN_NAME ? SEE_BUILD : SEE_NAME) + FIRST_ITEM[set] + i; }
 
 const char *agar_see_item(int item, char out[32]) {
     bool build = item >= SEE_BUILD;
@@ -164,7 +179,7 @@ static void ask_notes(agar_core *c, const agar_level *q) {
         for (int d = 0; d < 7; d++) if (q->how & SEE_SIGN && agar_pitch_class(agar_degree_name(k, d)) == pc) n = agar_degree_name(k, d);
         if (!(q->how & SEE_SIGN)) do n = any_name(c); while (agar_pitch_class(n) != pc);
         put(l, n, pitch, i);
-        want(l, pc, i);
+        want(l, pc, q->how & SEE_PAIR ? 0 : i);
         before = pitch;
     }
 }
@@ -350,6 +365,147 @@ static void ask_rhythm(agar_core *c, const agar_level *q) {
     want(l, (int)agar_dice(c, 4), 0);
 }
 
+agar_name agar_usual_name(int pc, bool flat) {
+    if (0xAB5 >> pc & 1) flat = false;
+    for (int letter = 0; letter < 7; letter++) for (int shift = 0; shift < 2; shift++) { agar_name n = {(int8_t)letter, (int8_t)(flat ? -shift : shift)}; if (agar_pitch_class(n) == pc && plain(n)) return n; }
+    return (agar_name){0, 0};
+}
+
+static void ask_circle(agar_core *c, const agar_level *q) {  // the first one is given
+    agar_learn *l = &c->song.learn;
+    bool down = q->how & SEE_DOWN || (q->how & SEE_BOTH && agar_dice(c, 2));
+    int pc = q->as == 1 && c->practice.asked < 2 ? 0 : (int)agar_dice(c, 12), low = LOWEST[CLEF_G];
+    if (q->as == 4) pc = 0;
+    pick(c, SET_MAJOR, 12, 1u << pc, 0);
+    l->down = down;
+    l->clef = CLEF_G;
+    l->what = (uint8_t)q->as;
+    l->from = agar_best_name(pc, false);
+    if (q->as == 4) {
+        for (int i = 0; i < q->parts; i++) { agar_name n = {(int8_t)mod(down ? 6 + 3 * i : 3 + 4 * i, 7), down ? -1 : 1}; put(l, n, above(low, agar_pitch_class(n)), i); want(l, agar_pitch_class(n), i); }
+        return;
+    }
+    if (q->as != 5) put(l, l->from, above(low, pc), GIVEN);
+    for (int i = 0; i < q->parts; i++) {
+        int at = mod(pc + (down ? 5 : 7) * (i + (q->as != 5)), 12);
+        agar_name n = q->as == 5 ? agar_relative((agar_home_key){agar_best_name(at, false), false}).root : agar_best_name(at, false);
+        put(l, n, above(low, agar_pitch_class(n)), i);
+        want(l, agar_pitch_class(n), i);
+    }
+}
+
+// One question about solos, by kinds: see SOLO. what is which of them, pick[0] the mode or chord.
+static const struct { uint8_t mode, like; int8_t note; } MAKES[6] = {{0, 1, 3}, {2, 1, 6}, {3, 4, 5}, {5, 4, 1}, {6, 5, 4}, {12, 5, 5}};  // the mode, the one it is compared with, and its own note, counted from 0
+static const uint8_t AVOID[3][3] = {{0, 9, 5}, {7, 8, 5}, {9, 10, 8}};  // I, V and vi: how far above the key, which chord, and the note a half step above one of its own
+static void one_note(agar_learn *l, agar_name n, int part) { put(l, n, above(LOWEST[CLEF_G], agar_pitch_class(n)), l->count); want(l, agar_pitch_class(n), part); }
+
+static void ask_solo(agar_core *c, const agar_level *q) {
+    static const uint8_t SEVENTHS[4] = {8, 9, 10, 11};
+    agar_practice *p = &c->practice;
+    agar_learn *l = &c->song.learn;
+    l->what = (uint8_t)q->as;
+    l->clef = CLEF_G;
+    p->things = 1;
+    p->ear_thing[0] = item_of(l, SET_MODES, 0);
+    if (q->as == 1) {
+        int i = (int)agar_dice(c, 5 + (l->level < l->reached));
+        steps s = read_steps(SET_MODES, MAKES[i].mode);
+        l->pick[0] = (uint8_t)i;
+        l->from = root_for(c, &s);
+        p->ear_thing[0] = item_of(l, SET_MODES, MAKES[i].mode);
+        one_note(l, up_from(l->from, s.up[MAKES[i].note], s.letter[MAKES[i].note]), 0);
+    } else if (q->as == 2) {
+        steps s = {.n = 3, .up = {0, 3, 6}, .letter = {0, 2, 4}};
+        l->pick[0] = (uint8_t)agar_dice(c, 2);  // of minor or of major
+        l->from = root_for(c, &s);
+        p->ear_thing[0] = item_of(l, SET_SCALES, l->pick[0] ? 2 : 6);
+        one_note(l, l->pick[0] ? up_from(l->from, 3, 2) : up_from(l->from, 6, 4), 0);
+    } else if (q->as == 3) {
+        static const uint8_t DEGREE[7] = {3, 0, 4, 1, 5, 2, 6};
+        int i = pick(c, SET_MODES, 14, 0x7D, 0);
+        agar_home_key k = any_key(c, 6, 0);
+        l->from = agar_degree_name(k, DEGREE[i]);
+        one_note(l, k.root, 0);
+    } else if (q->as == 4 || q->as == 6) {
+        int i = SEVENTHS[agar_dice(c, 4)], which = q->as == 4 ? 1 : (int)agar_dice(c, 3);
+        steps s = read_steps(SET_CHORDS, i);
+        l->pick[0] = (uint8_t)i;
+        l->pick[1] = (uint8_t)which;
+        l->from = root_for(c, &s);
+        p->ear_thing[0] = item_of(l, SET_CHORDS, i);
+        agar_name n = up_from(l->from, s.up[which], s.letter[which]);
+        if (q->as == 4) { one_note(l, n, 0); one_note(l, up_from(l->from, s.up[3], s.letter[3]), 0); return; }
+        agar_name under = up_from(n, -1, -1);
+        one_note(l, plain(under) ? under : agar_usual_name(agar_pitch_class(under), n.shift < 0), 0);
+    } else if (q->as == 5) {
+        const uint8_t *a = AVOID[l->pick[0] = (uint8_t)agar_dice(c, 3)];
+        agar_home_key k = any_key(c, 5, 0);
+        agar_name root = agar_above(k.root, a[0], a[0] == 0 ? 0 : a[0] == 7 ? 4 : 5);
+        l->from = root;
+        l->wanted = k.root;
+        p->ear_thing[0] = item_of(l, SET_CHORDS, a[1]);
+        one_note(l, up_from(root, a[2], a[2] == 5 ? 3 : 5), 0);
+    } else {
+        agar_home_key k = any_key(c, 4, -1);
+        agar_chord h[3];
+        l->from = k.root;
+        l->minor = k.minor;
+        agar_read_chords(k, k.minor ? "ii\u00F8" "7 V7 i7" : "ii7 V7 Imaj7", h, 3);
+        p->ear_thing[0] = item_of(l, SET_NUMERALS, 1);
+        for (int i = 0; i < 3; i++) { one_note(l, h[i].note[1], i); if (q->as == 8) one_note(l, h[i].note[3], i); }
+    }
+}
+
+// A place in the bar. what is the kind, pick[0] and pick[1] say which.
+static void ask_place(agar_core *c, const agar_level *q) {
+    static const uint8_t EVERY[5] = {3, 5, 6, 7, 3};
+    agar_practice *p = &c->practice;
+    agar_learn *l = &c->song.learn;
+    int steps = q->as == 1 ? 8 : q->as == 4 ? 12 : 16, was = l->row[0];
+    unsigned row = 0;
+    for (int tries = 0; tries < 20; tries++) {
+        int a = (int)agar_dice(c, 5), b = 1 + (int)agar_dice(c, 4);
+        row = 0;
+        if (q->as == 1 || q->as == 2 || q->as == 4) { a = 1 + (int)agar_dice(c, (uint32_t)steps - 1); row = 1u << a; }
+        else if (q->as == 3) { a %= 2; row = 1u << mod((b - 1) * 4 + (a ? 1 : -1), 16); }
+        else if (q->as == 5) row = a < 3 ? 0x2222u << a : a == 3 ? 0x1010 : 0x0101;
+        else { b = 1 + (int)agar_dice(c, a == 4 ? 3 : 2); for (int i = b - 1; i < 16; i += EVERY[a]) row |= 1u << i; }
+        l->pick[0] = (uint8_t)a;
+        l->pick[1] = (uint8_t)b;
+        if ((int)row != was) break;
+    }
+    l->what = (uint8_t)q->as;
+    l->row_steps = (uint8_t)steps;
+    memset(l->row, 0, sizeof l->row);
+    l->row[0] = (uint16_t)row;
+    p->ear_thing[0] = item_of(l, SET_RHYTHMS, q->as - 1);
+    p->things = 1;
+    for (int i = 0; i < steps; i++) if (row >> i & 1) want(l, i, 0);
+}
+
+void agar_start_clock(agar_core *c, int how) {
+    agar_learn *l = &c->song.learn;
+    int tenths = how >> 20;
+    l->from_ms = atomic_load(&c->now_ms) | 1;
+    l->limit = (uint16_t)(c->practice.asked ? tenths * 100 : 0);
+    if (l->limit) agar_later(c, tenths / 10., THEN_LATE);
+}
+void agar_view_clock(const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]) {  // a light for every 16th of the time that is left
+    const agar_learn *l = &s->learn;
+    int gone = (int)(now - l->from_ms);
+    double left = l->limit ? 16 - 16. * (gone < 0 ? 0 : gone) / l->limit : 16;
+    bool over = l->turn == TURN_RIGHT || l->told || l->shown;
+    for (int x = 0; x < 16; x++) agar_put_cell(&out[64 + x], over || x >= left ? AGAR_COLOR(0, 1) : AGAR_COLOR(l->limit && left < 5 ? 1 : 6, 5), "", "");
+}
+void agar_see_late(agar_core *c) {
+    agar_learn *l = &c->song.learn;
+    c->practice.tries = 1;
+    agar_wrong(c, agar_in_play(l) ? 0 : l->group[0]);
+    l->told = true;
+    if (agar_in_play(l)) agar_play_show(c); else agar_see_show(c);
+    agar_later(c, 2.2, THEN_HEAR);
+}
+
 static bool together(int kind) { return kind == ABOUT_CHORDS || kind == ABOUT_PROGRESSIONS; }
 
 static void make_sound(agar_core *c) {  // as it is written
@@ -386,15 +542,18 @@ void agar_see_ask(agar_core *c) {
         case ABOUT_NOTES: ask_notes(c, q); break;
         case ABOUT_INTERVALS: ask_intervals(c, q); break;
         case ABOUT_SCALES: ask_scale(c, q, SET_SCALES); break;
-        case ABOUT_KEYS: ask_key(c, q); break;
+        case ABOUT_KEYS: if (l->mode == LEARN_GAME) ask_circle(c, q); else ask_key(c, q); break;
         case ABOUT_CHORDS: ask_chords(c, q); break;
         case ABOUT_PROGRESSIONS: ask_progression(c, q); break;
-        case ABOUT_SOLOS: ask_scale(c, q, SET_MODES); break;
-        default: ask_rhythm(c, q); break;
+        case ABOUT_SOLOS: if (l->mode == LEARN_SEEK) ask_solo(c, q); else ask_scale(c, q, SET_MODES); break;
+        default: if (l->mode == LEARN_SEEK) ask_place(c, q); else ask_rhythm(c, q); break;
     }
     if (l->kind != ABOUT_RHYTHM) make_sound(c);
     if (q->how & SEE_EAR) agar_ear_play(c);
     agar_see_look(c);
+    if (l->mode == LEARN_GAME) l->staff = q->how & SEE_STAFF;
+    if (l->mode == LEARN_SEEK && l->kind == ABOUT_RHYTHM) l->staff = false;
+    agar_start_clock(c, q->how);
 }
 
 // ---------------------------------------------------------------- answering
@@ -416,12 +575,12 @@ static int set_now(const agar_learn *l) {  // what the answers are now
 
 static void finish(agar_core *c) {  // and then it sounds, so that the ear learns with the eye
     agar_learn *l = &c->song.learn;
-    bool sounds = l->mode == LEARN_NAME || together(l->kind) || l->kind == ABOUT_RHYTHM;
+    bool sounds = l->mode != LEARN_GAME && (l->mode == LEARN_NAME || together(l->kind) || l->kind == ABOUT_RHYTHM);
     double length = l->kind == ABOUT_RHYTHM ? 16 / agar_second(c) : c->practice.heard.length;
     agar_practice_stop(c);
     if (sounds) agar_ear_play(c);
     l->gone = false;
-    agar_solved(c, sounds ? clamp((int)(length * 10) + 5, 13, 60) / 10. : 1.3);
+    agar_solved(c, sounds ? clamp((int)(length * 10) + 5, 13, 60) / 10. : l->mode == LEARN_GAME ? l->kind == ABOUT_NOTES ? .4 : 1.6 : 1.3);
 }
 
 void agar_see_choose(agar_core *c, int choice) {
@@ -453,7 +612,7 @@ static void show_key(agar_core *c, int from) {  // one of the keys that are miss
     if (l->kind == ABOUT_RHYTHM) { l->blink = (uint8_t)(from / 16 * 16 + want_ * (16 / l->row_steps)); return; }
     for (int k = 0; k < 80; k++) {
         int away = abs(k / 16 - from / 16) * 2 + abs(k % 16 - from % 16);
-        if (mod(agar_learn_note(&c->song, k), 12) != want_ || away >= least) continue;
+        if (!agar_ear_plays(l, k) || mod(agar_learn_note(&c->song, k), 12) != want_ || away >= least) continue;
         least = away;
         l->blink = (uint8_t)k;
     }
@@ -465,6 +624,7 @@ bool agar_see_key(agar_core *c, int key, int pitch) {  // Build: a key that belo
     bool rhythm = l->kind == ABOUT_RHYTHM;
     int each = rhythm ? 16 / (l->row_steps ? l->row_steps : 16) : 1, what = rhythm ? key % 16 / each : mod(pitch, 12), group = l->group[first_missing(l)], hit = -1;
     bool again = false;
+    if (!rhythm && !agar_ear_plays(l, key)) return true;
     if (l->turn == TURN_RIGHT || p->then == THEN_HEAR || !l->count) return rhythm;
     if (rhythm && what >= l->row_steps) return true;
     if (l->turn == TURN_LISTEN) agar_practice_stop(c);
@@ -495,11 +655,11 @@ void agar_see_show(agar_core *c) {
     if (p->then == THEN_GONE) p->then = THEN_NOTHING;
     if (l->turn == TURN_LISTEN) agar_practice_stop(c);
     p->tries = 1;
-    agar_wrong(c, l->mode == LEARN_BUILD ? l->group[first_missing(l)] : l->done);
+    agar_wrong(c, agar_see_builds(l) ? l->group[first_missing(l)] : l->done);
     l->picked = NO_KEY;
     l->gone = false;
-    l->told = l->mode == LEARN_BUILD;
-    if (l->mode == LEARN_BUILD) show_key(c, NO_KEY);
+    l->told = agar_see_builds(l);
+    if (l->told) show_key(c, NO_KEY);
 }
 
 // ---------------------------------------------------------------- the answers
@@ -578,6 +738,47 @@ static const char *first_low(const char *name, char out[40]) {  // for the middl
     return out;
 }
 
+#define ASK(...) snprintf(w->ask, sizeof w->ask, __VA_ARGS__)
+#define TELL(...) snprintf(w->tell, sizeof w->tell, __VA_ARGS__)
+static void game_words(const agar_learn *l, const agar_level *q, const char *root, agar_words *w) {  // Catch, and Round the circle
+    const char *way = l->down ? "4ths" : "5ths";
+    if (l->kind == ABOUT_NOTES) {
+        size_t at = 0;
+        if (l->staff) ASK("Catch the written note");
+        else for (int i = 0; i < l->written; i++) { char one[5]; agar_spell(l->note[i].name, one); at += (size_t)snprintf(w->ask + at, sizeof w->ask - at, "%s%s", i ? q->how & SEE_PAIR ? " and " : " " : "", one); }
+        TELL("%s", l->limit ? "Before the lights in row 5 are out" : "Take your time with the first one. Then row 5 shows how long you have");
+        return;
+    }
+    if (l->what == 4) { ASK("The %s that each key adds", l->down ? "flat" : "sharp"); TELL("%s", l->down ? "F major has one. Bb major adds one more, and so on in 4ths" : "G major has one. D major adds one more, and so on in 5ths"); }
+    else if (l->what == 5) { ASK("The relative minors, in %s from %s major", way, root); TELL("Play the home of the minor key beside each major one"); }
+    else { ASK("In %s from %s", way, root); TELL("%d notes. Each is %s from the one before", l->count, l->down ? "a 4th up, one row straight up," : "a 5th up, 1 row up and 2 keys right,"); }
+}
+static void seek_words(const agar_learn *l, const char *root, agar_words *w) {
+    static const char *const JOB[3] = {"root", "3rd", "5th"}, *const NTH[8] = {"", "", "", "3rd", "", "5th", "6th", "7th"};
+    static const uint8_t EVERY[5] = {3, 5, 6, 7, 3};
+    int n, a = l->pick[0], b = l->pick[1];
+    char key[16], place[24];
+    const agar_choice *modes = agar_answers(SET_MODES, false, &n);
+    if (l->kind == ABOUT_RHYTHM) {
+        count_words(l->row[0], l->row_steps, place, sizeof place);
+        if (l->what == 3) ASK("One step %s beat %d", a ? "after" : "before", b);
+        else if (l->what == 5) ASK("%s", (const char *[]){"Every e", "Every &", "Every a", "Beats 2 and 4", "Beats 1 and 3"}[a % 5]);
+        else if (l->what == 6) ASK("Every %s step, from step %d", NTH[EVERY[a % 5]], b);
+        else ASK("Find %s", place);
+        TELL("%s", l->what == 4 ? "Three steps in every beat: 1, 1la, 1li" : l->what == 1 ? "Two steps in every beat: 1, 1&" : "Four steps in every beat: 1, 1e, 1&, 1a");
+        return;
+    }
+    switch (l->what) {
+        case 1: ASK("Which note makes %s %s?", root, modes[MAKES[a % 6].mode].name); TELL("The one that isn't in %s %s", root, MAKES[a % 6].like == 1 ? "major" : MAKES[a % 6].like == 4 ? "minor" : "Phrygian"); break;
+        case 2: ASK("The blue note of %s %s", root, a ? "major" : "minor"); TELL("%s", a ? "Between the 2nd and the 3rd" : "Between the 4th and the 5th"); break;
+        case 3: ASK("Which major key has %s %s?", root, modes[a % n].name); TELL("Play its home. %s has the same seven notes", modes[a % n].name); break;
+        case 4: ASK("The 3rd and 7th of %s%s", root, CHORD_SIGN[a % 16]); TELL("They tell what kind of chord it is. In any order"); break;
+        case 5: agar_key_name((agar_home_key){l->wanted, false}, key); ASK("The note to avoid over %s%s", root, CHORD_SIGN[AVOID[a % 3][1]]); TELL("In %s. It is a half step above a note of the chord", key); break;
+        case 6: ASK("A half step under the %s of %s%s", JOB[b % 3], root, CHORD_SIGN[a % 16]); TELL("It leads right into the chord"); break;
+        default: agar_key_name((agar_home_key){l->from, l->minor & 1}, key); ASK("The %s of ii V %s in %s", l->what == 7 ? "3rds" : "3rds and 7ths", l->minor & 1 ? "i" : "I", key); TELL("%s", l->what == 7 ? "One for each chord, in order" : "Two for each chord, one chord after the other"); break;
+    }
+}
+
 static void build_words(const agar_song *s, agar_words *w) {
     static const char *const LOW[5] = {"root", "3rd", "5th", "7th", "9th"};
     const agar_learn *l = &s->learn;
@@ -585,9 +786,7 @@ static void build_words(const agar_song *s, agar_words *w) {
     char root[5], low[40], key[16];
     int n;
     agar_spell(l->from, root);
-#define ASK(...) snprintf(w->ask, sizeof w->ask, __VA_ARGS__)
-#define TELL(...) snprintf(w->tell, sizeof w->tell, __VA_ARGS__)
-    switch (l->kind) {
+    if (l->mode == LEARN_BUILD) switch (l->kind) {
         case ABOUT_NOTES: {
             if (l->staff) { ASK("Play what is written"); TELL("From left to right. Any octave will do"); break; }
             size_t at = 0;
@@ -641,17 +840,23 @@ static void build_words(const agar_song *s, agar_words *w) {
             break;
         }
     }
-    if (l->turn == TURN_RIGHT) TELL("Yes. %s", l->kind == ABOUT_INTERVALS || l->kind == ABOUT_NOTES ? "All of them" : "That is all of it");
+    if (l->mode == LEARN_GAME) game_words(l, q, root, w);
+    if (l->mode == LEARN_SEEK) seek_words(l, root, w);
+    if (l->turn == TURN_RIGHT && l->mode == LEARN_SEEK && l->kind == ABOUT_SOLOS) {
+        size_t at = (size_t)TELL("Yes, ");
+        for (int i = 0; i < l->written; i++) { char one[5]; agar_spell(l->note[i].name, one); at += (size_t)snprintf(w->tell + at, sizeof w->tell - at, "%s%s", i ? ", " : "", one); }
+    } else if (l->turn == TURN_RIGHT) TELL("Yes. %s", l->kind == ABOUT_INTERVALS || l->kind == ABOUT_NOTES ? "All of them" : "That is all of it");
+    else if (l->told && l->mode == LEARN_GAME) TELL("Too late. It blinks now, and then comes the next one");
     else if (l->told || l->shown) TELL("The next one blinks");
     else if (l->turn == TURN_WRONG) TELL("Not that one. Try again");
-    else if (l->done) TELL("Right so far. %d more", l->count - l->done);
+    else if (l->done && (l->mode != LEARN_GAME || l->kind == ABOUT_KEYS)) TELL("Right so far. %d more", l->count - l->done);
 }
 
 void agar_see_words(const agar_song *s, agar_words *w) {
     const agar_learn *l = &s->learn;
     const agar_level *q = level_of(l);
     char one[40], key[16], list[128] = "";
-    if (l->mode == LEARN_BUILD) { build_words(s, w); return; }
+    if (agar_see_builds(l)) { build_words(s, w); return; }
     int set = set_now(l), n;
     const agar_choice *all = agar_answers(set, l->minor & 1, &n);
     const char *where = l->staff ? "It is written below" : "It is lit";
@@ -696,7 +901,7 @@ bool agar_see_shows(const agar_learn *l, int i) {
     int part = l->note[i].part;
     if (l->gone) return false;
     if (l->mode == LEARN_NAME) return !(q->how & SEE_FIRST) || !i || l->turn == TURN_RIGHT;
-    if (part == GIVEN || l->kind == ABOUT_NOTES || l->told || l->turn == TURN_RIGHT) return true;
+    if (part == GIVEN || (l->kind == ABOUT_NOTES && l->staff) || l->told || l->turn == TURN_RIGHT) return true;
     int at = i - (l->note[0].part == GIVEN);  // Build: the notes are in the order of the answers
     return at < l->count && l->have >> at & 1;
 }
@@ -759,7 +964,8 @@ void agar_see_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out
     // Every key can be played. What you have found is lit in all octaves, in the colors of its distance from the root.
     static const char *const SHORT[12] = {"R", "m2", "M2", "m3", "M3", "P4", "d5", "P5", "m6", "M6", "m7", "M7"};
     bool rooted = l->kind == ABOUT_SCALES || l->kind == ABOUT_SOLOS || (l->kind == ABOUT_CHORDS && l->picks == 1);
-    for (int k = 0; k < 80; k++) {
+    if (l->mode == LEARN_GAME) agar_view_clock(s, now, out);
+    for (int k = 0; k < (l->mode == LEARN_GAME ? 64 : 80); k++) {
         int pc = mod(agar_learn_note(s, k), 12), at = -1;
         agar_put_cell(&out[k], AGAR_COLOR(0, 1), "", "");
         for (int i = 0; i < l->written; i++) if (agar_pitch_class(l->note[i].name) == pc && (l->note[i].part == GIVEN || l->have >> (i - (l->note[0].part == GIVEN)) & 1)) at = i;

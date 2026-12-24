@@ -139,9 +139,10 @@ static const block TRACKS[] = {{1, 7, 1, 16, "All tracks", "A row for each track
 static const block KEYS[] = {{1, 6, 1, 16, "Keys to play", "They play the chosen track's synth. One key right is a half step, one row up is a fourth. Yellow is the root, pink the 3rd, light blue the 5th, green the 7th. Dark ones play too."},
     {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the layout One position."}, END};
 static const block MAP[] = {{1, 1, 1, 16, "Theōria", "Short pages with examples to play. Every color is a subject, with the same two keys in every row: notes, intervals, scales, keys, chords, progressions, solos, rhythm. They get brighter as you get better."},
-    {2, 1, 1, 16, "Praxis", "Petri asks for a note, you press it."}, {3, 1, 1, 16, "Name", "Keys light up, or notes on a staff, and you say what they are."}, {4, 1, 1, 16, "Build", "Petri gives a name, and you play all of its notes."}, {5, 1, 1, 16, "Akroāsthai", "To listen. Petri plays something, you say what it was."}, {6, 1, 1, 16, "Paizein", "To play. Games in time with the music."}, END};
+    {2, 1, 1, 16, "Praxis", "Petri asks for a note, you press it."}, {3, 1, 1, 16, "Onomazein", "To name. Keys light up, or notes on a staff, and you say what they are."}, {4, 1, 1, 16, "Synthesis", "Putting together. Petri gives a name, and you play all of its notes."}, {5, 1, 1, 16, "Akroāsthai", "To listen. Petri plays something, you say what it was."}, {6, 1, 1, 16, "Paizein", "To play. Games in time with the music, or against the clock."}, END};
 static const block PAGES_LIST[] = {{1, 3, 1, 16, "Pages", "Two keys for each page of this subject. Bright ones you have read. For the map hold Petri."}, END};
-static const block CHORDS_LIST[] = {{1, 1, 1, 16, "Chords to follow", "Two keys for each progression. The window shows their chords."}, END};
+static const block CHORDS_LIST[] = {{1, 2, 1, 16, "Follow the chords", "Two keys for each progression. The window shows their chords."},
+    {4, 1, 1, 4, "Land on it", "Another game with chords: your first note has to fit when they change."}, END};
 #define LEVEL {6, 1, 1, 12, "Level", "Yellow is the level you are on. Two right answers in a row open the next one, until your first mistake. Then it takes five. Tap any level to go there."}
 static const block HEAR[] = {{1, 5, 1, 16, "Your answer", "Each field is one answer, and it always has the same place. For notes and for home you play the answer, in any octave."},
     LEVEL,
@@ -164,6 +165,28 @@ static const block BUILD_ROW[] = {{1, 5, 1, 16, "The steps", "A column for each 
     LEVEL,
     {6, 1, 13, 14, "Staff", "Changes between lit keys and notes on a staff. The window shows the staff."},
     {6, 1, 15, 16, "Hear it", "Plays what this is about, as often as you like."}, END};
+static const block CLOCK_GAME[] = {{1, 4, 1, 16, "Keys to play", "Press the note the window asks for, in any octave. In Closest: the key that is nearest to the yellow one."},
+    {5, 1, 1, 16, "The time", "The lights go out while the time runs. The first question has no hurry."},
+    LEVEL,
+    {6, 1, 13, 16, "Again", "Starts this round once more."}, END};
+static const block PAIRS_GAME[] = {{1, 4, 1, 16, "The cards", "Four keys in a row are a card. Tap one to hear its chord, then find the other one that is the same. Found pairs stay open."},
+    LEVEL,
+    {6, 1, 13, 16, "Again", "Starts this round once more."}, END};
+static const block TAP_GAME[] = {{1, 4, 1, 16, "Where you tap", "Any of these keys. Petri plays one bar, and the next one is yours. In the last levels: tap when beat 1 comes."},
+    {5, 1, 1, 16, "The bar", "Blue while Petri plays, green when it is your turn. White is where the music is."},
+    LEVEL,
+    {6, 1, 13, 16, "Again", "Starts this round once more."}, END};
+static const block LAND_GAME[] = {{1, 5, 1, 16, "Keys to play", "When the chord changes, your first note has to be one of the bright ones. Between the changes you can play anything. White ones blink a beat ahead of the next chord."},
+    LEVEL,
+    {6, 1, 13, 16, "Again", "Starts this round once more."}, END};
+static const block SEEK_IT[] = {{1, 5, 1, 16, "Keys to play", "Play the note the window asks for, in any octave. After two wrong ones the right key blinks."},
+    LEVEL,
+    {6, 1, 13, 14, "Staff", "Changes between lit keys and notes on a staff. The window shows the staff."},
+    {6, 1, 15, 16, "Hear it", "Plays what this is about, as often as you like."}, END};
+static const block SEEK_ROW[] = {{1, 5, 1, 16, "The steps", "A column for each step of the bar. Tap the places the window asks for. The brighter ones are where a beat begins."},
+    LEVEL,
+    {6, 1, 13, 16, "Hear it", "Plays the bar with these places in it. The low note is the first step."}, END};
+static const block WAYS_LIST[] = {{1, 1, 1, 12, "Ways to play it", "Two keys for each. The window says what they are."}, END};
 static const block LESSON[] = {{1, 6, 1, 16, "Keys to play", "The lit ones are what this page is about. All of them play. The arrows in the window go to the next page."}, END};
 static const block GAME[] = {{1, 6, 1, 16, "The game", "Play your answer here. The line at the top says what to do. Keys that are lit in a color help you."}, END};
 static const block ROLL[] = {{1, 6, 1, 16, "Notes", "A column for each step, a row for each note of the scale. Tap to draw a note or take it away. Hold one to change it. Orange is yours, light blue comes from Pulses, pink is how long it lasts."},
@@ -204,6 +227,9 @@ static const block *blocks_of(const agar_song *s, const char **title) {
         case AV_KEYS: *title = s->learn.mode == LEARN_LIST ? s->learn.kind ? agar_subject(agar_learn_subject(&s->learn)) : "The map" : s->learn.mode == LEARN_PAGE ? "A theory page" : s->learn.mode ? agar_game_name(s->learn.mode) : "Petri";
             if (s->learn.mode == LEARN_NAME) return s->learn.kind == ABOUT_RHYTHM ? NAME_ROW : NAME_IT;
             if (s->learn.mode == LEARN_BUILD) return s->learn.kind == ABOUT_RHYTHM ? BUILD_ROW : BUILD_IT;
+            if (s->learn.mode == LEARN_SEEK) return s->learn.kind == ABOUT_RHYTHM ? SEEK_ROW : SEEK_IT;
+            if (s->learn.mode == LEARN_GAME) return s->learn.kind == ABOUT_CHORDS ? PAIRS_GAME : s->learn.kind == ABOUT_RHYTHM ? TAP_GAME : s->learn.kind == ABOUT_PROGRESSIONS ? LAND_GAME : CLOCK_GAME;
+            if (s->learn.mode == LEARN_LIST && s->learn.kind > LIST_CHORDS) return WAYS_LIST;
             return s->learn.mode == LEARN_HEAR ? HEAR : s->learn.mode == LEARN_LIST ? s->learn.kind == LIST_CHORDS ? CHORDS_LIST : s->learn.kind ? PAGES_LIST : MAP : s->learn.mode == LEARN_PAGE ? LESSON : s->learn.mode ? GAME : KEYS;
         default: *title = "Euclid, the steps"; return STEPS;
     }

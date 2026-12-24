@@ -113,15 +113,14 @@ static void write_rhythm(pen *d, const agar_learn *l, uint16_t row, double x, do
 #undef AT
 }
 
-static void staff(pen *d, double x, double y, double w, double h) {
-    const agar_learn *l = &d->w->song.learn;
+static void staff(pen *d, const agar_learn *l, double x, double y, double w, double h) {
     const agar_level *q = &agar_see_levels(l->mode, l->kind)[(int)limit(l->level, 1, agar_levels(l->mode, l->kind)) - 1];
     bool hides = l->gone, rhythm = l->kind == ABOUT_RHYTHM, chords = l->kind == ABOUT_CHORDS || l->kind == ABOUT_PROGRESSIONS;
     uint32_t black = THEME(T_INK), soft = THEME(T_SOFT), right = THEME(T_LEAF);
     edge(box(d, x, y, w, h, 9, 0xFFFFFF22), 1.5, THEME(T_BORDER));
     if (rhythm) {
         if (hides || (q->how & SEE_EAR && l->turn != TURN_RIGHT && !l->told)) text(d, x, y, w, h, "?", FONT_BOLD, h * .5, soft);
-        else write_rhythm(d, l, l->row[l->mode == LEARN_BUILD ? 0 : l->answer[0] & 3], x + 10, y, w - 20, h);
+        else write_rhythm(d, l, l->row[agar_see_builds(l) ? 0 : l->answer[0] & 3], x + 10, y, w - 20, h);
         return;
     }
     int columns = 0, before = -1;
@@ -148,8 +147,62 @@ static void staff(pen *d, double x, double y, double w, double h) {
             at += side * wide * .92;
             sign -= stands % 3 * space * 1.15;
         }
-        bool asked = l->mode == LEARN_BUILD ? n->part == GIVEN || l->kind != ABOUT_NOTES || l->have >> n->part & 1 : l->kind == ABOUT_INTERVALS ? i == part || i == part + 1 : l->kind == ABOUT_NOTES || l->kind == ABOUT_PROGRESSIONS ? n->part == part : true;
-        uint32_t color = l->turn == TURN_RIGHT ? right : l->mode == LEARN_BUILD && l->kind == ABOUT_NOTES ? asked ? right : black : asked ? black : soft;
+        bool asked = agar_see_builds(l) ? n->part == GIVEN || l->kind != ABOUT_NOTES || l->have >> n->part & 1 : l->kind == ABOUT_INTERVALS ? i == part || i == part + 1 : l->kind == ABOUT_NOTES || l->kind == ABOUT_PROGRESSIONS ? n->part == part : true;
+        uint32_t color = l->turn == TURN_RIGHT ? right : agar_see_builds(l) && l->kind == ABOUT_NOTES ? asked ? right : black : asked ? black : soft;
         write_note(d, l, n, at, sign, mid, space, color, soft);
     }
+}
+
+// A page about notes: its words, the example on the staff, and all six rows of keys.
+static agar_name spelled(const char *name) {
+    agar_name n = {(int8_t)(strchr("CDEFGAB", name[0]) - "CDEFGAB"), 0};
+    for (name++; *name; name++) n.shift += *name == '#' ? 1 : -1;
+    return n;
+}
+static void note_page(pen *d, double room) {
+    agar_window *w = d->w;
+    const agar_learn *open = &w->song.learn;
+    char title[48], text_[400], part[48], about[400], line_[64];
+    agar_example x;
+    double big = limit(room * .07, 19, 38), size = limit(room * .036, 14, 22), y = 0;
+    agar_page_words(&w->song, open->item, -1, title, text_);
+    agar_page_words(&w->song, open->item, open->example, part, about);
+    int of = agar_page_examples(&w->song, open->item), lines;
+    if (room > 250) {  // a small window has only room for the example
+        words(d, 2, y, w->width - 4, big * 1.15, title, FONT_BOLD, big, THEME(T_INK));
+        y += big * 1.2;
+        lines = lines_of(text_, size, w->width - 4);
+        words(d, 2, y, w->width - 4, size * 1.2 * lines, text_, FONT_HAND, size, THEME(T_INK))->lines = lines == 1;
+        y += size * 1.2 * lines + size * .5;
+    }
+    snprintf(line_, sizeof line_, "%d of %d: %s", open->example + 1, of, part);
+    words(d, 2, y, w->width - 4, size * 1.25, line_, FONT_BOLD, size, THEME(T_TITLE));
+    y += size * 1.25;
+    lines = lines_of(about, size, w->width - 4);
+    words(d, 2, y, w->width - 4, size * 1.2 * lines, about, FONT_HAND, size, THEME(T_INK))->lines = lines == 1;
+    y += size * 1.2 * lines + size * .4;
+    if (!agar_page_example(&w->song, open->item, open->example, &x)) return;
+    double space = room - y, high = limit(space * .42, 44, 230), each = fmin((space - high + GAP) / 6, 60);
+    agar_learn l = *open;  // as a question that is asked now
+    l.mode = LEARN_NAME; l.level = 1; l.done = 0; l.count = 1; l.turn = TURN_YOURS; l.gone = l.told = false; l.signature = 0; l.written = 0;
+    if (x.kind == SHOWN_RHYTHM) {
+        l.kind = ABOUT_RHYTHM; l.row_steps = 16; l.row[0] = x.lane[0].hits; l.answer[0] = 0;
+        if (x.lane[0].length == 8) l.row[0] |= (uint16_t)(l.row[0] << 8);
+    } else {
+        int low = 1000, first = agar_page_chapter(open->item);
+        bool bass = open->item == agar_chapter_at(first)->first + 4;
+        l.kind = ABOUT_NOTES;
+        l.clef = bass ? CLEF_F : CLEF_G;
+        for (int i = 0; i < x.count; i++) { int p = agar_learn_note(&w->song, x.event[i].key[0]); low = p < low ? p : low; }
+        int from = bass ? open->example == 2 ? 55 : 43 : 60, up = from + mod(low - from, 12) - low;
+        for (int i = 0; i < x.count && l.written < AGAR_WRITTEN; i++) {
+            int p = agar_learn_note(&w->song, x.event[i].key[0]) + up;
+            static const int BASE[7] = {0, 2, 4, 5, 7, 9, 11};
+            const char *name = x.event[i].name[0] ? x.event[i].name : x.note[mod(p, 12)];
+            agar_name n = spelled(name);
+            l.note[l.written++] = (agar_written){n, (int8_t)((p - n.shift - BASE[n.letter]) / 12 - 1), (uint8_t)(open->now < 0 || open->now == i ? 0 : 1)};
+        }
+    }
+    staff(d, &l, 0, y, w->width, high - 8);
+    keys(d, 0, 6, y + high, each * 6 - GAP, 0);
 }

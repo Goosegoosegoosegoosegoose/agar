@@ -3,7 +3,7 @@
 #define AGAR_PRACTICE_H
 #include "agar.h"
 
-enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN, THEN_HEAR, THEN_AGAIN, THEN_GONE };
+enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN, THEN_HEAR, THEN_AGAIN, THEN_GONE, THEN_LATE, THEN_SHUT };
 
 uint32_t agar_dice(agar_core *c, uint32_t sides);
 int agar_choose(agar_core *c, int first, int count, unsigned allowed);  // of the memory's items: what was missed comes up most
@@ -58,5 +58,31 @@ const char *agar_see_item(int item, char out[32]);
 bool agar_see_shows(const agar_learn *l, int note);                     // this written note can be seen now
 int agar_pitch(const agar_written *n);
 enum { SEE_LOW = 1, SEE_BOTH = 2, SEE_RARE = 4, SEE_SIGN = 8, SEE_TURN = 16, SEE_RICH = 32, SEE_WIDE = 64, SEE_QUICK = 128, SEE_DOWN = 256, SEE_FAR = 512, SEE_ROOT = 1024, SEE_MINOR = 2048,
-    SEE_PAIR = 4096, SEE_FIRST = 8192, SEE_THIRDS = 16384, SEE_EAR = 32768, SEE_ORDER = 65536 };
+    SEE_PAIR = 4096, SEE_FIRST = 8192, SEE_THIRDS = 16384, SEE_EAR = 32768, SEE_ORDER = 65536, SEE_STAFF = 131072 };
+#define SEE_TIME(tenths) ((tenths) << 20)  // so many tenths of a second for each question
+
+bool agar_see_builds(const agar_learn *l);                              // you play its notes, or tap its steps
+bool agar_has_staff(const agar_learn *l);                               // it can be switched to the staff
+void agar_see_late(agar_core *c);                                       // the time is over
+void agar_start_clock(agar_core *c, int how);
+void agar_view_clock(const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]);  // row 5
+agar_name agar_usual_name(int pitch_class, bool flat);
+void agar_chord_tune(agar_tune *t, double at, const agar_chord *h, double length);
+
+// play.c
+bool agar_in_play(const agar_learn *l);                                 // it is one of the games there
+const agar_level *agar_play_levels(int subject);
+void agar_play_ask(agar_core *c);
+void agar_play_again(agar_core *c);
+void agar_play_show(agar_core *c);
+bool agar_play_key(agar_core *c, int key, int pitch);                   // true if the key is not a note
+void agar_play_tick(agar_core *c);
+void agar_play_shut(agar_core *c);
+int agar_play_fields(const agar_song *s, agar_field out[AGAR_FIELDS]);
+void agar_play_words(const agar_song *s, agar_words *w);
+void agar_play_view(agar_core *c, const agar_song *s, uint32_t now, agar_cell out[LEARN_KEYS]);
+// A row of boxes in the window: the chords to come, or the way round the circle.
+enum { BOX_LATER, BOX_NOW, BOX_RIGHT, BOX_WRONG };
+typedef struct { char name[12]; uint8_t state; } agar_box;
+int agar_strip(const agar_song *s, agar_box out[AGAR_PARTS]);
 #endif

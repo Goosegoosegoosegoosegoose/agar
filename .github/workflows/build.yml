@@ -24,6 +24,7 @@ jobs:
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_sound.c -lm -o /tmp/test_sound && /tmp/test_sound
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_answers.c -lm -o /tmp/test_answers && /tmp/test_answers
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_ear.c -lm -o /tmp/test_ear && /tmp/test_ear
+      - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_play.c -lm -o /tmp/test_play && /tmp/test_play
       - run: gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -Wno-misleading-indentation -Werror -fsanitize=address,undefined core/*.c tests/test_see.c -lm -o /tmp/test_see && /tmp/test_see
       - run: pip install --break-system-packages lupa && python3 tests/test_link.py
   ipad:

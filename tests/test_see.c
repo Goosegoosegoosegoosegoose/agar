@@ -15,7 +15,7 @@ static void emit(void *x, uint32_t f, int cable, const uint8_t b[3]) { (void)x; 
 #define S (&c->song)
 #define L (&c->song.learn)
 #define T(i) (c->song.p.t[i])
-#define CHECK(...) do { if (!(__VA_ARGS__)) { printf("line %d: %s   [%s %s, level %d%s | %s | %s]\n", __LINE__, #__VA_ARGS__, L->mode == LEARN_NAME ? "Name" : "Build", agar_subject(L->kind), L->level, L->staff ? ", staff" : "", c->song.title, c->song.detail); exit(1); } } while (0)
+#define CHECK(...) do { if (!(__VA_ARGS__)) { printf("line %d: %s   [%s %s, level %d%s | %s | %s]\n", __LINE__, #__VA_ARGS__, L->mode == LEARN_NAME ? "Name" : L->mode == LEARN_BUILD ? "Build" : "Praxis", agar_subject(L->kind), L->level, L->staff ? ", staff" : "", c->song.title, c->song.detail); exit(1); } } while (0)
 enum { NEXT = 114, SHOW = 120, LEVELS = 80, STAFF = 92, HEAR = 94 };
 static void block(int frames) { agar_render(c, (uint32_t)frames, 48000, 120, 0, false, emit, NULL); now_ += frames / 48000.; }
 static void seconds(double t) { for (double end = now_ + t; now_ < end;) block(256); }
@@ -155,11 +155,38 @@ static void spelling(void) {  // written as it should be, and near the staff
 
 typedef struct { int n, pc[24], group[24]; bool rhythm; } plan;
 static void add(plan *p, int pc, int group) { p->pc[p->n] = pc; p->group[p->n++] = group; }
+static int in(const char *steps, int i) { int up[16]; int n = list(steps, up); CHECK(i < n); return up[i]; }
+static plan seek_plan(void) {  // Praxis for Solos and Rhythm, from the words
+    plan p = {0};
+    const char *t = asks(), *q;
+    char sign[32] = "", what[32] = "", name[40];
+    int a, b;
+    if (L->kind == ABOUT_RHYTHM) {
+        unsigned row = 0; p.rhythm = true;
+        if (sscanf(t, "One step %31s beat %d", what, &a) == 2) row = 1u << mod((a - 1) * 4 + (strcmp(what, "after") ? -1 : 1), 16);
+        else if (sscanf(t, "Every %d%*2s step, from step %d", &a, &b) == 2) for (int i = b - 1; i < 16; i += a) row |= 1u << i;
+        else if (!strncmp(t, "Every ", 6)) row = t[6] == 'e' ? 0x2222 : t[6] == '&' ? 0x4444 : 0x8888;
+        else if (sscanf(t, "Beats %d and %d", &a, &b) == 2) row = 1u << (a - 1) * 4 | 1u << (b - 1) * 4;
+        else { CHECK(!strncmp(t, "Find ", 5)); row = count_bits(t + 5, L->row_steps); }
+        for (int i = 0; i < L->row_steps; i++) if (row >> i & 1) add(&p, i, 0);
+        return p;
+    }
+    if ((q = strstr(t, " makes "))) { static const struct { const char *name; int up; } OWN[] = {{"Lydian", 6}, {"Mixolydian", 10}, {"Dorian", 9}, {"Phrygian", 1}, {"Locrian", 6}, {"Phrygian raised 6th", 9}}; q += 7; int root = read_name(&q); snprintf(name, sizeof name, "%.*s", (int)strlen(q + 1) - 1, q + 1); for (int i = 0; i < 6; i++) if (!strcmp(OWN[i].name, name)) add(&p, mod(root + OWN[i].up, 12), 0); }
+    else if ((q = strstr(t, "blue note of "))) { q += 13; int root = read_name(&q); add(&p, mod(root + (strstr(q, "major") ? 3 : 6), 12), 0); }
+    else if ((q = strstr(t, "major key has "))) { static const struct { const char *name; int down; } OF[] = {{"Lydian", 5}, {"Mixolydian", 7}, {"Dorian", 2}, {"Minor", 9}, {"Phrygian", 4}, {"Locrian", 11}}; q += 14; int root = read_name(&q); snprintf(name, sizeof name, "%.*s", (int)strlen(q + 1) - 1, q + 1); for (int i = 0; i < 6; i++) if (!strcmp(OF[i].name, name)) add(&p, mod(root - OF[i].down, 12), 0); }
+    else if (strstr(t, "ii V ")) { q = strstr(t, " in ") + 4; int home = read_name(&q), minor = strstr(q, "minor") != NULL; const char *const S3[2][3] = {{"0 3 7 10", "0 4 7 10", "0 4 7 11"}, {"0 3 6 10", "0 4 7 10", "0 3 7 10"}}; const int AT[3] = {2, 7, 0}; for (int i = 0; i < 3; i++) { add(&p, mod(home + AT[i] + in(S3[minor][i], 1), 12), i); if (strstr(t, "7ths")) add(&p, mod(home + AT[i] + in(S3[minor][i], 3), 12), i); } }
+    else if ((q = strstr(t, "3rd and 7th of "))) { q += 15; int root = read_name(&q); add(&p, mod(root + in(steps_of(SIGNS, q), 1), 12), 0); add(&p, mod(root + in(steps_of(SIGNS, q), 3), 12), 0); }
+    else if ((q = strstr(t, "avoid over "))) { q += 11; int root = read_name(&q); add(&p, mod(root + (!strcmp(q, "m7") ? 8 : 5), 12), 0); const char *k = strstr(tells(), "In ") + 3; int home = read_name(&k); CHECK(mod(root - home, 12) == (!strcmp(q, "maj7") ? 0 : !strcmp(q, "7") ? 7 : 9)); }
+    else if (sscanf(t, "A half step under the %31s of %31s", what, sign) == 2) { q = sign; int root = read_name(&q); add(&p, mod(root + in(steps_of(SIGNS, q), !strcmp(what, "root") ? 0 : !strcmp(what, "3rd") ? 1 : 2) - 1, 12), 0); }
+    CHECK(p.n); return p;
+}
+
 static plan read_plan(void) {  // from the words, or the notes if it says so
     plan p = {0};
     const char *t = asks();
     int n, up[16], used;
     char name[64], tail[64];
+    if (L->mode == LEARN_SEEK) return seek_plan();
     switch (L->kind) {
         case ABOUT_NOTES:
             if (L->staff) { CHECK(!strcmp(t, "Play what is written")); for (int i = 0; i < L->written; i++) add(&p, written_pc(&L->note[i]), i); return p; }
@@ -262,7 +289,7 @@ static void ask(int mode, int kind, int level, bool staff, int times) {
         CHECK(L->streak == (lose ? 0 : streak + 1)); agar_practice_words(S, &w); CHECK(!strncmp(w.tell, "Yes", 3));
         double end = now_ + 9; while (now_ < end && L->turn == TURN_RIGHT) block(256); CHECK(L->turn != TURN_RIGHT); if (L->level != level) tap(LEVELS + level - 1);
     }
-    for (int i = 0; i < 128; i++) kinds += answers[i] > 0; if (kind != ABOUT_RHYTHM) CHECK(kinds > 1);
+    for (int i = 0; i < 128; i++) kinds += answers[i] > 0; if (kind != ABOUT_RHYTHM && mode != LEARN_SEEK) CHECK(kinds > 1);
     agar_do(&c->from_screen, AGAR_DO_LEARN, 0); block(64); seconds(3); CHECK(!c->voice_count && !memcmp(&was, &S->p, sizeof was));
 }
 
@@ -270,7 +297,7 @@ int main(void) {
     srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 5);
     c = calloc(1, sizeof *c); agar_init(c);
     int asked = 0;
-    for (int mode = LEARN_NAME; mode <= LEARN_BUILD; mode++) for (int kind = 0; kind < AGAR_SUBJECTS; kind++) for (int level = 1; level <= agar_levels(mode, kind); level++) for (int staff = 0; staff < 2; staff++) { ask(mode, kind, level, staff, 14); asked += 14; }
+    for (int mode = LEARN_NAME; mode <= LEARN_SEEK; mode++) if (mode != LEARN_GAME) for (int kind = 0; kind < AGAR_SUBJECTS; kind++) for (int level = 1; level <= agar_levels(mode, kind); level++) for (int staff = 0; staff < (mode == LEARN_SEEK && kind == ABOUT_RHYTHM ? 1 : 2); staff++) { ask(mode, kind, level, staff, 14); asked += 14; }
     CHECK(odd * 100 < names);  // double sharps and flats are rare
     // A quick look: the question goes dark, Hear it brings it back, and a wrong answer that is told shows it too
     reset(); start(LEARN_NAME, ABOUT_CHORDS, 9, false); int lit = 0; look(); for (int k = 0; k < 48; k++) lit += seen[k].color % 8 > 3; CHECK(lit > 2 && !L->gone); seconds(2.3); lit = 0; look(); for (int k = 0; k < 48; k++) lit += seen[k].color % 8 > 3; CHECK(L->gone && !lit && strstr(tells(), "gone"));

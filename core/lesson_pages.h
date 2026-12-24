@@ -10,7 +10,7 @@
 static const agar_chapter CHAPTERS[] = {
     {"Steps and intervals", 9, 0, 8}, {"Scales", 2, 8, 5}, {"Keys", 3, 13, 8}, {"Chords", 14, 21, 5},
     {"Chords of a key", 12, 26, 4}, {"Progressions", 12, 30, 5}, {"Soloing", 10, 35, 7}, {"Rhythm", 5, 42, 8},
-    {"The rhythm paper", 8, 50, 8}};
+    {"The rhythm paper", 8, 50, 8}, {"Notes and the staff", 0, 58, 6}};
 
 static const page PAGES[] = {
 // ---------------------------------------------------------------- Steps and intervals
@@ -364,4 +364,38 @@ static const page PAGES[] = {
     {"9 over 16", "The cowbell of a Brazilian samba. Rotate 5.", RHYTHM, HERE, "32& s:x.x.xx.x.x.x.xx."},
     {"11 over 24", "A rhythm of the Aka in Central Africa. Rotate 10.", RHYTHM, HERE, "12> s:x.x.x.x.x.x. / s:.x.x.x.x.x.."},
     {"13 over 24", "Another rhythm of the Aka. Rotate 9.", RHYTHM, HERE, "12> s:x.x.x.x.xx.x / s:.x.x.x.x.xx."}}, {{0}}, NULL},
+// ---------------------------------------------------------------- Notes and the staff. The window writes these examples on a staff (core/window.c)
+{"Letters", "Seven letters",
+ "Notes are called A B C D E F G, and then it starts over. The same letter is the same note, higher or lower.", {
+    {"From C to C", "C D E F G A B, and C again. On a piano these are the white keys.", NOTES, HERE, "@C R M2 M3 P4 P5 M6 M7 P8"},
+    {"From A to A", "The same seven notes, from A.", NOTES, HERE, "@A R M2 m3 P4 P5 m6 m7 P8"},
+    {"Where the neighbors are", "E and F have no key between them, and neither have B and C. All the others have one.", NOTES, HERE, "@E R m2 P5 P5.m2"}}, {{0}}, NULL},
+{"Sharps", "Sharps and flats",
+ "A sharp, #, is one key higher. A flat, b, is one key lower. So the notes between the letters have two names.", {
+    {"C sharp", "One key above C.", NOTES, HERE, "@C R A1 M2"},
+    {"D flat", "One key below D. It is the same key as C#, with another name.", NOTES, HERE, "@C R m2 M2"},
+    {"All twelve", "Every key from C to C, with sharps.", NOTES, HERE, "@C R A1 M2 M2.A1 M3 P4 A4 P5 A5 M6 M6.A1 M7 P8"},
+    {"Which name to use", "In a key every letter comes once. So G major has F# and not Gb.", NOTES, HERE, "@G R M2 M3 P4 P5 M6 M7 P8"},
+    {"With flats", "And F major has Bb, not A#: A is there already.", NOTES, HERE, "@F R M2 M3 P4 P5 M6 M7 P8"}}, {{0}}, NULL},
+{"Same note", "The same note in other places",
+ "Every note has more than one key here. That is why one shape works everywhere.", {
+    {"An octave higher", "2 rows up and 2 keys right: the same letter, one octave higher.", NOTES, HERE, "@C R P8 R P8"},
+    {"The very same", "1 row up and 5 keys left is not higher at all. It is the same note once more.", NOTES, HERE, "@A P4 P4 P4 P4"}}, {{0}}, NULL},
+{"Staff", "The staff",
+ "Five lines. A note sits on a line or between two lines, and one place higher is one letter higher. The curl of this clef goes around the line of G.", {
+    {"On the lines", "From below: E G B D F.", NOTES, HERE, "@E R m3 P5 m7 m7.m3"},
+    {"Between the lines", "From below: F A C E.", NOTES, HERE, "@F R M3 P5 M7"},
+    {"Under the staff", "Short lines go on where it ends. Middle C has one of its own.", NOTES, HERE, "@C R M2 M3 P4 P5"}}, {{0}}, NULL},
+{"Low notes", "The bass clef",
+ "Low notes have a clef of their own. Its two dots are above and below the line of F.", {
+    {"On the lines", "From below: G B D F A.", NOTES, HERE, "@G R M3 P5 m7 m7.M3"},
+    {"Between the lines", "From below: A C E G.", NOTES, HERE, "@A R m3 P5 m7"},
+    {"Where the two meet", "Middle C is one line above this staff and one line below the other one.", NOTES, HERE, "@A R M2 m3"}}, {{0}}, NULL},
+{"Written", "How a rhythm is written",
+ "The head and the stem tell how long a note lasts. Notes that are shorter than a beat hang together, a beam for 8ths and two for 16ths.", {
+    {"Beats", "Four quarter notes fill a bar of 4/4.", RHYTHM, HERE, "32& s:x...x...x...x..."},
+    {"8ths", "Two for each beat. One beam.", RHYTHM, HERE, "32& s:x.x.x.x.x.x.x.x."},
+    {"16ths", "Four for each beat. Two beams.", RHYTHM, HERE, "32& s:xxxxxxxxxxxxxxxx"},
+    {"A dot", "It makes a note half as long again: three 8ths, and one more to fill it up.", RHYTHM, HERE, "32& s:x.....x.x.....x."},
+    {"A tie", "A note that goes on into the next beat is written as two, with a bow. Only the first one is played.", RHYTHM, HERE, "32& s:x..x..x...x.x..."}}, {{0}}, NULL},
 };

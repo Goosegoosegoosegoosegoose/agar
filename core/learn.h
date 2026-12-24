@@ -4,6 +4,7 @@
 //   lessons.c    what the pages say, and which keys and notes their examples are. Only looks things up: any thread
 //   practice.c   what is open now: plays the examples, runs the games, remembers what you miss. Audio thread
 //   ear.c        the exercises by ear, for all eight subjects. And the levels of every exercise
+//   play.c       the games with levels: Closest, Pairs, Tap it back, Land on it
 //   see.c        the exercises by eye: what is this called, and play all of it. On the keys, or on a staff in the window
 //
 // On the grid, while the Keys page is open:
@@ -29,15 +30,16 @@ struct agar_memory;
 #define AGAR_LEVELS 12  // of an exercise, at most: keys 1-12 of row 6
 #define AGAR_PARTS 16   // of a question, at most
 
-enum { LEARN_OFF, LEARN_LIST, LEARN_PAGE, LEARN_FADE, LEARN_FIND, LEARN_ECHO, LEARN_FOLLOW, LEARN_HEAR, LEARN_NAME, LEARN_BUILD, LEARN_MODES };
-#define AGAR_GAMES 7  // the last seven
-#define AGAR_KINDS 8       // which chords there are to follow
+enum { LEARN_OFF, LEARN_LIST, LEARN_PAGE, LEARN_FADE, LEARN_FIND, LEARN_ECHO, LEARN_FOLLOW, LEARN_HEAR, LEARN_NAME, LEARN_BUILD, LEARN_GAME, LEARN_SEEK, LEARN_MODES };
+#define AGAR_GAMES 9  // the last nine
+#define AGAR_KINDS 16      // which chords there are to follow
+#define AGAR_WAYS 6        // to play Fade, and Echo
 #define AGAR_FIND_KINDS 7  // the first six subjects, and everything
 
 // The map. A subject has the same two columns in every row, and its own color.
 enum { ABOUT_NOTES, ABOUT_INTERVALS, ABOUT_SCALES, ABOUT_KEYS, ABOUT_CHORDS, ABOUT_PROGRESSIONS, ABOUT_SOLOS, ABOUT_RHYTHM, AGAR_SUBJECTS, ABOUT_EVERYTHING = AGAR_SUBJECTS };
 enum { TO_READ, TO_FIND, TO_NAME, TO_BUILD, TO_HEAR, TO_PLAY, AGAR_THINGS };
-enum { LIST_MAP, LIST_PAGES, LIST_CHORDS = LIST_PAGES + AGAR_SUBJECTS };  // what LEARN_LIST shows: its kind. LIST_PAGES + a subject: its pages
+enum { LIST_MAP, LIST_PAGES, LIST_CHORDS = LIST_PAGES + AGAR_SUBJECTS, LIST_FADE, LIST_ECHO };  // what LEARN_LIST shows: its kind. LIST_PAGES + a subject: its pages
 
 enum { TURN_WAIT, TURN_LISTEN, TURN_YOURS, TURN_RIGHT, TURN_WRONG };
 enum { ASK_NOTE, ASK_EVERY, ASK_INTERVAL, ASK_CHORD, ASK_NUMERAL, ASK_SIGNATURE, ASK_RELATIVE, ASK_NAME, ASK_DEGREE };
@@ -89,7 +91,8 @@ typedef struct {  // what is open, for the lights and the screen. It travels wit
     int8_t signature;               // sharps, or flats below 0
     agar_written note[AGAR_WRITTEN];
     uint8_t pick[AGAR_PARTS], group[AGAR_PARTS];  // which interval, scale, chord. Build: notes of the same group come in any order
-    uint16_t down, have;            // one bit each: this interval goes down. Build: this note was played
+    uint16_t down, have;            // one bit each: this interval goes down. Build: this note was played. Games: missed, and got
+    uint32_t from_ms; uint16_t limit;  // a game against the clock: when it began, and how long it lasts in ms. 0: no hurry
 } agar_learn;
 
 // ---------------------------------------------------------------- the pages (lessons.c)
@@ -102,6 +105,7 @@ const char *agar_page_title(int page);
 const char *agar_page_label(int page);  // at most 10 letters
 int agar_page_chapter(int page);
 int agar_page_examples(const struct agar_song *s, int page);
+#define AGAR_WRITTEN_CHAPTER 9  // about notes and the staff: core/window.c draws these pages, not the host
 #define AGAR_PAPER 50  // this page is the rhythm paper itself: the window shows it instead of our words
 // The words, in the chosen key. Example -1 is the page itself. False if there is no such thing.
 bool agar_page_words(const struct agar_song *s, int page, int example, char title[48], char text[400]);
@@ -181,7 +185,7 @@ int agar_learn_lines(const struct agar_song *s, agar_line out[AGAR_LINES]);
 // ---------------------------------------------------------------- by ear and by eye (ear.c, see.c)
 
 #define EAR_AGAIN 92  // the keys from here on play it once more. The levels are left of them, in the same row
-static inline bool agar_exercise(int mode) { return mode >= LEARN_HEAR && mode <= LEARN_BUILD; }  // has levels, and its answers and keys are worked out in ear.c and see.c
+static inline bool agar_exercise(int mode) { return mode >= LEARN_HEAR && mode <= LEARN_SEEK; }  // has levels, and its answers and keys are worked out in ear.c and see.c
 int agar_levels(int mode, int subject);
 const char *agar_level_name(int mode, int subject, int level);  // what it asks, counted from 1
 bool agar_ear_chooses(const agar_learn *l);                  // the answer is one of a few. Otherwise it is a key to play
@@ -203,7 +207,7 @@ typedef struct agar_memory {
     uint16_t find_best, echo_best, follow_best;
     uint8_t last_page;
     uint32_t read[2];                                             // the pages that were opened, one bit each
-    agar_rank rank[LEARN_BUILD - LEARN_HEAR + 1][AGAR_SUBJECTS];  // Hear, Name, Build
+    agar_rank rank[LEARN_SEEK - LEARN_HEAR + 1][AGAR_SUBJECTS];  // Hear, Name, Build, games, Seek
     bool staff;                                                   // Name and Build use the staff
 } agar_memory;
 
@@ -242,15 +246,21 @@ typedef struct {
     // Fade
     uint8_t drop[12]; int drops, stage;      // the notes in the order they go out
     int at, base; double began, pressed;
+    uint8_t path[128]; int steps; uint16_t way_best;  // the way through the scale. The fastest one since it was opened
     // Find it
     int thing; bool missed;              // what in the memory the question is about
     // Echo
     int shift, tries, wins;
+    float length[12];                    // of each note
     // Follow the chords
     double change_at;
     int line, last_line; bool landed;
     // By ear and by eye
     int things;                          // how many of ear_thing there are
+    int asked;                           // questions since it was opened. The first one has no hurry
+    // The games in time
+    bool runs; double from, bar; int beats, taps; double tap[40];  // where the music of this game began, how long it is, in 16ths, and when you tapped
+    int late;                            // Find the beat: how far into the bar it began
     agar_tune heard;                     // the question, to play it again
     int ear_root, ear_way, ear_run, ear_thing[AGAR_PARTS];  // where it starts, how it is played, right in a row, what in the memory it is about
     int ear_note[AGAR_PARTS], ear_turn[AGAR_PARTS]; bool ear_minor;  // of each part: its note, and which way it goes

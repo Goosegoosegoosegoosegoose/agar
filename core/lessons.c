@@ -219,8 +219,10 @@ int agar_read_chords(agar_home_key k, const char *p, agar_chord *out, int most) 
 }
 
 static const char *const FOLLOW[2][AGAR_KINDS] = {
-    {"I", "I IV", "I IV V I", "I V vi IV", "I vi IV V", "ii7 V7 Imaj7 Imaj7", "I V vi iii IV I IV V", "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7"},
-    {"i", "i iv", "i iv V i", "i VI III VII", "i VII VI V", "ii\u00F8" "7 V7 i7 i7", "i7 i7 i7 i7 iv7 iv7 i7 i7 VI7 V7 i7 i7", "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7"}};
+    {"I", "I IV", "I IV V I", "I V vi IV", "I vi IV V", "ii7 V7 Imaj7 Imaj7", "I V vi iii IV I IV V", "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7",
+     "vi IV I V", "I bVII IV I", "I ii IV V", "Imaj7 vi7 ii7 V7", "I III7 vi IV", "I IV iv I", "ii7 V7 iii7 vi7 ii7 V7 Imaj7 Imaj7", "Imaj7 IVmaj7 vii\u00F8" "7 iii7 vi7 ii7 V7 Imaj7"},
+    {"i", "i iv", "i iv V i", "i VI III VII", "i VII VI V", "ii\u00F8" "7 V7 i7 i7", "i7 i7 i7 i7 iv7 iv7 i7 i7 VI7 V7 i7 i7", "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7",
+     "VI VII i i", "i IV i IV", "i bII i bII", "i7 VImaj7 ii\u00F8" "7 V7", "i III VII IV", "i v VI iv", "i7 iv7 VII7 IIImaj7 VImaj7 ii\u00F8" "7 V7 i7", "i VII VI VII"}};
 const char *agar_chords_to_follow(agar_home_key k, int kind) { return FOLLOW[k.minor][kind % AGAR_KINDS]; }
 bool agar_twelve_bars(agar_home_key k, int kind) { return kind == 7 || (k.minor && kind == 6); }
 

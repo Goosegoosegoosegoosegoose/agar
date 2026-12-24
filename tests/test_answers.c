@@ -141,7 +141,9 @@ int main(int argc, char **argv) {
     static const struct { int mode, item, level; const char *name; } LEARN[] = {{LEARN_LIST, LIST_PAGES + ABOUT_RHYTHM, 0, "Pages of rhythm"}, {LEARN_LIST, LIST_CHORDS, 0, "Chords to follow"}, {LEARN_HEAR, ABOUT_INTERVALS, 5, "Hear intervals"},
         {LEARN_HEAR, ABOUT_CHORDS, 1, "Hear chords"}, {LEARN_HEAR, ABOUT_RHYTHM, 3, "Hear rhythms"}, {LEARN_HEAR, ABOUT_NOTES, 3, "Hear notes"}, {LEARN_HEAR, ABOUT_KEYS, 3, "Hear home"}, {LEARN_FIND, 6, 0, "Praxis"}, {LEARN_PAGE, 3, 0, "A theory page"},
         {LEARN_NAME, ABOUT_NOTES, 5, "Name notes"}, {LEARN_NAME, ABOUT_CHORDS, 7, "Name chords"}, {LEARN_NAME, ABOUT_KEYS, 2, "Name keys"}, {LEARN_NAME, ABOUT_RHYTHM, 3, "Name rhythms"},
-        {LEARN_BUILD, ABOUT_CHORDS, 3, "Build chords"}, {LEARN_BUILD, ABOUT_SCALES, 1, "Build scales"}, {LEARN_BUILD, ABOUT_RHYTHM, 1, "Build rhythms"}};
+        {LEARN_BUILD, ABOUT_CHORDS, 3, "Build chords"}, {LEARN_BUILD, ABOUT_SCALES, 1, "Build scales"}, {LEARN_BUILD, ABOUT_RHYTHM, 1, "Build rhythms"},
+        {LEARN_GAME, ABOUT_NOTES, 1, "Catch"}, {LEARN_GAME, ABOUT_INTERVALS, 1, "Closest"}, {LEARN_GAME, ABOUT_CHORDS, 3, "Pairs"}, {LEARN_GAME, ABOUT_RHYTHM, 1, "Tap it back"}, {LEARN_GAME, ABOUT_PROGRESSIONS, 1, "Land on it"},
+        {LEARN_SEEK, ABOUT_SOLOS, 1, "Praxis, solos"}, {LEARN_SEEK, ABOUT_RHYTHM, 1, "Praxis, rhythm"}, {LEARN_LIST, LIST_FADE, 0, "Ways to fade"}, {LEARN_PAGE, 60, 0, "A page with a staff"}};
     for (int i = 0; i < (int)(sizeof LEARN / sizeof *LEARN); i++) { back(); agar_do(&c->from_screen, AGAR_DO_LEARN, AGAR_OPEN(LEARN[i].mode, LEARN[i].item)); run(.01); if (LEARN[i].level > 1) tap(79 + LEARN[i].level); page(LEARN[i].name); }
 
     // The words, one by one.
