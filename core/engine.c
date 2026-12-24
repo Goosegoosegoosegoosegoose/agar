@@ -630,7 +630,8 @@ void agar_render(agar_core *c, uint32_t frames, double sr, double tempo, double 
     double per_frame = tempo * 4 / 60 / sr;
     sink o = {emit, ctx, c->clock, per_frame, frames, &c->from};
     c->from = -1;
-    if (c->song.plays != atomic_load(&c->plays)) { c->song.plays = atomic_load(&c->plays); c->dirty = true; }
+    int has = atomic_load(&c->plays), pads = atomic_load(&c->pads);
+    if (c->song.plays != has || c->song.pads != pads) { c->song.plays = has; c->song.pads = pads; c->dirty = true; }
     atomic_fetch_add(&c->blocks, 1);
     atomic_store(&c->tempo_x100, (uint32_t)(tempo * 100 + .5));
     atomic_store(&c->host_playing, playing);

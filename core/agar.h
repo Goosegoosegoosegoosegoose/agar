@@ -10,6 +10,7 @@
 //   window.h  the plugin's window: what it shows and what a finger does. biblion.h is its piano roll
 //   record.c  recording an instrument into Biblion, with bend, pressure and slide
 //   (Rounds, Fill and Direction: agar_due and agar_step_at in song.c)
+//   pads.c    colors for the pads of an instrument
 //   sounds.c  the sounds a track can have. What makes them is in dsp/
 //   patterns.c  16 banks of 16 patterns, the rounds of a track (Cycles), and Random
 //
@@ -177,6 +178,7 @@ typedef struct agar_song {
     int16_t base[AGAR_TRACKS][AP_COUNT], came[AGAR_TRACKS][AP_COUNT];
     agar_learn learn;                                        // the theory page or game that is open. Not saved
     int plays;                                               // AGAR_PLAYS_*: what the host of this Petri can play. Not saved
+    int pads;                                                // like agar_core.pads, for the Channel page
     int shape, sound_from;                                   // the Sound page: which setting row 5 has, and the view it was opened from
     char title[48], detail[128];
 } agar_song;
@@ -355,6 +357,7 @@ typedef struct agar_core {
     _Atomic uint16_t sounding[128];          // per note, one bit per track
     _Atomic uint8_t down[AGAR_KEYS];
     _Atomic int old_script;                  // the grid runs version 1 of its script
+    _Atomic int pads;                        // an instrument with lights: 0 none, 1 there, 2 lit up. The host sets 0 and 1, the Pads key 2
     _Atomic int plays;                       // AGAR_PLAYS_*. The host sets it once
     _Atomic int fill;                        // the Fill key is down, or was tapped
     _Atomic int backwards[AGAR_TRACKS];      // this pass runs from the last step to the first
@@ -513,6 +516,27 @@ void agar_lights_forget(agar_core *c);
 
 void agar_color_rgb(uint8_t color, uint8_t rgb[3]);
 #define AGAR_COLOR(hue, level) ((uint8_t)((hue) * 8 + (level)))  // hue 0 = white, 1-15 round the wheel; level 0-7
+
+// An instrument whose pads have lights, see pads.c. One thread at a time.
+#define AGAR_PAD_SETTINGS 280
+typedef struct {
+    bool shows;
+    int columns;                         // 16 or 25
+    int16_t set[AGAR_PAD_SETTINGS];      // its settings, by their NRPN
+    uint8_t now[200];                    // what its pads show
+    int asked, turns, which, value;
+    double touched;                      // when it was played last, in seconds
+} agar_pads;
+typedef struct { uint8_t note[128], key[96]; bool exact; int corner; } agar_pad_colors;
+void agar_pads_start(agar_pads *p);
+void agar_pads_stop(agar_pads *p, agar_send send, void *ctx);
+void agar_pads_ask(agar_pads *p, double now, bool always, agar_send send, void *ctx);
+bool agar_pads_answer(const uint8_t b[3]);
+void agar_pads_heard(agar_pads *p, const uint8_t b[3], double now);
+void agar_pads_want(agar_core *c, const agar_song *s, const agar_cell cells[AGAR_KEYS], agar_pad_colors *out);
+void agar_pads_paint(agar_pads *p, const agar_pad_colors *want, agar_send send, void *ctx);
+bool agar_pads_apart(const agar_pads *p);  // every note comes on a channel of its own,
+int agar_pads_bend(const agar_pads *p);    // and bends this far
 
 // What the keys of a page do, for the window's Help. row and from count from 1.
 typedef struct { uint8_t row, rows, from, to; char name[64], text[260]; bool common; } agar_help_item;  // common: the same on most pages

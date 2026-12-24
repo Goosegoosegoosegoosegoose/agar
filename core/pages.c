@@ -665,6 +665,15 @@ static cell page_channel(ctx *x) {
         if (x->tap) { set(x, AP_CHANNEL, x->x + 1); return dark(); }
         return num(x->x + 1, x->x == main ? 1 : .2, 0);
     }
+    if (x->r == 3 && x->x == 4 && x->s->pads) {  // the lights of an instrument, for all tracks
+        if (!x->tap) return lit("Pads", x->s->pads > 1 ? 1 : .27, 10);
+        x->did = true;
+        x->s->pads = x->s->pads > 1 || x->clear ? 1 : 2;
+        int was = x->s->pads > 1 ? 1 : 2;
+        atomic_compare_exchange_strong(&x->c->pads, &was, x->s->pads);
+        SAY(x->s, x->s->pads > 1 ? "They have the colors of the track's scale, and white for what it plays" : "They have their usual lights again", "The pads of your instrument %s", x->s->pads > 1 ? "light up" : "are left alone");
+        return dark();
+    }
     if (x->r == 2 || (x->r == 3 && (!x->x || x->x == 2))) {  // what it records from
         bool mpe = x->r == 3 && x->x == 2;
         int input = x->r == 2 ? x->x + 1 : 0;

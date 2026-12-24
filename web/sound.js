@@ -17,7 +17,7 @@ class Sound {
     this.press = each(0);
     this.slide = each(.5);
     this.range = [2, 48, 48];  // how far they bend, in half steps
-    this.live = 0;  // the track whose sound is played live
+    this.own = 0;  // the MIDI channel of the track that is played live
     this.pedal = Array(16).fill(false);
   }
 
@@ -92,10 +92,9 @@ class Sound {
     if (!this.ctx) return;
     await this.ctx.resume();
     if (this.model(this.tracks[i]) >= 0) await this.load();
-    const at = this.ctx.currentTime + .02, kit = this.kit(i, ch), was = this.live;
-    this.live = i;
+    const at = this.ctx.currentTime + .02, kit = this.kit(i, ch);
+    this.own = ch;
     for (const [n, t] of /Drums|Machine/.test(kit) ? [[36, 0], [42, .14], [38, .28], [46, .42]] : [[/Bass|Kick/.test(kit) ? 33 : 57, 0]]) { this.midi(at + t, 3, i, 0x90 | ch, n, 100); this.midi(at + t + .35, 3, i, 0x80 | ch, n, 0); }
-    this.live = was;
   }
   room(seconds) {
     const c = this.ctx, n = c.sampleRate * seconds | 0, b = c.createBuffer(2, n, c.sampleRate);
@@ -135,7 +134,7 @@ class Sound {
   }
   start(at, mpe, ch, note, velocity, track) {
     if (!this.running || !this.on) return;
-    const kit = this.kit(track, ch, mpe === 1);
+    const kit = this.kit(track, mpe === 2 ? this.own : ch, mpe === 1);
     if (kit === "Off" || this.model(this.tracks[track]) >= 0) return;
     const c = this.ctx, loud = (velocity / 127) ** 1.5 * this.tracks[track][8] / 100, amp = c.createGain(), swell = c.createGain();
     at = Math.max(at, c.currentTime);

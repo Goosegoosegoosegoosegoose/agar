@@ -124,7 +124,8 @@ static const block CHANNEL_PAGE[] = {
     {2, 1, 1, 16, "Extra channels", "Tap to play the same notes on more synths."},
     {3, 1, 1, 16, "Records from", "The channel of the keyboard this track records, even while you look at another track."},
     {4, 1, 1, 1, "Any in", "Records from every channel, while this track is shown."},
-    {4, 1, 3, 3, "MPE", "Every note gets bend, pressure and slide of its own. It plays through the output Agar MPE."}, END};
+    {4, 1, 3, 3, "MPE", "Every note gets bend, pressure and slide of its own. It plays through the output Agar MPE."},
+    {4, 1, 5, 5, "Pads", "Lights up the pads of an instrument, if it is connected and has lights: the track's scale in the colors of Petri, and white for what it plays. Dark: there is none."}, END};
 static const block WHEN_PAGE[] = {
     {1, 1, 1, 8, "Rounds", "Of 4 means: play once every four rounds. All is every round."},
     {2, 1, 1, 8, "Which one", "In which of those rounds it plays. White is the round right now."},

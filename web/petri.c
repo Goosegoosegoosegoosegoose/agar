@@ -154,37 +154,31 @@ void OUT(web_grid_key)(int a, int b, int d) { agar_key_message(c, &c->from_link,
 
 // ---------------------------------------------------------------- an instrument whose pads have lights
 
-// It is laid out in fourths, like the Petri keys, and has 11 colors with numbers of its own. 7 is a dark pad.
-enum { PAD_DARK = 7, PAD_WHITE = 8 };
-static uint8_t pad_color(uint8_t color) {
-    static const uint8_t HUES[16] = {PAD_WHITE, 1, 9, 2, 2, 10, 3, 3, 4, 4, 5, 5, 6, 6, 11, 11};
-    return color & 7 ? HUES[color >> 3 & 15] : PAD_DARK;
+static agar_pads pads;
+static uint8_t pad_bytes[8 * 26 * 6 + 256];
+static int pad_count;
+static void to_pads(void *x, const uint8_t b[3]) { (void)x; if (pad_count + 3 <= (int)sizeof pad_bytes) { memcpy(pad_bytes + pad_count, b, 3); pad_count += 3; } }
+uint8_t *OUT(web_pad_bytes)(void) { return pad_bytes; }
+int OUT(web_pads)(void) { return atomic_load(&c->pads); }  // 0 no instrument, 1 there is one, 2 its pads are lit up
+void OUT(web_pads_there)(int there) { atomic_store(&c->pads, there); }
+void OUT(web_pads_start)(void) { agar_pads_start(&pads); }
+int OUT(web_pads_stop)(void) { pad_count = 0; agar_pads_stop(&pads, to_pads, NULL); return pad_count; }  // these return how many bytes there are to send
+int OUT(web_pads_ask)(double now) { pad_count = 0; agar_pads_ask(&pads, now, true, to_pads, NULL); return pad_count; }
+int OUT(web_pads_paint)(void) {
+    static agar_pad_colors want;
+    pad_count = 0;
+    if (!pads.shows) return 0;
+    agar_pads_want(c, &song, cells, &want);
+    agar_pads_paint(&pads, &want, to_pads, NULL);
+    return pad_count;
 }
-// A color for each of the 128 notes: the scale of the chosen track, and white for what it plays. Then one for each key of
-// rows 1-6, for pages that show certain keys: a hand position, an interval, an example, a game. Then 1 if it is such a page,
-// and the note of the grid's bottom left corner.
-uint8_t *OUT(web_pads)(void) {
-    static uint8_t out[128 + 96 + 2];
-    agar_lesson l;
-    const agar_learn *q = &song.learn;
-    bool keys = song.view == AV_KEYS, playing = keys && q->mode > LEARN_LIST, exact = keys && (playing || song.point || song.latch == LATCH_CTRL || song.lights <= LIGHTS_POSITION);
-    memset(&l, 0, sizeof l);
-    agar_teach(&song, &l);
-    if (playing && q->mode == LEARN_PAGE) {  // the examples of rhythm are no notes
-        agar_example x;
-        if (!agar_page_example(&song, q->item, q->example, &x) || x.kind == SHOWN_RHYTHM) exact = false;
-    }
-    if (keys && q->mode == LEARN_LIST) exact = false;
-    for (int n = 0; n < 128; n++) {
-        const agar_degree *d = agar_find_degree(&l, n % 12);
-        bool shown = d && (!d->up || !keys || song.lights < LIGHTS_CHORD || (song.lights == LIGHTS_CHORD && strchr("357", d->shortname[1])));
-        out[n] = !playing && atomic_load(&c->sounding[n]) >> song.cur & 1 ? PAD_WHITE : shown ? pad_color(agar_interval_color(d->shortname)) : PAD_DARK;
-    }
-    for (int k = 0; k < 96; k++) out[128 + k] = pad_color(cells[k].color);
-    out[224] = exact;
-    out[225] = (uint8_t)(agar_learn_note(&song, 112));
-    return out;
+int OUT(web_pads_heard)(int a, int b, int d, double now) {  // true if it was an answer, and no music
+    const uint8_t m[3] = {(uint8_t)a, (uint8_t)b, (uint8_t)d};
+    agar_pads_heard(&pads, m, now);
+    return pads.shows && agar_pads_answer(m);
 }
+int OUT(web_pads_bend)(void) { return agar_pads_apart(&pads) ? agar_pads_bend(&pads) : 0; }  // 0: the instrument has one channel for all notes
+agar_pad_colors *OUT(web_pads_want)(void) { static agar_pad_colors want; agar_pads_want(c, &song, cells, &want); return &want; }  // for the tests
 
 // ---------------------------------------------------------------- words, as JSON
 
