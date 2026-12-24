@@ -65,6 +65,7 @@ static void Quiet(void *context, uint32_t frame, int cable, const uint8_t bytes[
     agar_do(&_unit.state->core.from_screen, AGAR_DO_VIEW, AV_ROLL);
     [self render:.02 playing:NO];
     [self wait:.4];
+    for (int i = 0; i < 40 && _roll.hidden; i++) [self wait:.25];  // some of the Macs it runs on are slow
     XCTAssertFalse(_roll.hidden);
     XCTAssertGreaterThan(_roll.bounds.size.height, 250);
     [self picture:@"roll0"];

@@ -84,7 +84,7 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 ## Working on it
 
 - **Every push to `main` is a release.** GitHub tests it, builds it on a Mac, tries it in the iPad simulator and publishes version 0.1.(run number), which AltStore offers as an update. Changes to `.md` files alone don't start a build.
-- It takes about 30 minutes on one of GitHub's Intel Macs. Push to a side branch first when the plugin's own files changed: it is built and tried there too, but not published. In December 2026 the others were so short that jobs were cancelled before they started. If that happens ("not acquired by Runner"), run the failed job again.
+- It takes about 30 minutes on one of GitHub's Intel Macs. Push to a side branch first when the plugin's own files changed: it is built and tried there too, but not published. In December 2026 the others were so short that jobs were cancelled before they started. If that happens ("not acquired by Runner"), run the failed job again. Do the same if a single iPad test fails that has nothing to do with the change: some of those Macs are so slow that a window isn't drawn in time. The version number stays the same.
 - **Look at the window** before trusting a change to it. The job log holds pictures of four pages as base64 JPEG, between `PICTURE window0.png` and `PICTURE END`, each line starting with `PIC:`.
 - **Tests without an iPad:** `tests/run.sh` runs all of them, as GitHub does, or only the ones you name (`tests/run.sh test_core test_train`).
 
