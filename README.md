@@ -217,7 +217,7 @@ The **Map**, in Petri mode, is where everything to learn and practice is. On the
 | Akroāsthai | To listen. Petri plays something and you say what it was. **Again** plays it once more |
 | Paizein | To play. A game or more for every subject |
 
-Onomazein, Synthesis and Akroāsthai have an exercise for every subject, and about 200 levels together. The games have about 60 more. Two right answers in a row open the next level, until your first mistake. After that it takes five. Row 6 has the levels, and you can tap any of them.
+Onomazein, Synthesis and Akroāsthai have an exercise for every subject, and about 200 levels together. The games have 52 more, and Praxis for Solos and Rhythm 14. Two right answers in a row open the next level, until your first mistake. After that it takes five. Row 6 has the levels, and you can tap any of them.
 
 **Staff** (row 6, keys 13 and 14) writes Onomazein and Synthesis as notes on a staff in the window, in four clefs. Off, they are lit keys. **Hear it**, next to it, plays what is asked.
 
