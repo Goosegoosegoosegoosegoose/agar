@@ -1074,8 +1074,7 @@ static cell view_keys(ctx *x) {
         k = lit("", 1, 0);
     } else if (x->s->latch == LATCH_CTRL) {
         if (0xAB5 >> pc & 1) k = lit("", .5, 0);
-    } else if (d && (lights == LIGHTS_FIVE ? order >= 0 && order < 5 : lights == LIGHTS_POSITION ? order >= 0
-                     : lights == LIGHTS_CHORD ? !d->up || strchr("357", d->shortname[1]) : lights == LIGHTS_ROOTS ? !d->up : true)) {
+    } else if (d && (lights == LIGHTS_POSITION ? order >= 0 : lights == LIGHTS_CHORD ? !d->up || strchr("357", d->shortname[1]) : lights == LIGHTS_ROOTS ? !d->up : true)) {
         uint8_t color = agar_interval_color(d->shortname);
         k = lit("", (color & 7) / 7., color >> 3);
     }
@@ -1094,9 +1093,9 @@ static cell view_keys(ctx *x) {
     return k;
 }
 
-static const char *const LAYOUTS[LIGHTS_COUNT] = {"Five notes", "One position", "Full scale", "Chord notes", "Root only"};
+static const char *const LAYOUTS[LIGHTS_COUNT] = {"One position", "Full scale", "Chord notes", "Root only"};
 static void say_layout(agar_song *s, const agar_lesson *l) {
-    static const char *const HINTS[LIGHTS_COUNT] = {"The start of the scale: a pentascale. Move puts it somewhere else", "One octave under one hand. Move puts it somewhere else", "Root yellow, 3rd pink, 5th light blue, 7th green. The rest dark blue",
+    static const char *const HINTS[LIGHTS_COUNT] = {"One octave under one hand. Move puts it somewhere else", "Root yellow, 3rd pink, 5th light blue, 7th green. The rest dark blue",
         "Find the notes between them yourself", "Play the same shape from the root alone"};
     SAY(s, HINTS[s->lights], "%s, %s", LAYOUTS[s->lights], l->title);
 }
@@ -1428,7 +1427,7 @@ static void change_layout(agar_core *c, bool move) {  // on the Keys page
     else s->lights = (s->lights + 1) % LIGHTS_COUNT;
     agar_teach(s, &c->lesson);
     say_layout(s, &c->lesson);
-    if (move && s->lights > LIGHTS_POSITION) DETAIL(s, "The hand position moved. It shows in the first two layouts");
+    if (move && s->lights > LIGHTS_POSITION) DETAIL(s, "The hand position moved. It shows in the layout One position");
 }
 
 static void switch_fill(agar_core *c, bool on) {  // tap it, or hold it as long as it is meant to last

@@ -170,7 +170,7 @@ static void endings(void) {  // nothing hangs, whatever ends it
 // ---------------------------------------------------------------- Fade
 
 static int path[32], path_count;
-static void find_path(int base) { agar_lesson l; agar_teach(S, &l); int n = S->lights == LIGHTS_FIVE && l.count >= 4 ? 4 : l.count; path_count = 0; for (int i = 0; i <= 2 * n; i++) { int q = i <= n ? i : 2 * n - i; path[path_count++] = base + (q == l.count ? 12 : l.note[q].up); } }
+static void find_path(int base) { agar_lesson l; agar_teach(S, &l); int n = l.count; path_count = 0; for (int i = 0; i <= 2 * n; i++) { int q = i <= n ? i : 2 * n - i; path[path_count++] = base + (q == l.count ? 12 : l.note[q].up); } }
 static int lights(void) { look(); int n = 0; for (int k = 0; k < 96; k++) n += seen[k].color != 0; return n; }
 static void play(int n) { int k = key_for(n); CHECK(k >= 0); key(k, 1); seconds(.12); key(k, 0); }
 
@@ -181,7 +181,7 @@ static void fade(void) {
         CHECK(L->turn == TURN_RIGHT && L->streak == 1 && L->tenths > 0); seconds(.6); runs++;
         while (L->lights) { int had = L->lights, lit = lights(); bool yellow = false; for (int i = 1; i < path_count; i++) play(path[i]); runs++; CHECK(L->lights < had && L->streak == runs); seconds(.6); CHECK(lights() < lit || !L->lights);
             look(); for (int k = 0; k < 96; k++) { int hue = seen[k].color / 8; if (!seen[k].color) continue; if (L->lights == 1) CHECK(hue == 3); yellow |= hue == 3; } if (L->lights) CHECK(yellow); }  // the root goes last
-        CHECK(!lights() && runs <= 8); for (int i = 1; i < path_count; i++) play(path[i]); CHECK(L->in_dark == 1 && c->practice.memory.in_dark[S->lights == LIGHTS_FIVE ? 30 + agar_key_of(S, 0).minor : scale][root] == 1 && strstr(S->detail, "In the dark"));
+        CHECK(!lights() && runs <= 8); for (int i = 1; i < path_count; i++) play(path[i]); CHECK(L->in_dark == 1 && c->practice.memory.in_dark[scale][root] == 1 && strstr(S->detail, "In the dark"));
         // a slip: lights come back, the key that was meant blinks, and the run can go on
         for (int i = 1; i < 3; i++) play(path[i]); int wrong = path[3] + 1; while (wrong == path[2] || wrong % 12 == root) wrong++; play(wrong); CHECK(L->turn == TURN_WRONG && L->lights > 0 && !L->streak && L->blink != NO_KEY && note_at(L->blink) == path[3] && L->shake != NO_KEY); bool on = false, off = false; for (int i = 0; i < 20; i++) { seconds(.05); look(); if (seen[L->blink].color == 7) on = true; if (!seen[L->blink].color) off = true; } CHECK(on && off);
         int left = L->lights; play(wrong); CHECK(L->lights == left); for (int i = 3; i < path_count; i++) play(path[i]); CHECK(L->turn == TURN_WAIT && !L->streak && L->lights == left && L->blink == NO_KEY); for (int i = 1; i < path_count; i++) play(path[i]); CHECK(L->streak == 1 && L->lights < left);

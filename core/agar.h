@@ -135,7 +135,7 @@ enum { REACH_NOTE, REACH_BEAT, REACH_BAR, REACH_NEXT, REACH_THREE, REACH_EVERY, 
 enum { HUE_RHYTHM = 8, HUE_RHYTHM_2 = 6, HUE_NOTES = 12, HUE_NOTES_2 = 10, HUE_FEEL = 2, HUE_FEEL_2 = 3, HUE_OUTPUT = 0, HUE_PICKED = 14, HUE_CHANGED = 6 };  // the four groups of parameters, with a color for what else is on their pages. A picked step, and one with settings of its own
 enum { LATCH_NONE, LATCH_MUTE, LATCH_CLEAR, LATCH_CTRL, LATCH_COPY };  // Ctrl and Clear together copy
 enum { COPY_NOTHING, COPY_TRACK, COPY_STEP, COPY_PARAM, COPY_SHEET };
-enum { LIGHTS_FIVE, LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_CHORD, LIGHTS_ROOTS, LIGHTS_COUNT };  // in the order you practice them
+enum { LIGHTS_POSITION, LIGHTS_SCALE, LIGHTS_CHORD, LIGHTS_ROOTS, LIGHTS_COUNT };  // in the order you practice them
 
 typedef struct {  // the note menu, see note.c
     int from;                 // the view it was opened from

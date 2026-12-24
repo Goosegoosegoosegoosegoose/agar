@@ -420,7 +420,7 @@ int agar_save(const agar_song *s, char *out, int size) { return agar_save_all(s,
 int agar_save_all(const agar_song *s, const agar_curve *curves, const agar_library *others, char *out, int size) {
     bool used[AGAR_CURVES] = {false};
     writer w = {out, size, 0, size < 1};
-    put(&w, "agar 4\ncurrent %d lights %d", s->cur, s->lights);
+    put(&w, "agar 4\ncurrent %d lights %d", s->cur, s->lights + 1);
     if (s->sheet) put(&w, " sheet %d", s->sheet);
     if (s->wait != 2) put(&w, " wait %d", s->wait);
     if (s->count_in != 1) put(&w, " countin %d", s->count_in);
@@ -525,7 +525,7 @@ static void read_pattern(reader *r, agar_pattern *p, agar_song *s, agar_curve *c
     int step = -1;
     while (word(r, w) && strcmp(w, "end")) {
         if (s && !strcmp(w, "current")) { s->cur = clamp(number(r), 0, AGAR_TRACKS - 1); continue; }
-        if (s && !strcmp(w, "lights")) { s->lights = clamp(number(r), 0, LIGHTS_COUNT - 1); continue; }
+        if (s && !strcmp(w, "lights")) { s->lights = clamp(number(r) - 1, 0, LIGHTS_COUNT - 1); continue; }  // 0 was a layout of its own once: five notes
         if (s && !strcmp(w, "sheet")) { s->sheet = clamp(number(r), 0, AGAR_SHEETS - 1); s->bank = s->sheet / 16; continue; }
         if (s && !strcmp(w, "wait")) { s->wait = clamp(number(r), 0, AGAR_WAITS - 1); continue; }
         if (s && !strcmp(w, "countin")) { s->count_in = clamp(number(r), 0, 4); continue; }

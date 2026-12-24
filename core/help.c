@@ -54,7 +54,7 @@ static const struct { const char *label, *text; } CONTROLS[] = {
     {"Next", "Shows the next 16 steps. Dark: there are none. White: the music is there now."},
     {"Fill", "Steps set to In Fill play only while this is on. Hold it as long as you want the fill, or tap it on and off."},
     {"Down", "Shows lower notes. Hold it to go on. Orange: there are notes down there."},
-    {"Layout", "Goes through five pictures of the scale, each with less help. Hold it for the scales and the root."},
+    {"Layout", "Goes through four pictures of the scale: one hand position, all of it, its chord notes, its root. Hold it for the scales and the root."},
     {"Oct +", "Moves the keys up an octave."}, {"Oct -", "Moves the keys down an octave."},
     {"Show me", "Lights up what this page or game is about, and plays it."},
 };
@@ -136,7 +136,7 @@ static const block *const PAGES[16] = {STEPS_PAGE, PULSES_PAGE, TIME_PAGE, CYCLE
 static const block LENGTH[] = {{1, 1, 1, 16, "Length", "When the track starts over: after a number of bars or a part of one. Endless: when all its steps have played."}, END};
 static const block TRACKS[] = {{1, 7, 1, 16, "All tracks", "A row for each track. Tap to add a note or take it out. Hold a key to open its track. White is what plays now, gray tracks are muted."}, END};
 static const block KEYS[] = {{1, 6, 1, 16, "Keys to play", "They play the chosen track's synth. One key right is a half step, one row up is a fourth. Yellow is the root, pink the 3rd, light blue the 5th, green the 7th. Dark ones play too."},
-    {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the first two layouts."}, END};
+    {7, 1, 16, 16, "Move", "Puts the hand position somewhere else. It does something in the layout One position."}, END};
 static const block LIST[] = {{1, 4, 1, 16, "Theory pages", "Each key opens a short page. The window shows its text. Keys of one color are about one subject."},
     {5, 1, 1, 16, "Games", "Four games to practice with. Tap one to start it."},
     {6, 1, 1, 8, "The rhythm paper", "Where Pulses comes from. The first key opens the whole paper in the window, the others explain it and play its rhythms."}, END};

@@ -367,13 +367,13 @@ static void fingers(void) {
     // what one key says, in a key with sharps
     T(0).v[AP_SCALE] = 1; T(0).v[AP_ROOT] = 2; press(64 + 4); CHECK(!strcmp(c->song.title, "C#3: major 7th of D") && !strcmp(c->song.detail, "11 half steps. A half step under the root, and pulls up to it. From the root: 2 rows up, 1 key right")); let(64 + 4); press(64 + 3); CHECK(!strcmp(c->song.title, "C3 is not in D major") && !c->song.detail[0]); let(64 + 3); T(0).v[AP_SCALE] = 2; T(0).v[AP_ROOT] = 9;
     // the four layouts, for every scale and root: one key steps through them, and every light means what it says
-    CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_CHORD); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_FIVE); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_SCALE); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
+    CHECK(c->song.lights == LIGHTS_SCALE); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_CHORD); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_ROOTS); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_POSITION); tap(CTL + 15); CHECK(c->song.lights == LIGHTS_SCALE); { int at = c->song.place; tap(TRK + 15); CHECK(c->song.place == at + 1); c->song.place = at; }
     for (int li = 0; li < LIGHTS_COUNT; li++) for (int sc = 0; sc < AGAR_SCALES; sc++) for (int root = 0; root < 12; root++) {
         agar_do(&c->from_screen, AGAR_DO_LIGHTS, li); agar_do(&c->from_screen, AGAR_DO_SCALE, sc); agar_do(&c->from_screen, AGAR_DO_ROOT, root); if (root % 5 == 4) agar_do(&c->from_screen, AGAR_DO_MOVE, 0); block(64); look(); agar_lesson l; agar_teach(&c->song, &l); uint16_t in = agar_scale(&T(0)); int shown = 0;
         CHECK(c->song.lights == li && T(0).v[AP_SCALE] == sc && T(0).v[AP_ROOT] == root);
         for (int k = 0; k < 96; k++) { int pc = (30 + (7 - k / 16) * 5 + k % 16) % 12, hue = seen[k].color / 8; bool on = seen[k].color, member = in >> pc & 1;
             const agar_degree *d = agar_find_degree(&l, pc); int job = !member ? 0 : !d->up ? 1 : d->shortname[1] - '0';  // the interval's number, whatever its kind
-            bool five = l.order[k] >= 0 && l.order[k] < 5, want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_CHORD && job % 2) || (li == LIGHTS_POSITION && l.finger[k] >= 0) || (li == LIGHTS_FIVE && five)); CHECK(on == want); if (on) CHECK(hue == (job == 1 ? 3 : job == 3 ? 14 : job == 5 ? 9 : job == 7 ? 6 : 11)); shown += on && li <= LIGHTS_POSITION;
+            bool want = member && (li == LIGHTS_SCALE || (li == LIGHTS_ROOTS && pc == root) || (li == LIGHTS_CHORD && job % 2) || (li == LIGHTS_POSITION && l.finger[k] >= 0)); CHECK(on == want); if (on) CHECK(hue == (job == 1 ? 3 : job == 3 ? 14 : job == 5 ? 9 : job == 7 ? 6 : 11)); shown += on && li <= LIGHTS_POSITION;
             CHECK(!!seen[k].under[0] == member); }
         CHECK(li > LIGHTS_POSITION || shown >= 1);
     }

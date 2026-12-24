@@ -20,8 +20,7 @@
 enum { K_NEXT = 2, K_SHOW = 8 };  // in the bottom row
 enum { THEN_NOTHING, THEN_ASK, THEN_PHRASE, THEN_LISTEN };
 
-_Static_assert(AGAR_SCALES <= MEM_SCALES - 2, "the last two are for five notes");
-#define FIVE_NOTES (MEM_SCALES - 2)
+_Static_assert(AGAR_SCALES <= MEM_SCALES - 2, "the last two were for five notes once");
 
 static int clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
 static int mod(int a, int n) { return ((a % n) + n) % n; }
@@ -259,7 +258,6 @@ static void show_example(agar_core *c) {
 }
 
 // The whole scale, up and down, where the hand plays it.
-static int path_length(const agar_song *s, const agar_lesson *l) { return s->lights == LIGHTS_FIVE && l->count >= 4 ? 4 : l->count; }
 static int path_up(const agar_lesson *l, int i) { return i == l->count ? 12 : l->note[i].up; }
 static int key_in_order(const agar_lesson *l, int i) {
     for (int k = 0; k < LEARN_KEYS; k++) if (l->order[k] == i) return k;
@@ -268,10 +266,7 @@ static int key_in_order(const agar_lesson *l, int i) {
 
 // ---------------------------------------------------------------- Fade
 
-static int fade_slot(const agar_song *s) {
-    int scale = our_track(s)->v[AP_SCALE];
-    return s->lights == LIGHTS_FIVE ? FIVE_NOTES + agar_key_of(s, s->learn.track).minor : scale;
-}
+static int fade_slot(const agar_song *s) { return our_track(s)->v[AP_SCALE]; }
 
 static void put_out(agar_core *c) {  // the lights of this stage: two notes at a time, then the root
     agar_practice *p = &c->practice;
@@ -291,7 +286,7 @@ static void begin_fade(agar_core *c) {
     int root = our_track(&c->song)->v[AP_ROOT];
     agar_teach(&c->song, &c->lesson);
     p->drops = p->stage = 0;
-    for (int i = 0; i <= path_length(&c->song, &c->lesson) && i < c->lesson.count; i++) {  // what you miss stays longest
+    for (int i = 0; i < c->lesson.count; i++) {  // what you miss stays longest
         int pc = c->lesson.note[i].pc, k = p->drops;
         if (pc == root) continue;
         for (; k > 0 && p->memory.item[MEM_NOTE + p->drop[k - 1]].need > p->memory.item[MEM_NOTE + pc].need; k--) p->drop[k] = p->drop[k - 1];
@@ -310,7 +305,7 @@ static void begin_fade(agar_core *c) {
 }
 
 static int fade_note(const agar_core *c, int at) {
-    int n = path_length(&c->song, &c->lesson);
+    int n = c->lesson.count;
     return c->practice.base + path_up(&c->lesson, at <= n ? at : 2 * n - at);
 }
 static int nearest_key(const agar_song *s, int from, int note, bool any_octave) {
@@ -367,7 +362,7 @@ static void fade_done(agar_core *c, int key) {
 static void fade_key(agar_core *c, int key, int note) {
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
-    int n = path_length(&c->song, &c->lesson), root = our_track(&c->song)->v[AP_ROOT];
+    int n = c->lesson.count, root = our_track(&c->song)->v[AP_ROOT];
     bool home = mod(note, 12) == root;
     if (l->turn == TURN_LISTEN) agar_practice_stop(c);
     if (p->at <= 1 && home) { fade_run(c, note); return; }
@@ -405,7 +400,7 @@ static void fade_key(agar_core *c, int key, int note) {
 static void fade_show(agar_core *c) {
     agar_practice *p = &c->practice;
     agar_practice_stop(c);
-    int n = path_length(&c->song, &c->lesson);
+    int n = c->lesson.count;
     double at = c->clock + .06 * a_second(c), step = .3 * a_second(c);
     for (int i = 0; i <= 2 * n; i++) {
         int key = key_in_order(&c->lesson, i <= n ? i : 2 * n - i);
@@ -599,7 +594,7 @@ static void new_phrase(agar_core *c) {
     agar_practice *p = &c->practice;
     agar_learn *l = open_now(c);
     agar_teach(&c->song, &c->lesson);
-    int n = path_length(&c->song, &c->lesson), at = dice(p, 5) < 3 ? 0 : n >= 4 && dice(p, 2) ? 4 : n > 2 ? 2 : 0;
+    int n = c->lesson.count, at = dice(p, 5) < 3 ? 0 : n >= 4 && dice(p, 2) ? 4 : n > 2 ? 2 : 0;
     l->phrase[0] = (uint8_t)key_in_order(&c->lesson, at);
     for (int i = 1; i < l->count; i++) {
         static const int STEP[8] = {1, -1, 2, -2, 3, -3, 4, -4}, ODDS[8] = {9, 9, 4, 4, 2, 2, 1, 1};
@@ -1010,11 +1005,11 @@ static void fade_words(const agar_song *s, agar_words *w) {
     char now[12], best[12];
     agar_teach(s, &t);
     const char *root = t.note[0].up ? AGAR_NOTE_NAMES[our_track(s)->v[AP_ROOT]] : t.note[0].name;
-    int n = path_length(s, &t);
+    int n = t.count;
     bool dark = !l->lights;
     seconds(l->tenths, now);
     seconds(l->tenths && (l->tenths < l->before || !l->before) ? l->tenths : l->before, best);
-    ASK("%s%s", t.title, n < t.count ? ", five notes" : "");
+    ASK("%s", t.title);
     if (l->turn == TURN_LISTEN) TELL("Listen and watch");
     else if (l->turn == TURN_WRONG && !l->slips) TELL("Start on %s. It blinks", root);
     else if (l->turn == TURN_WRONG) TELL("The blinking key is next.%s", l->back_on ? " Some lights are back" : "");
@@ -1214,7 +1209,7 @@ static void fade_view(const agar_song *s, const agar_lesson *t, uint32_t now, ag
     for (int k = 0; k < LEARN_KEYS; k++) {
         int pc = mod(agar_learn_note(s, k), 12);
         const agar_degree *d = agar_find_degree(t, pc);
-        bool here = s->lights == LIGHTS_FIVE ? t->order[k] >= 0 && t->order[k] < 5 : s->lights == LIGHTS_POSITION ? t->order[k] >= 0 : true;
+        bool here = s->lights == LIGHTS_POSITION ? t->order[k] >= 0 : true;
         bool lit = !(l->dark >> pc & 1) && d && here;
         if (!lit) { blank(&out[k]); out[k].label[0] = 0; continue; }
         put_cell(&out[k], agar_interval_color(d->shortname), d->name, d->shortname);
@@ -1256,7 +1251,7 @@ static void follow_view(agar_core *c, const agar_song *s, const agar_lesson *t, 
     bool change = left == 1 && agar_pitch_class(next->root) != agar_pitch_class(h->root);
     for (int k = 0; k < LEARN_KEYS; k++) {
         int pc = mod(agar_learn_note(s, k), 12);
-        bool here = s->lights == LIGHTS_FIVE || s->lights == LIGHTS_POSITION ? t->order[k] >= 0 : true;
+        bool here = s->lights == LIGHTS_POSITION ? t->order[k] >= 0 : true;
         char name[5];
         for (int i = 0; i < h->count; i++) {
             if (agar_pitch_class(h->note[i]) != pc || (s->lights == LIGHTS_ROOTS && h->job[i] != JOB_ROOT)) continue;
