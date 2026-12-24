@@ -331,8 +331,7 @@ let index, chapter = -1, learnt = "", state = {}, listed = "";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const DO = {LEARN: 32, SHOW: 33, NEXT: 34, ROOT: 2}, MODE = {LIST: 1, PAGE: 2, FADE: 3, FIND: 4, ECHO: 5, FOLLOW: 6};
 const open = (mode, item) => { P.web_do(DO.LEARN, mode << 8 | item); };
-const HEADING = /(^|[ :])([iv]+[^ ,a-z]*|[A-G][b#][a-z0-9]*|[mM][2-7])([ ,:]|$)/;  // ii, v7, Bb, m3: never in capitals
-function heading(e, text) { e.textContent = text; e.classList.toggle("hand", HEADING.test(text)); return e; }
+function heading(e, text) { e.textContent = text; return e; }
 function bar(h, level) { const b = el("i", "bar"); boxed(b, () => hue(h, level), undefined, h * 7 + level); return b; }
 function canvasOf(cls, label, draw) { const c = el("canvas", cls); c.setAttribute("role", "img"); c.setAttribute("aria-label", label); c.draw = draw; return c; }
 
@@ -718,7 +717,7 @@ async function start() {
   const kit = keep.get("kit", null), level = keep.get("level", null);
   if (Array.isArray(kit) && kit.length === 16) sound.kit = kit.map((k, i) => KITS[k] ? k : USUAL[i]);
   if (Array.isArray(level) && level.length === 16) sound.level = level;
-  await Promise.all([load(), ...["400 20px 'Patrick Hand'", "700 20px Cinzel"].map(f => document.fonts.load(f).catch(() => {}))]);
+  await Promise.all([load(), ...["400 20px 'Patrick Hand'", "700 20px 'GFS Neohellenic'"].map(f => document.fonts.load(f).catch(() => {}))]);
   forgetWidths();
   index = said("web_index");
   boxed($("help"), e => color(isLit(e) ? "Chosen" : "Plate"));

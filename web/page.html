@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Letters: GFS Neohellenic, Copyright (c) 2007 Greek Font Society, with Reserved Font Name "GFS Neohellenic".
+     Patrick Hand, Copyright (c) 2012 Patrick Wagesreiter. Both under the SIL Open Font License 1.1: https://openfontlicense.org -->
 <title>Petri in the browser</title>
 <meta name="claude:search" content="A playable music sequencer in the browser. It has 7 tracks, rhythms that spread evenly over the steps, a piano roll called Biblion, keys to play, and lessons and four games in music theory, with built-in sounds. A window with colored keys sits above a black grid of 16 by 8 lit pads. It looks like ink drawn by hand on papyrus, with Greek borders, and has a night version.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,7 +14,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141210'/%3E%3Cg stroke='%23141210'%3E%3Crect x='4' y='4' width='11' height='11' rx='3' fill='%231ffff0'/%3E%3Crect x='17' y='4' width='11' height='11' rx='3' fill='%23ff9f1f'/%3E%3Crect x='4' y='17' width='11' height='11' rx='3' fill='%23ffe31f'/%3E%3Crect x='17' y='17' width='11' height='11' rx='3' fill='%23a01fff'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="theme-color" content="#F1E4C8">
 <style>
-@font-face{font-family:Cinzel;font-weight:400 900;src:url(data:font/woff2;base64,@CINZEL@) format("woff2")}
+@font-face{font-family:"GFS Neohellenic";font-weight:700;src:url(data:font/woff2;base64,@GREEK@) format("woff2")}
 @font-face{font-family:"Patrick Hand";src:url(data:font/woff2;base64,@HAND@) format("woff2")}
 :root{--Page:#F1E4C8;--Plate:#F8EEDB;--Ink:#2B2118;--Soft:#554030;--Title:#7A2C14;--Border:#8C3A1F;--Chosen:#17565B;--OnChosen:#FDF7EA;--Sea:#23757A;color-scheme:light}
 :root.night{color-scheme:dark}
@@ -22,7 +24,7 @@ html{background:var(--Page);-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;background:var(--Page) var(--paper,none);color:var(--Ink);font:20px/1.25 "Patrick Hand",cursive;overflow-x:clip}
 main{max-width:1180px;margin:0 auto;padding:env(safe-area-inset-top) max(0px,env(safe-area-inset-right)) 48px max(0px,env(safe-area-inset-left))}
 canvas{display:block}
-button,a.key{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,:where(a.key){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--Sea);outline-offset:2px;border-radius:10px}
 
 #window{position:relative;height:620px;user-select:none;-webkit-user-select:none}
@@ -31,17 +33,17 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #mascot{flex:none}.tight #mascot,.small #frieze{display:none}
 #say{flex:1;height:100%;overflow:hidden}
 #tabs{display:flex;gap:4px;flex:none}
-.key{position:relative;display:inline-flex;align-items:center;justify-content:center;font-family:Cinzel,serif;font-weight:700;font-size:14px;line-height:1;min-height:34px;padding:0 13px;white-space:nowrap;color:var(--Ink)}
+.key{position:relative;display:inline-flex;align-items:center;justify-content:center;font-family:"GFS Neohellenic",sans-serif;font-weight:700;font-size:18px;line-height:1;min-height:34px;padding:0 13px;white-space:nowrap;color:var(--Ink)}
 .key[aria-pressed=true],.key.lit{color:var(--OnChosen)}
-.key .hand{font:18px/1 "Patrick Hand"}
 .key span{position:relative}
-#tabs .key{width:104px;height:34px;padding:0 4px}.tight #tabs .key{width:78px;font-size:12px}
+.key,.row.game,.row.chapter,.show,h2{word-spacing:-.09em}
+#tabs .key{width:104px;height:34px;padding:0 4px}.tight #tabs .key{width:78px;font-size:15.5px}
 #help{flex:none;width:44px;height:36px;font-size:22px;padding:0}
 #lamp{flex:none;width:44px;height:40px;display:grid;place-items:center}
 .small #top{left:9px;right:9px;top:5px;height:32px;gap:5px}
-.small #tabs{gap:2px}.small #tabs .key{width:62px;font-size:10.5px;height:32px;min-height:32px}
-.small:not(.tight) #tabs .key{width:96px;font-size:12.5px}.small #help{width:36px;height:32px}.small #lamp{width:34px;height:32px}
-.narrow #top{flex-wrap:wrap;height:70px;align-content:flex-start;gap:4px 5px}.narrow #say{height:32px}.narrow #tabs{order:5;flex:0 0 100%;gap:4px}.narrow #tabs .key{flex:1;width:auto;font-size:12.5px;height:34px}
+.small #tabs{gap:2px}.small #tabs .key{width:62px;font-size:13.5px;height:32px;min-height:32px}
+.small:not(.tight) #tabs .key{width:96px;font-size:16.5px}.small #help{width:36px;height:32px}.small #lamp{width:34px;height:32px}
+.narrow #top{flex-wrap:wrap;height:70px;align-content:flex-start;gap:4px 5px}.narrow #say{height:32px}.narrow #tabs{order:5;flex:0 0 100%;gap:4px}.narrow #tabs .key{flex:1;width:auto;font-size:16.5px;height:34px}
 #place{position:absolute;left:14px;right:14px;top:65.5px}.small #place{left:9px;right:9px;top:43px}.narrow #place{top:81px!important}
 #board,#roll,#grid{touch-action:none;-webkit-touch-callout:none;cursor:pointer}
 #roll{position:absolute;overflow:hidden}
@@ -57,12 +59,12 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #all{display:none}#all .key{width:100%;height:42px}
 .row{display:flex;width:100%;min-height:42px;align-items:center;gap:7px;text-align:left;border-radius:8px;margin-bottom:3px;padding-right:6px}
 .row .bar{width:18px;height:38px;flex:none}
-.row.game,.row.chapter{font:700 17px/1.1 Cinzel,serif}.row.game{background:var(--Plate)}.row.page{padding-left:8px;font-size:20px;line-height:1.05}
+.row.game,.row.chapter{font:700 21.5px/1 "GFS Neohellenic",sans-serif}.row.game{background:var(--Plate)}.row.page{padding-left:8px;font-size:20px;line-height:1.05}
 .row[aria-current]{background:var(--Chosen);color:var(--OnChosen)}
 .row .ink{border-radius:8px}
 #lesson{padding:0 6px 8px 2px}
 #lesson header{display:flex;align-items:center;gap:8px;margin-bottom:8px}#lesson header .bar{width:18px;height:32px;flex:none}
-#lesson h2{flex:1;margin:0;font:700 clamp(19px,2.4vw,26px)/1.1 Cinzel,serif;color:var(--Title)}#lesson h2.hand{font:clamp(22px,2.8vw,30px)/1.05 "Patrick Hand"}
+#lesson h2{flex:1;margin:0;font:700 clamp(25px,3.1vw,33px)/1.05 "GFS Neohellenic",sans-serif;color:var(--Title)}
 .tune{color:var(--Soft);font-size:20px;text-align:right;max-width:40%;line-height:1.05}
 #lesson p{margin:8px 0;font-size:21px;line-height:1.2;max-width:none}#lesson p:empty{display:none}
 #lesson .soft,.soft{color:var(--Soft)}
@@ -72,10 +74,10 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .example{display:flex;width:100%;gap:12px;align-items:center;text-align:left;padding:10px 12px;margin:0 0 8px;font-size:20px;line-height:1.15}
 .example .edge{align-self:stretch;width:14px;flex:none;border-radius:7px;border:1.6px solid transparent}.example.open .edge{background:var(--hue);border-color:var(--Ink)}
 .example .texts{flex:1;display:grid}.example strong{font-weight:400;font-size:22px;-webkit-text-stroke:.6px currentColor}
-.example .show{flex:none;display:grid;place-items:center;width:106px;height:46px;font:700 16px/1 Cinzel,serif;color:#000}.example .show.dark{color:#fff}
-.keys{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.keys .key{min-height:44px;font-size:16px}
+.example .show{flex:none;display:grid;place-items:center;width:106px;height:46px;font:700 20px/1 "GFS Neohellenic",sans-serif;color:#000}.example .show.dark{color:#fff}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.keys .key{min-height:44px;font-size:20px}
 .three .key,.kinds .key{flex:1 1 30%}.kinds .key{flex-basis:128px}
-.onward{width:100%;min-height:50px!important;font-size:17px!important}
+.onward{width:100%;min-height:50px!important;font-size:21px!important}
 @media(max-width:600px){
   #learn{grid-template-columns:1fr}#learn.opened{grid-template-rows:44px 1fr;gap:8px}
   #learn.opened #pages,#learn:not(.opened) #lesson{display:none}#learn.opened #all{display:block}
@@ -83,7 +85,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 }
 
 #bar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 14px 0}
-#bar .key,#panel .key{min-height:44px;font-size:15px;min-width:44px}
+#bar .key,#panel .key{min-height:44px;font-size:19.5px;min-width:44px}
 .tempo{display:flex;align-items:center;gap:4px;margin-right:8px}.tempo>span{margin-right:4px}
 .tempo .key span{font:26px/1 "Patrick Hand"}
 input[type=number]{width:62px;height:42px;font:24px/1 "Patrick Hand";text-align:center;color:var(--Ink);background:var(--Plate);border:2px solid var(--Ink);border-radius:10px;-moz-appearance:textfield;appearance:textfield}
@@ -97,7 +99,7 @@ input[type=range]{accent-color:var(--Sea);width:130px;height:44px}
 @media(max-width:400px){.fields{grid-template-columns:1fr}.field input[type=range]{width:100px}}
 #gridcase{max-width:900px;margin:14px auto 0;width:calc(100% - 28px);padding:10px;background:#0c0c0c;border:2.4px solid var(--Ink);border-radius:14px 16px 13px 17px}
 #about{padding:18px 16px 0;max-width:74ch}
-#about h2{font:700 22px/1.2 Cinzel,serif;color:var(--Title);margin:18px 0 6px}
+#about h2{font:700 28px/1.1 "GFS Neohellenic",sans-serif;color:var(--Title);margin:18px 0 6px}
 #about p,#about li{margin:6px 0;font-size:21px;line-height:1.25}#about ol{padding-left:1.3em;margin:6px 0}
 #about strong{font-weight:400;-webkit-text-stroke:.6px currentColor}
 #wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;font-size:24px}

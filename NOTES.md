@@ -114,4 +114,4 @@ Small things left: "Agar notes" and "Agar grid lights" in AUM's MIDI list keep t
 - `pen.js` is `plugin/AgarTheme.m` again, `petri.js` is the window, the lessons, MIDI and saving, `sound.js` the instruments, since there is no synth. `page.html` holds the page and its styles, `songs/` the songs it comes with. The number at the end of a song's file name is its tempo.
 - The page is the host: Petri runs free, and the tempo is set below the window. `PLACES` in `petri.js` swaps the few sentences that speak of the iPad's host. A new one has to be added there; `web/test.mjs` finds it.
 - Build: `python3 web/build.py OUT/index.html VERSION https://goosegoosegoosegoosegoose.github.io/Petri/`, test: `node web/test.mjs OUT/index.html`. The page lives in the repository Petri, branch `gh-pages`, as `index.html`. **After every release: build it, test it, push it there.** The browser version of the older Petri is `classic.html` there, and `ipad.html` still belongs to that one.
-- Only the two free fonts are in it.
+- Its headings are in GFS Neohellenic (`web/fonts/`), the rest in Patrick Hand. Both are under the SIL Open Font License, and the page says so in its first lines.

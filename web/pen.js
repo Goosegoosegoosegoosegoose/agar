@@ -1,5 +1,6 @@
 // The look of Petri on a canvas: plugin/AgarTheme.m, line for line where it matters, so both draw the same strokes.
-// Letters: Cinzel for fixed words, Patrick Hand for the rest, the system's own on the keys of the grid.
+// Letters: GFS Neohellenic for headings and buttons (the plugin has Cinzel there), Patrick Hand for the rest, the system's own
+// on the keys of the grid.
 const PAINTS = {  // [papyrus, night]
   Page: ["#F1E4C8", "#17110D"], Plate: ["#F8EEDB", "#30231A"], Ink: ["#2B2118", "#F5EAD4"], Soft: ["#554030", "#D2BE9C"], Title: ["#7A2C14", "#F4A67C"], Border: ["#8C3A1F", "#C4623A"],
   Leaf: ["#667330", "#9DA85C"], Chosen: ["#17565B", "#86CDCB"], OnChosen: ["#FDF7EA", "#17110D"], Clay: ["#B0421C", "#E07A4C"], Sea: ["#23757A", "#5FB4B8"], Alarm: ["#8E170B", "#FFB04F"]};
@@ -16,7 +17,7 @@ function paint(c) {  // what the core calls a color: 0xRRGGBBAA, or one of the t
 }
 
 const KEYS = 0, HAND = 1, BOLD = 2, GREEK = 3;
-const CAPS = [.71, .661, .661, .7], FACE = ['600 1px -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif', '400 1px "Patrick Hand"', '400 1px "Patrick Hand"', '700 1px Cinzel'];
+const CAPS = [.71, .661, .661, .623], FACE = ['600 1px -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif', '400 1px "Patrick Hand"', '400 1px "Patrick Hand"', '700 1px "GFS Neohellenic"'];
 const fontOf = (font, size) => FACE[font].replace("1px", size.toFixed(2) + "px");
 const widths = new Map();
 function wide(g, text, font, size) {
@@ -39,6 +40,7 @@ function letters(g, text, x, base, font, size, ink) {
 }
 // One line, made smaller if it has to be. align: 0 left, 1/2 middle, 1 right.
 function write(g, text, x, y, w, h, align, font, size, ink) {
+  if (font === GREEK) size *= 1.27;  // sizes are Cinzel's, and this one is smaller
   let long = wide(g, text, font, size);
   if (long > w) { size = Math.max(size * w / long, font === KEYS ? 6 : 1); long = wide(g, text, font, size); }
   letters(g, text, x + (w - long) * align, y + h / 2 + size * CAPS[font] * (font === KEYS ? .5 : .48), font, size, ink);
@@ -168,7 +170,7 @@ function laurel(g, x, y, w, h, toLeft) {
 }
 function frieze(g, w, h) {  // the name between two laurels, in the middle of a meander
   const name = h * 4.1, long = h * 2.3, gap = h * .35, mid = w / 2, side = mid - name / 2 - long - 2 * gap;
-  write(g, "Petri", mid - name / 2, 0, name, h, .5, GREEK, h * 1.18, color("Title"));
+  write(g, "Petri", mid - name / 2, 0, name, h, .5, GREEK, h * 1.22, color("Title"));
   laurel(g, mid - name / 2 - long, 0, long, h, true);
   laurel(g, mid + name / 2, 0, long, h, false);
   if (side < 40) return;
