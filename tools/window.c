@@ -44,6 +44,7 @@ int main(int argc, char **argv) {
         if (*s == 'h') tap(a, 15);
         if (*s == 't') agar_window_tab(&w, c, a);
         if (*s == 'd') agar_do(&c->from_screen, a, b);
+        if (*s == 'p') atomic_store(&c->plays, a);  // p1: a Petri with sounds
         if (*s == 'q') { tap(AGAR_HELP_KEY, 1); if (b || a) w.help_list = a, w.help_key = b ? b - 1 : -1; }  // q0: Help, q2: with row 8, q0=5: with key 4 explained
         if (*s == 's') playing = false;
         if (*s == 'x' || *s == 'l') { agar_window_draw(&w, c, &p); agar_window_finger(&w, c, AGAR_FINGER_DOWN, 0, a, b, now); for (int i = 0; i < (*s == 'l' ? 14 : 1); i++) look(); agar_window_finger(&w, c, AGAR_FINGER_UP, 0, a, b, now); }
