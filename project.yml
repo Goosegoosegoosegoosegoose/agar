@@ -11,6 +11,7 @@ settings:
     CLANG_ENABLE_OBJC_ARC: YES
     CLANG_ENABLE_MODULES: YES
     GCC_C_LANGUAGE_STANDARD: gnu11
+    CLANG_CXX_LANGUAGE_STANDARD: gnu++11
     GCC_WARN_UNUSED_VARIABLE: YES
 targets:
   Agar:
@@ -38,7 +39,10 @@ targets:
   AgarPlugin:
     type: app-extension
     platform: iOS
-    sources: [{ path: plugin, excludes: [Info.plist] }, core]
+    sources:
+      - { path: plugin, excludes: [Info.plist] }
+      - core
+      - { path: dsp, includes: ["**/*.cc"], compilerFlags: ["-DTEST", "-I$(SRCROOT)/dsp", "-O3", "-ffast-math", "-fno-exceptions", "-fno-rtti", "-w"] }  # its headers stay out, one is called string.h
     dependencies:
       - sdk: AudioToolbox.framework
       - sdk: AVFoundation.framework
@@ -62,10 +66,16 @@ targets:
           NSExtensionAttributes:
             AudioComponents:
               - { name: "S.C.I.E.N.C.E.: Petri", description: Petri, type: aumi, subtype: agar, manufacturer: Scnc, version: 1, sandboxSafe: true, tags: [MIDI, Sequencer] }
+              - { name: "S.C.I.E.N.C.E.: Petri with sounds", description: Petri with sounds, type: aumu, subtype: agas, manufacturer: Scnc, version: 1, sandboxSafe: true, tags: [Synthesizer, Sequencer] }
   AgarTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [tests/AgarTests.m, tests/RollTests.m, { path: plugin, excludes: [Info.plist] }, core]
+    sources:
+      - tests/AgarTests.m
+      - tests/RollTests.m
+      - { path: plugin, excludes: [Info.plist] }
+      - core
+      - { path: dsp, includes: ["**/*.cc"], compilerFlags: ["-DTEST", "-I$(SRCROOT)/dsp", "-O3", "-ffast-math", "-fno-exceptions", "-fno-rtti", "-w"] }
     dependencies:
       - target: Agar
       - sdk: AudioToolbox.framework

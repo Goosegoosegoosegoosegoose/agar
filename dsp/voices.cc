@@ -14,7 +14,7 @@
 #endif
 namespace plaits { extern const LPCSpeechSynthWordBankData word_banks_[LPC_SPEECH_SYNTH_NUM_WORD_BANKS] = {}; }  // no recorded words: block() keeps away from them
 
-enum { VOICES = 20, BLOCK = plaits::kBlockSize, SOUNDS = 8, CHANNELS = 48, MOST = 2048 };
+enum { VOICES = 20, BLOCK = plaits::kBlockSize, SOUNDS = 8, CHANNELS = 48, MOST = 4096 };
 enum { HARMONICS, TIMBRE, MORPH, DECAY, HOLD, COLOR, BLEND, LEVEL, SETTINGS };
 enum { STRINGS = 6, CHIP = 7, CHORDS = 14, SPEECH = 15, KICK = 21, SNARE = 22, HAT = 23, KIT = 24 };  // KIT: drums on their usual keys
 static const float RATE = 48000.f, IN_TUNE = 12.f * -.0038427f;  // the models are tuned for 47872.34 samples a second

@@ -196,12 +196,14 @@ static void Repaint(UIView *view) {
 
 - (void)connect {
     _board.unit = _lessons.unit = _unit;
+    if (self.view.window) [_unit.link claim];
     _tick = 0;
     [self refresh];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [_unit.link claim];
     [_timer invalidate];
     __weak AgarViewController *me = self;
     _timer = [NSTimer timerWithTimeInterval:1. / 30 repeats:YES block:^(NSTimer *t) { [me refresh]; }];

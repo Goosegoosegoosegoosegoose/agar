@@ -198,6 +198,7 @@ const char *agar_chord_name(int value);
 void agar_set_sound(agar_track *t, int sound);
 void agar_keep_sound(agar_track *to, const agar_track *from);
 bool agar_is_sound(int param);
+void agar_first_sounds(agar_pattern *p);
 
 void agar_track_reset(agar_track *t, int index);
 void agar_song_reset(agar_song *s);
@@ -502,6 +503,7 @@ void agar_curve_draw(agar_curve *q, int lane, double from, double to, const floa
 void agar_curve_flat(agar_curve *q, int lane);
 int agar_store(agar_core *c, char *out, int size);
 bool agar_restore(agar_core *c, const char *text, int length);
+bool agar_restore_sounding(agar_core *c, const char *text, int length);  // and every track without a sound gets one
 
 typedef struct { uint8_t color; char label[11], under[5]; } agar_cell;
 void agar_view(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]);

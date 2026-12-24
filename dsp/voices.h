@@ -14,7 +14,7 @@ void voices_midi(voices *v, int cable, int sound, int a, int b, int c);
 void voices_range(voices *v, int cable, float half_steps);        // how far a bend goes: 2, 48 and 48 at first
 void voices_quiet(voices *v, int sound);                          // ends the notes of this sound, of all for -1
 int voices_playing(const voices *v);
-void voices_render(voices *v, int from, int n);                   // makes n samples, from..from+n of voices_out. 2048 at most
+void voices_render(voices *v, int from, int n);                   // makes n samples, from..from+n of voices_out. 4096 at most
 float *voices_out(voices *v, int which);                          // 0 left, 1 right, 2 the part that goes to a room
 #ifdef __cplusplus
 }

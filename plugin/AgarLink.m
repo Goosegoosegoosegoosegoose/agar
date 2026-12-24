@@ -17,6 +17,8 @@ static double MsSince(uint64_t then) {
 @end
 
 static char kOnQueue;
+static _Atomic(void *) sOwner;  // the Petri that has the grid. Compared, never used
+static NSString *const kPads = @"pads";
 
 @implementation AgarLink {
     AgarState *_state;
@@ -31,6 +33,11 @@ static char kOnQueue;
     agar_song _song;  // this thread's copy
     uint64_t _pingAt, _heardAt;
     int _tick, _pingValue;
+    MIDIEndpointRef _padsIn, _padsOut;  // an instrument with lights, 0 if there is none
+    BOOL _padsHeard;                    // it is connected, for its answers
+    agar_pads _pads;
+    agar_pad_colors _want;
+    agar_ring _fromPads;                // written by CoreMIDI's thread
 
     // Written by CoreMIDI's thread, read on _queue.
     _Atomic uint32_t _helloFrom;
@@ -52,7 +59,14 @@ static char kOnQueue;
 
 #pragma mark Start and stop
 
+- (void)claim { atomic_store(&sOwner, (__bridge void *)self); }
+- (BOOL)owns {
+    void *nobody = NULL;
+    return atomic_load(&sOwner) == (__bridge void *)self || atomic_compare_exchange_strong(&sOwner, &nobody, (__bridge void *)self);
+}
+
 - (void)start {
+    [self claim];
     // Made on the main thread: CoreMIDI reports plugged and unplugged devices there.
     __weak AgarLink *weakSelf = self;
     void (^open)(void) = ^{ [weakSelf open]; };
@@ -87,11 +101,14 @@ static char kOnQueue;
     if (dispatch_get_specific(&kOnQueue)) [self goDark];
     else dispatch_sync(_queue, ^{ [self goDark]; });
     _timer = nil;
+    void *me = (__bridge void *)self;
+    atomic_compare_exchange_strong(&sOwner, &me, NULL);  // the next one that asks has it
     if (_client) MIDIClientDispose(_client);
     _client = 0;
 }
 
 - (void)goDark {
+    [self padsOff];
     if (_grid) {
         const uint8_t clear[3] = {AGAR_ST_CMD, AGAR_CMD_CLEAR, 0};
         [self queue:clear];
@@ -103,6 +120,16 @@ static char kOnQueue;
 #pragma mark From the grid (CoreMIDI's thread)
 
 - (void)receive:(const uint8_t *)d length:(int)length from:(uint32_t)source {
+    if (source == _padsIn) {  // only what says how it is laid out. Its notes come through the host
+        for (int i = 0; i + 2 < length;) {
+            if (d[i] < 0x80 || d[i] >= 0xF0) { i++; continue; }
+            if ((d[i] & 0xE0) == 0xC0) { i += 2; continue; }
+            const uint8_t b[3] = {d[i], d[i + 1], d[i + 2]};
+            if (agar_pads_answer(b)) agar_ring_push(&_fromPads, (uint32_t)b[0] << 16 | (uint32_t)b[1] << 8 | b[2]);
+            i += 3;
+        }
+        return;
+    }
     for (int i = 0; i + 2 < length;) {
         uint8_t s = d[i];
         if (s < 0x80 || s >= 0xF0) { i++; continue; }
@@ -126,6 +153,16 @@ static char kOnQueue;
 
 - (void)tick {
     AgarState *st = _state;
+    if (!self.owns) {  // another Petri has the grid now
+        if (atomic_load(&st->route) == AgarRouteDirect) {
+            atomic_store(&st->route, AgarRouteNone);
+            atomic_store(&st->core.let_go, 1);
+            _grid = 0;
+            self.gridName = @"";
+        }
+        [self padsOff];
+        return;
+    }
     int hello = atomic_exchange(&_hello, 0);
     if (hello) {
         NSNumber *destination = _candidates[@(atomic_load(&_helloFrom))];
@@ -169,13 +206,72 @@ static char kOnQueue;
             [self flush];
         }
     }
+    if (_tick % 30 == 15) [self lookForPads];
+    int pads = _padsOut ? atomic_load(&st->core.pads) : 0;
+    if (pads != 2) [self padsOff];
+    if (route == AgarRouteNone && pads != 2) return;
+    agar_cell picture[AGAR_KEYS];
+    agar_look(&st->core, &_song);
+    agar_view(&st->core, &_song, picture);
     if (route != AgarRouteNone) {
-        agar_cell picture[AGAR_KEYS];
-        agar_look(&st->core, &_song);
-        agar_view(&st->core, &_song, picture);
         agar_lights(&st->core, picture, QueueForGrid, (__bridge void *)self);
         [self flush];
     }
+    if (pads == 2) [self showPads:picture];
+}
+
+#pragma mark An instrument whose pads have lights
+
+- (void)lookForPads {
+    MIDIEndpointRef in = 0, out = 0;
+    for (ItemCount i = 0; i < MIDIGetNumberOfDestinations() && !out; i++) if ([self isPads:MIDIGetDestination(i)]) out = MIDIGetDestination(i);
+    for (ItemCount i = 0; i < MIDIGetNumberOfSources() && !in; i++) if ([self isPads:MIDIGetSource(i)]) in = MIDIGetSource(i);
+    if (out == _padsOut && in == _padsIn) return;
+    if (_padsHeard) MIDIPortDisconnectSource(_in, _padsIn);
+    _padsHeard = NO;
+    _pads.shows = false;  // another one, or it was unplugged and has forgotten everything
+    _padsIn = in;
+    _padsOut = out;
+    atomic_store(&_state->core.pads, !out ? 0 : [NSUserDefaults.standardUserDefaults boolForKey:kPads] ? 2 : 1);
+}
+
+- (BOOL)isPads:(MIDIEndpointRef)end {
+    NSString *all = [NSString stringWithFormat:@"%@ %@", [self nameOf:end], [self text:kMIDIPropertyModel of:end]].lowercaseString;
+    return [all containsString:@"linnstrument"];
+}
+
+static void AppendPad(void *data, const uint8_t bytes[3]) { [(__bridge NSMutableData *)data appendBytes:bytes length:3]; }
+
+- (void)padsOff {
+    if (!_pads.shows) return;
+    NSMutableData *data = [NSMutableData data];
+    agar_pads_stop(&_pads, AppendPad, (__bridge void *)data);
+    if (_padsOut) [self send:data.bytes length:(int)data.length to:_padsOut];
+    if (_padsHeard) MIDIPortDisconnectSource(_in, _padsIn);
+    _padsHeard = NO;
+    if (_padsOut && atomic_load(&_state->core.pads) == 1) [NSUserDefaults.standardUserDefaults setBool:NO forKey:kPads];
+}
+
+- (void)showPads:(const agar_cell *)picture {
+    NSMutableData *data = [NSMutableData data];
+    uint32_t v;
+    double now = MsSince(0) / 1000;
+    if (!_pads.shows) {
+        agar_pads_start(&_pads);
+        while (agar_ring_pop(&_fromPads, &v)) {}
+        if (_padsIn) _padsHeard = MIDIPortConnectSource(_in, _padsIn, (void *)(uintptr_t)_padsIn) == noErr;
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:kPads];
+    }
+    while (agar_ring_pop(&_fromPads, &v)) {
+        const uint8_t b[3] = {(uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v};
+        agar_pads_heard(&_pads, b, now);
+    }
+    // It asks once, when the lights go on. Its answers go to everything the instrument is connected to in the host, and a synth
+    // could take them for settings of its own.
+    if (_tick % 8 == 0) agar_pads_ask(&_pads, now, false, AppendPad, (__bridge void *)data);
+    agar_pads_want(&_state->core, &_song, picture, &_want);
+    agar_pads_paint(&_pads, &_want, AppendPad, (__bridge void *)data);
+    if (data.length) [self send:data.bytes length:(int)data.length to:_padsOut];
 }
 
 - (void)linkedBy:(AgarRoute)route hello:(int)hello {

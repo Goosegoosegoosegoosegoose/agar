@@ -48,6 +48,95 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     [self render:unit seconds:.05];
 }
 
+- (double)loudest:(AgarAudioUnit *)unit seconds:(double)seconds {  // of what comes out, and whether both sides are there
+    AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:unit.outputBusses[0].format frameCapacity:512];
+    buffer.frameLength = 512;
+    AURenderBlock render = unit.renderBlock;
+    static double at = 0;
+    double peak[2] = {0, 0};
+    for (int i = 0; i < seconds * 48000 / 512; i++, at += 512) {
+        AudioUnitRenderActionFlags flags = 0;
+        AudioTimeStamp t = {.mSampleTime = at, .mFlags = kAudioTimeStampSampleTimeValid};
+        XCTAssertEqual(render(&flags, &t, 512, 0, buffer.mutableAudioBufferList, nil), noErr);
+        for (int side = 0; side < 2; side++) for (int k = 0; k < 512; k++) peak[side] = fmax(peak[side], fabsf(buffer.floatChannelData[side][k]));
+    }
+    XCTAssertEqual(peak[0] > .001, peak[1] > .001);
+    return peak[0];
+}
+
+// Petri with sounds: an instrument. It begins with the song of the other one, plays its tracks and what is played on a keyboard.
+- (void)testSounds {
+    AgarAudioUnit *other = [self unit];
+    NSError *error = nil;
+    XCTAssertTrue([other allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    agar_do(&other.state->core.from_screen, AGAR_DO_ROOT, 4);
+    agar_turn(&other.state->core.from_screen, AP_STEPS, AGAR_KNOB_TURN, 13);
+    [self render:other seconds:.05];
+    XCTAssertNotNil(other.fullState[@"agar"]);
+    [NSThread sleepForTimeInterval:1];
+    [other deallocateRenderResources];
+
+    AudioComponentDescription d = {.componentType = kAudioUnitType_MusicDevice, .componentSubType = 'agst', .componentManufacturer = 'Scnc'};
+    [AUAudioUnit registerSubclass:AgarAudioUnit.class asComponentDescription:d name:@"Test: Petri with sounds" version:1];
+    AgarAudioUnit *unit = [[AgarAudioUnit alloc] initWithComponentDescription:d options:0 error:&error];
+    XCTAssertNotNil(unit, @"%@", error);
+    __block int notes = 0;
+    unit.MIDIOutputEventBlock = ^OSStatus(AUEventSampleTime t, uint8_t cable, NSInteger length, const uint8_t *b) { if (cable != 1 && b[0] >> 4 == 9) notes++; return noErr; };
+    XCTAssertTrue([unit allocateRenderResourcesAndReturnError:&error], @"%@", error);
+    XCTAssertLessThan([self loudest:unit seconds:.2], .001, @"it is stopped");
+    agar_song *song = &unit.state->core.song;
+    XCTAssertEqual(song->plays, AGAR_PLAYS_MODELS);
+    XCTAssertEqual(song->p.t[0].v[AP_ROOT], 4);
+    XCTAssertEqual(song->p.t[0].v[AP_STEPS], 13);
+    for (int i = 0; i < AGAR_TRACKS; i++) XCTAssertTrue(AGAR_SOUND[song->p.t[i].v[AP_SOUND]].model >= 0);
+    agar_key(&unit.state->core.from_screen, 112, true);
+    XCTAssertGreaterThan([self loudest:unit seconds:.1], .02);
+    agar_key(&unit.state->core.from_screen, 112, false);
+    double loud = [self loudest:unit seconds:2];
+    XCTAssertGreaterThan(loud, .02);
+    XCTAssertLessThan(loud, 1.5);
+    XCTAssertGreaterThan(notes, 5, @"a synth gets the notes as well");
+    agar_key(&unit.state->core.from_screen, 112, true);
+    agar_key(&unit.state->core.from_screen, 112, false);
+    [self loudest:unit seconds:4];
+    XCTAssertLessThan([self loudest:unit seconds:.2], .001, @"nothing hangs");
+    // every sound, chosen with the Sound key and heard at once
+    [self loudest:unit seconds:.05];
+    agar_key(&unit.state->core.from_screen, 103, true); agar_key(&unit.state->core.from_screen, 103, false);
+    for (int i = 1; i < AGAR_BROWSER_SOUNDS; i++) {
+        agar_key(&unit.state->core.from_screen, i, true); agar_key(&unit.state->core.from_screen, i, false);
+        XCTAssertGreaterThan([self loudest:unit seconds:.5], .005, @"%s", AGAR_SOUND[i].name);
+        XCTAssertEqual(song->p.t[song->cur].v[AP_SOUND], i);
+    }
+    // a keyboard
+    agar_key(&unit.state->core.from_screen, 1, true); agar_key(&unit.state->core.from_screen, 1, false);
+    [self loudest:unit seconds:4];
+    const uint8_t on[3] = {0x93, 60, 100}, off[3] = {0x83, 60, 0};
+    unit.scheduleMIDIEventBlock(AUEventSampleTimeImmediate, 0, 3, on);
+    XCTAssertGreaterThan([self loudest:unit seconds:1], .02);
+    XCTAssertGreaterThan([self loudest:unit seconds:.2], .01, @"it is held");
+    unit.scheduleMIDIEventBlock(AUEventSampleTimeImmediate, 0, 3, off);
+    [self loudest:unit seconds:4];
+    XCTAssertLessThan([self loudest:unit seconds:.2], .001);
+    // the window
+    AgarViewController *controller = [AgarViewController new];
+    [controller setValue:unit forKey:@"unit"];
+    AgarSetNight(NO);
+    UIWindow *window = [self windowOf:CGSizeMake(1100, 700) with:controller];
+    [self loudest:unit seconds:.05];
+    [self picture:window named:@"window_sound"];
+    XCTAssertEqual(song->view, AV_SOUND);
+    // its own state is its own
+    NSDictionary *state = unit.fullState;
+    agar_key(&unit.state->core.from_screen, 5, true); agar_key(&unit.state->core.from_screen, 5, false);
+    [self loudest:unit seconds:.05];
+    XCTAssertEqual(song->p.t[song->cur].v[AP_SOUND], 5);
+    unit.fullState = state;
+    [self loudest:unit seconds:.05];
+    XCTAssertEqual(song->p.t[song->cur].v[AP_SOUND], 1);
+    [unit deallocateRenderResources];
+}
+
 // An instrument that the host sends in: heard at once with Rec on, with MPE through the third output.
 - (void)testRecord {
     AgarAudioUnit *unit = [self unit];
@@ -474,6 +563,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
 
 // The installed plugin: found and opened from outside, the way a host does it.
 - (void)testInstalledPlugin {
+    AudioComponentDescription sounding = {.componentType = kAudioUnitType_MusicDevice, .componentSubType = 'agas', .componentManufacturer = 'Scnc'};
     NSArray *found = @[];
     for (int i = 0; i < 60 && !found.count; i++) {
         found = [AVAudioUnitComponentManager.sharedAudioUnitComponentManager componentsMatchingDescription:kAgar];
@@ -481,6 +571,7 @@ static const AudioComponentDescription kAgar = {.componentType = 'aumi', .compon
     }
     XCTAssertEqual(found.count, 1u, @"iPadOS does not list the plugin");
     if (!found.count) return;
+    XCTAssertEqual([AVAudioUnitComponentManager.sharedAudioUnitComponentManager componentsMatchingDescription:sounding].count, 1u, @"nor the one with sounds");
     XCTestExpectation *opened = [self expectationWithDescription:@"opened"], *window = [self expectationWithDescription:@"window"];
     __block AUAudioUnit *plugin = nil;
     [AUAudioUnit instantiateWithComponentDescription:kAgar options:kAudioComponentInstantiation_LoadOutOfProcess completionHandler:^(AUAudioUnit *unit, NSError *error) {

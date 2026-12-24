@@ -53,3 +53,7 @@ void agar_set_sound(agar_track *t, int sound) {  // and its settings, as they be
 }
 void agar_keep_sound(agar_track *to, const agar_track *from) { for (int p = AP_SOUND; p <= AP_LEVEL; p++) to->v[p] = from->v[p]; }
 bool agar_is_sound(int param) { return param >= AP_SOUND && param <= AP_LEVEL; }
+void agar_first_sounds(agar_pattern *p) {  // for a song that only had synths until now. Channel 10 is for drums, as everywhere
+    static const uint8_t FIRST[AGAR_TRACKS] = {14, 1, 5, 22, 11, 15, 13};
+    for (int i = 0; i < AGAR_TRACKS; i++) if (!p->t[i].v[AP_SOUND]) agar_set_sound(&p->t[i], p->t[i].v[AP_CHANNEL] == 10 ? 22 : FIRST[i]);
+}

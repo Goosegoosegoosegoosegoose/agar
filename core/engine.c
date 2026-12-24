@@ -875,12 +875,13 @@ int agar_store(agar_core *c, char *out, int size) {
     return n;
 }
 
-bool agar_restore(agar_core *c, const char *text, int length) {
+static bool restore(agar_core *c, const char *text, int length, bool sounds) {
     agar_song *s = calloc(1, sizeof *s);
     if (!s) return false;
     agar_curve *curves = calloc(AGAR_CURVES, sizeof *curves);
     agar_library *others = calloc(1, sizeof *others);
     bool ok = curves && others && agar_load_all(s, curves, others, text, length);
+    for (int k = -1; ok && sounds && k < AGAR_SHEETS; k++) if (k < 0 || s->full[k / 16] >> k % 16 & 1) agar_first_sounds(k < 0 ? &s->p : &others->p[k]);
     if (ok) {
         // Take it back if it hasn't been picked up, wait if it is being copied right now.
         int was = 1;
@@ -896,3 +897,5 @@ bool agar_restore(agar_core *c, const char *text, int length) {
     free(s);
     return ok;
 }
+bool agar_restore(agar_core *c, const char *text, int length) { return restore(c, text, length, false); }
+bool agar_restore_sounding(agar_core *c, const char *text, int length) { return restore(c, text, length, true); }
