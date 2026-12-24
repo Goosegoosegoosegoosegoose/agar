@@ -446,6 +446,7 @@ typedef struct agar_core {
     uint32_t changes;                        // counts what Undo can take back, and Undo itself
 
     // Answers, see answer.c.
+    uint32_t pulses[AGAR_KEYS][3];     // the last three times a key flashed: more than that in a second it may not
     _Atomic uint32_t touched_ms[AGAR_KEYS], flash_ms[AGAR_KEYS];  // when a key was pressed, when it began to flash,
     _Atomic uint16_t flash[AGAR_KEYS];       // and how: FLASH_* << 8 | the color it had
     agar_song was, is;                       // before the action and after it, as they are shown
@@ -454,6 +455,7 @@ typedef struct agar_core {
     char said[2][128];                       // title and detail when we last looked
     int acted;                               // the key that did something, or should have. -1: none
     uint32_t was_changes;
+    uint8_t on_view;                         // the page these keys belong to
     bool in_run;                             // a knob is held, or a note on the screen
     struct { char name[48], was[24], now[24], who[64]; uint8_t hue; bool there; } label[AGAR_UNDO];  // what each step of Undo takes back
 

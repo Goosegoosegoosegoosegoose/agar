@@ -242,6 +242,7 @@ static void tapped(agar_core *c, agar_track *t, int track, const agar_rolled *th
     }
     take_away(c, t, track, there->step, there->pitch);
     SAY(&c->song, "", "%s off step %d", name, there->step + 1);
+    DETAIL(&c->song, "Track %d", track + 1);
 }
 
 static void take_away(const agar_core *c, agar_track *t, int track, int step, int pitch) {
@@ -556,6 +557,7 @@ void agar_roll_press(agar_core *c, int row, int x) {
         SAY(s, but(t, step), "%s on step %d", name, step + 1);
         hear(c, pitch);
     }
+    else c->acted = -1;  // the answer comes when it is let go
     c->roll.key[row * 16 + x].state = found ? WAS_THERE : DRAWN_NOW;
     c->roll.key[row * 16 + x].track = (uint8_t)s->cur;
     c->roll.key[row * 16 + x].step = found ? there.step : (uint8_t)step;

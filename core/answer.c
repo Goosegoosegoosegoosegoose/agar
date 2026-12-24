@@ -19,8 +19,6 @@
 
 #define TOUCH_MS 110
 #define FLASH_MS 160      // new, old, new: this long each
-#define REST_MS 500       // a key flashes twice a second at most, and a touch no more than
-#define TOUCH_REST_MS 340 // three times
 #define CARD_MS 3000
 #define WHITE AGAR_COLOR(0, 7)
 #define RED AGAR_COLOR(1, 7)
@@ -55,6 +53,7 @@ void agar_answer_forget(agar_core *c) {
     memset(c->label, 0, sizeof c->label);
     c->in_run = false;
     c->song.answer.kind = AGAR_NO_ANSWER;
+    memset(c->pulses, 0, sizeof c->pulses);
     for (int k = 0; k < AGAR_KEYS; k++) { atomic_store(&c->touched_ms[k], 0); atomic_store(&c->flash_ms[k], 0); }
 }
 
@@ -62,23 +61,32 @@ void agar_answer_forget(agar_core *c) {
 
 static uint32_t now_ms(const agar_core *c) { return atomic_load(&c->now_ms) | 1; }
 
+// No key flashes more than three times in a second, however fast it is hit: that is the usual limit for eyes that can't take it.
+static bool may(agar_core *c, int key, uint32_t in) {  // in so many ms. A touch comes at once, and runs into the red
+    uint32_t now = now_ms(c), *p = c->pulses[key];
+    int used = 0;
+    for (int i = 0; i < 3; i++) used += p[i] && (int32_t)(now - p[i]) < 1000;
+    if (used > 2) return false;
+    p[0] = p[1]; p[1] = p[2]; p[2] = now + in;
+    return true;
+}
+
 static void flash(agar_core *c, int key, int how, uint8_t old) {
     uint32_t now = now_ms(c), last = atomic_load(&c->flash_ms[key]);
-    if (last && now - last < REST_MS) return;  // it is still at it
+    if ((last && now - last < 2 * FLASH_MS) || !may(c, key, how == FLASH_CANT ? 350 : FLASH_MS)) return;
     atomic_store(&c->flash[key], (uint16_t)(how << 8 | old));
     atomic_store(&c->flash_ms[key], now);
 }
 
 void agar_answer_touch(agar_core *c, int key) {
-    uint32_t now = now_ms(c), last = atomic_load(&c->touched_ms[key]);
-    if (last && now - last < TOUCH_REST_MS) return;
-    atomic_store(&c->touched_ms[key], now);
+    if (may(c, key, 0)) atomic_store(&c->touched_ms[key], now_ms(c));
 }
 
 static bool slow(agar_core *c) { return atomic_load(&c->now_ms) / AGAR_BLINK_MS % 2; }
 
 void agar_show(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) {
     agar_view(c, s, out);
+    for (int k = 0; k < AGAR_KEYS; k++) out[k].calm = out[k].color;
     uint32_t now = atomic_load(&c->now_ms) | 1;
     // What Copy has picked up, and Temp for as long as it is on.
     int from = -1, also = -1;
@@ -96,7 +104,7 @@ void agar_show(agar_core *c, const agar_song *s, agar_cell out[AGAR_KEYS]) {
         int k = i ? also : from;
         if (k >= 0 && (k < 96 || s->view != AV_TRACKS)) out[k].color = slow(c) ? WHITE : AGAR_COLOR(HUE_PICKED, 4);
     }
-    if (s->temp && !slow(c) && out[115].color) out[115].color = (uint8_t)(out[115].color / 8 * 8 + 2);
+    if (s->temp && !slow(c) && out[115].color && now - atomic_load(&c->touched_ms[115]) > 1000) out[115].color = (uint8_t)(out[115].color / 8 * 8 + 2);
     for (int k = 0; k < AGAR_KEYS; k++) {
         uint32_t at = atomic_load(&c->flash_ms[k]), since = now - at, touched = atomic_load(&c->touched_ms[k]);
         uint16_t what = atomic_load(&c->flash[k]);
@@ -267,6 +275,12 @@ static void calm(agar_core *c) {  // under the card is what is open now
     snprintf(s->detail, sizeof s->detail, "%s", detail);
 }
 
+static void new_page(agar_core *c) {  // its keys are others, so they don't go on flashing
+    if (c->on_view == c->song.view) return;
+    c->on_view = (uint8_t)c->song.view;
+    for (int k = 0; k < AGAR_KEYS; k++) if (atomic_load(&c->flash[k]) >> 8 == FLASH_CHANGE) atomic_store(&c->flash_ms[k], 0);
+}
+
 void agar_answer_after(agar_core *c, int phase) {
     agar_song *s = &c->song;
     agar_answer *a = &s->answer;
@@ -278,6 +292,8 @@ void agar_answer_after(agar_core *c, int phase) {
     if (phase == ANSWER_END && !raw && !kind) { said(c); return; }  // the knob is where it was
     memcpy(&c->is, s, sizeof c->is);
     picture(c, &c->is, c->is_cells);
+
+    new_page(c);
 
     // Which answer is it?
     if (!kind && a->reset) kind = raw ? AGAR_CHANGED : AGAR_ALREADY;
@@ -306,7 +322,7 @@ void agar_answer_after(agar_core *c, int phase) {
     } else if (kind == AGAR_ALREADY && a->name[0] && a->now[0]) {
         if (c->was.latch == LATCH_CLEAR && a->step >= 0) snprintf(a->what, sizeof a->what, "%s is the track's already", a->name);
         else snprintf(a->what, sizeof a->what, "%s %s already %s", a->name, agar_many(a->name) ? "are" : "is", a->now);
-        where(a, "");
+        where(a, s->view == AV_NOTE ? s->detail : "");
     } else if (kind == AGAR_ALREADY && !a->told && c->was.latch == LATCH_CLEAR) {
         snprintf(a->what, sizeof a->what, "Nothing to clear here");
         snprintf(a->where, sizeof a->where, "It is normal already");
@@ -332,6 +348,7 @@ void agar_answer_after(agar_core *c, int phase) {
 
 void agar_answer_sync(agar_core *c) {
     agar_song *s = &c->song;
+    new_page(c);
     if (!strcmp(s->title, c->said[0]) && !strcmp(s->detail, c->said[1])) return;
     plain(c, false);
     said(c);
